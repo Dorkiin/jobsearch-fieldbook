@@ -1,8 +1,8 @@
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
-import { coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv } from '../domain/fieldbook.mjs';
+import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv } from '../domain/fieldbook.mjs';
 import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds } from './live.mjs';
-import { createViews } from './views.mjs';
+import { claimStatus, createViews } from './views.mjs';
 
 export const root = document.querySelector('#app');
 const dialog = document.querySelector('dialog');
@@ -328,6 +328,21 @@ export async function click(event) {
     Object.assign(ui, { selected: job, panel: resumePanel(selectedJob(job)), mobileDetail: true });
     return renderJob(narrowScreen.matches);
   }
+  if (nextPanel === 'apply') {
+    const current = selectedJob();
+    if (current.application?.trim() && current.claimChecked !== true) {
+      if (ui.panel !== 'application') {
+        ui.panel = 'application';
+        render();
+      }
+      focusElement('[name=claimChecked]');
+      return toast('Review your draft and confirm you can back up every claim.');
+    }
+    if (!current.application?.trim() && button.closest('.step-actions')) {
+      focusElement('[name=application]');
+      return toast('Add your CV draft before reviewing it.');
+    }
+  }
   if (nextPanel) { ui.panel = nextPanel; render(`.tab[data-panel="${nextPanel}"]`); return; }
   if (removeEvidence) {
     removeAchievement(state, removeEvidence);
@@ -439,6 +454,12 @@ const commands = {
     const proof = state.profile.achievements.find(item => item.id === selected.value);
     if (!proof) return toast('Choose an achievement to insert.');
     const field = textArea('#application-form textarea[name=application]');
+    const match = achievementMatch(field.value, proof.text);
+    if (match) {
+      field.focus();
+      field.setSelectionRange(match.index, match.index + match[0].length);
+      return toast('Already in your draft. The text is selected so you can move it.');
+    }
     writeField(field, [field.value.trim(), proof.text].filter(Boolean).join('\n\n'));
   },
   'copy'() {
@@ -544,7 +565,11 @@ export function submit(event) {
     case 'evidence-form':
       if (!value('text')) return;
       state.profile.achievements.push({ id: recordId(), text: value('text') });
-      persist('Achievement saved'); render(); break;
+      persist('Achievement saved');
+      render();
+      root.querySelector('.cv-achievements').setAttribute('open', '');
+      focusElement('#evidence-form textarea');
+      break;
   }
 }
 
@@ -607,6 +632,9 @@ export function input(event) {
   const job = selectedJob(letter ? ui.letterJobId : ui.selected);
   if (!job) return;
   const resetPractice = editJob(job, field.name, field.type === 'checkbox' ? checked : field.value);
+  if (field.name === 'application' || field.name === 'claimChecked') {
+    root.querySelector('#claim-status').textContent = claimStatus(job);
+  }
   if (field.name === 'application') {
     const claim = field.form.elements.namedItem('claimChecked');
     if (claim instanceof HTMLInputElement) claim.checked = false;

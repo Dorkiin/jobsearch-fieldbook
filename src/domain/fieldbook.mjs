@@ -125,6 +125,13 @@ export function cvDocument(profile, selection) {
   };
 }
 
+export function achievementMatch(draft, text) {
+  const sentence = text.trim().replace(/^[-*\u2022]\s+/, '').replace(/\.$/, '');
+  if (!sentence) return null;
+  const literal = sentence.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return new RegExp('(?<![\\p{L}\\p{N}])' + literal + '(?![\\p{L}\\p{N}])\\.?', 'iu').exec(draft);
+}
+
 export function cvText(document) {
   const sections = document.sections.map(section => [
     section.label,
