@@ -15,13 +15,14 @@ const pill = (text, tone = 'neutral') => `<span class="pill ${tone}">${escape(te
 
 const postedDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Berlin' });
 
-export function createViews(ui, state, mode, damaged, saveFailed) {
+export function createViews(ui, state, mode, damaged, saveFailed, waiting = false, fallback = false) {
   function navButton(id, label) {
     return `<button class="nav-button ${ui.view === id ? 'current' : ''}" data-view="${id}"${ui.view === id ? ' aria-current="page"' : ''}>${label}</button>`;
   }
 
   function render() {
     return `
+      ${waiting ? '<p role="status">Read-only. Another tab is editing this workspace. Editing resumes here when it closes.</p>' : fallback ? '<p role="status">Tab locking is unavailable. Use one tab to avoid simultaneous saves.</p>' : ''}
       ${damaged ? '<p role="alert">Some saved records could not be loaded. Saving is paused to protect the original data.</p>' : ''}
       <div class="layout">
         <a class="skip-link" href="#main-content">Skip to content</a>

@@ -4,6 +4,9 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const page = await browser.newPage();
+  const errors = [];
+  browser.on('context', context => context.on('weberror', event => errors.push(event.error().message)));
+  page.on('pageerror', error => errors.push(error.message));
   const button = name => page.getByRole('button', { name, exact: true });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { document.title = JSON.stringify(text); } } });
@@ -114,6 +117,8 @@ try {
   await demoName.fill('Page exit');
   await empty.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   assert.equal(await storedName(), 'Page exit');
+  await empty.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await empty.waitForFunction(() => document.querySelector('[data-cv-profile=name]')?.getAttribute('value') === 'Page exit');
   await empty.evaluate(() => {
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function () {
@@ -128,6 +133,7 @@ try {
   await demoName.fill('Switch edit');
   await empty.locator('[data-action=personal]').click();
   assert.equal(await storedName(), 'Switch edit');
+  await empty.locator('.workspace-note').waitFor({ state: 'detached' });
   await empty.clock.fastForward(300);
   assert.equal(await empty.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).profile.cv), undefined);
   const recovery = await browser.newPage();
@@ -195,7 +201,7 @@ try {
 
   await recovery.evaluate(() => { document.title = 'retry'; });
   await recovery.locator('[data-action=demo]').click();
-  assert.equal(await recovery.locator('.workspace-note').count(), 1);
+  await recovery.locator('.workspace-note').waitFor();
   assert.equal(await recovery.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).profile.masterCv), 'Unsaved text');
 
   const blocked = await browser.newPage();
@@ -207,6 +213,68 @@ try {
   await blocked.locator('[data-cv-profile=name]').fill('No replacement');
   await blocked.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   assert.equal(await blocked.evaluate(() => localStorage['jobsearch-fieldbook.v1.personal']), 'original');
+  const context = await browser.newContext();
+  context.setDefaultTimeout(4000);
+  const first = await context.newPage();
+  const second = await context.newPage();
+  const nameInput = tab => tab.locator('[data-cv-profile=name]');
+  const saved = (tab, mode = 'personal') => tab.evaluate(key => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.' + key))?.profile.cv?.name, mode);
+  const flush = tab => tab.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Reflect.deleteProperty(document, 'hidden');
+  });
+  await first.goto(page.url());
+  await nameInput(first).fill('First writer');
+  await flush(first);
+  await second.goto(page.url());
+  await second.getByText(/Read-only. Another tab/).waitFor();
+  assert.ok(await nameInput(second).isDisabled());
+  assert.equal(await nameInput(second).inputValue(), 'First writer');
+  await nameInput(first).fill('Later change');
+  await flush(first);
+  await second.locator('[data-cv-profile=name][value="Later change"]').waitFor();
+  await second.locator('nav [data-view=jobs]').click();
+  await second.locator('[data-action=demo]').click();
+  await second.locator('.workspace-note').waitFor();
+  await second.locator('nav [data-view=profile]').click();
+  await nameInput(second).fill('Demo writer');
+  await nameInput(first).fill('Personal writer');
+  await Promise.all([flush(first), flush(second)]);
+  assert.equal(await saved(first, 'demo'), 'Demo writer');
+  assert.equal(await saved(second), 'Personal writer');
+  await second.locator('[data-action=personal]').click();
+  await second.getByText(/Read-only. Another tab/).waitFor();
+  await second.locator('nav [data-view=profile]').click();
+  await first.close();
+  await second.locator('[data-cv-profile=name]:enabled').waitFor();
+  assert.equal(await nameInput(second).inputValue(), 'Personal writer');
+  await nameInput(second).fill('New owner');
+  await flush(second);
+  assert.equal(await saved(second), 'New owner');
+  await context.close();
+
+  const unlocked = await browser.newContext();
+  unlocked.setDefaultTimeout(4000);
+  await unlocked.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  const a = await unlocked.newPage();
+  const b = await unlocked.newPage();
+  await Promise.all([a.goto(page.url()), b.goto(page.url())]);
+  await a.getByText(/Tab locking is unavailable/).waitFor();
+  await nameInput(a).fill('Saved elsewhere');
+  await flush(a);
+  await nameInput(b).fill('Keep locally');
+  await flush(b);
+  assert.equal(await saved(a), 'Saved elsewhere');
+  assert.equal(await nameInput(b).inputValue(), 'Keep locally');
+  await b.getByRole('button', { name: 'Discard edits and reload' }).click();
+  await b.locator('[data-cv-profile=name][value="Saved elsewhere"]').waitFor();
+  await a.evaluate(() => localStorage.removeItem('jobsearch-fieldbook.v1.personal'));
+  await nameInput(b).fill('Keep after deletion');
+  await flush(b);
+  assert.equal(await saved(a), undefined);
+  await unlocked.close();
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
 }

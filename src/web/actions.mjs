@@ -1,19 +1,30 @@
 import { editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
 import { coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv } from '../domain/fieldbook.mjs';
-import { mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
+import { waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds } from './live.mjs';
 import { createViews } from './views.mjs';
 
 export const root = document.querySelector('#app');
-const dialog = document.querySelector('dialog');
-export const practiceDialog = document.createElement('dialog');
-practiceDialog.setAttribute('aria-labelledby', 'practice-title');
-document.body.append(practiceDialog);
+function getDialog(id) {
+  const element = document.getElementById(id);
+  if (!(element instanceof HTMLDialogElement)) throw new Error('Missing dialog ' + id);
+  return element;
+}
+const dialog = getDialog('job-dialog');
+export const practiceDialog = getDialog('practice-dialog');
 const notice = document.querySelector('#notice');
 let noticeTimer;
 const ui = createSession(state, loadFeeds());
 const narrowScreen = matchMedia('(max-width: 700px)');
-const views = () => createViews(ui, state, mode, damaged.has(mode), saveFailed);
+const views = () => createViews(ui, state, mode, damaged.has(mode), saveFailed, waiting, fallback);
+const selectedJob = (id = ui.selected) => state.jobs.find(item => item.id === id);
+
+function writeField(field, value) {
+  field.value = value;
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  field.focus();
+}
+
 function textArea(selector) {
   const field = root.querySelector(selector);
   return field instanceof HTMLTextAreaElement ? field : null;
@@ -26,17 +37,15 @@ function focusElement(element, options = {}) {
 
 export function render(selector = '') {
   root.innerHTML = views().render();
+  if (waiting) {
+    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-action=demo],[data-action=personal])')) field.setAttribute('disabled', '');
+  }
   if (selector) focusElement(selector);
 }
 
-function showJobForm(job = {}, tailor = false) {
-  dialog.innerHTML = views().showJobForm(job, tailor);
-  dialog.showModal();
-}
-
-function reviewPracticeBrief(job) {
-  practiceDialog.innerHTML = views().reviewPracticeBrief(job);
-  practiceDialog.showModal();
+function showDialog(target, html) {
+  target.innerHTML = html;
+  target.showModal();
 }
 
 function toast(message) {
@@ -47,10 +56,16 @@ function toast(message) {
   noticeTimer = setTimeout(() => notice.classList.remove('visible'), 3200);
 }
 
-export function saved(ok, message, recovered) {
+export function saved(ok, message, recovered, conflict) {
   if (!ok) {
     clearTimeout(noticeTimer);
-    notice.textContent = 'Changes could not be saved. Keep this tab open and copy your work.';
+    notice.textContent = message || 'Changes could not be saved. Keep this tab open and copy your work.';
+    if (conflict) {
+      const reload = document.createElement('button');
+      reload.textContent = 'Discard edits and reload';
+      reload.onclick = () => location.reload();
+      notice.append(reload);
+    }
     notice.classList.add('visible');
     return;
   }
@@ -64,7 +79,7 @@ export function saved(ok, message, recovered) {
 }
 
 async function updateLiveFeeds() {
-  if (ui.liveLoading) return;
+  if (ui.liveLoading || waiting) return;
   ui.liveLoading = true;
   const refresh = root.querySelector('[data-action="refresh-live"]');
   refresh?.setAttribute('aria-disabled', 'true');
@@ -72,10 +87,10 @@ async function updateLiveFeeds() {
   root.querySelector('#live-status').innerHTML = views().liveStatus();
   const results = await refreshLiveFeeds();
   ui.liveCache = Object.fromEntries(results.map(result => [result.key, result]));
-  try { storeFeeds(ui.liveCache); }
+  try { await storeFeeds(ui.liveCache); }
   catch { toast('This browser couldn’t keep a copy of the listings.'); }
   ui.liveLoading = false;
-  if (ui.view === 'discover') {
+  if (ui.view === 'discover' && !waiting) {
     const control = root.querySelector('[data-action="refresh-live"]');
     control.setAttribute('aria-disabled', 'false');
     control.textContent = 'Refresh listings';
@@ -96,7 +111,6 @@ function showLiveFilterResults() {
 function saveLiveRole(feedId) {
   const job = liveRows(ui).find(role => role.feedId === feedId);
   if (!job) { toast('Refresh listings before saving this job.'); return; }
-  if (mode === 'demo' && !enterWorkspace('personal')) return;
   const existing = findDuplicate(state.jobs, job);
   if (existing) return existing;
   const saved = { ...job, id: crypto.randomUUID(), stage: 'Saved', savedDate: today() };
@@ -141,14 +155,14 @@ function updateSelected(changes, message) {
   if (formId) focusElement(`#${formId} button[type="submit"]`, { preventScroll: true });
 }
 
-function saveJob(form) {
+async function saveJob(form) {
   const input = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value).trim()]));
   const problem = message => { form.querySelector('#form-error').textContent = message; };
   const switchWorkspace = mode === 'demo' && !input.id;
   const destination = switchWorkspace ? loadWorkspace('personal') : state;
   const { job, current, error } = prepareJob(input, destination);
   if (error) return problem(error);
-  if (switchWorkspace && !enterWorkspace('personal', destination)) return;
+  if (switchWorkspace && !await enterWorkspace('personal', destination)) return problem('Personal workspace is busy or changed. Try again.');
   if (ui.view === 'discover') ui.searchOrigin = searchPosition();
   state.jobs = current ? state.jobs.map(item => item.id === job.id ? job : item) : [job, ...state.jobs];
   openJob(ui, job.id, current ? ui.panel : form.dataset.tailor ? 'application' : 'overview');
@@ -159,11 +173,12 @@ function saveJob(form) {
   }
   dialog.close();
   persist('Job saved');
-  render();
-  focusSelectedJob();
+  renderJob();
 }
 
-function focusSelectedJob() {
+function renderJob(scroll = false) {
+  render();
+  if (scroll) window.scrollTo(0, 0);
   const focusDetail = ui.searchOrigin || ui.matchOrigin || ui.trackerView === 'table' || narrowScreen.matches;
   const target = focusDetail ? root.querySelector('.role-title h2') : root.querySelector(`[data-job="${CSS.escape(ui.selected ?? '')}"]`);
   focusElement(target, { preventScroll: !focusDetail });
@@ -177,15 +192,6 @@ function searchPosition(button) {
     scroll: window.scrollY,
     listScroll: root.querySelector('.live-results-list')?.scrollTop ?? 0,
   };
-}
-
-function openSearchJob(job, button) {
-  ui.searchOrigin = searchPosition(button);
-  ui.matchOrigin = false;
-  openJob(ui, job.id, resumePanel(job));
-  render();
-  window.scrollTo(0, 0);
-  focusSelectedJob();
 }
 
 function backToSearch() {
@@ -230,6 +236,7 @@ function showJobCv() {
 }
 
 function updateMatchEvidence() {
+  root.querySelector('#match-options').innerHTML = views().trackedMatchResults();
   const results = root.querySelector('#match-evidence');
   results.innerHTML = views().matchEvidence();
   focusElement(results);
@@ -282,12 +289,8 @@ export async function click(event) {
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, trackerView: nextTrackerView, sortJob } = button.dataset;
   if (nextView) {
-    if (nextView === 'discover' && mode === 'demo' && !enterWorkspace('personal')) return;
-    ui.view = nextView;
-    ui.returnToJobCv = false;
-    ui.searchOrigin = null;
-    ui.matchOrigin = false;
-    ui.letterOrigin = '';
+    if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
+    Object.assign(ui, { view: nextView, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });
     if (ui.view === 'profile') ui.cvSection = 'master';
     if (ui.view === 'jobs') ui.trackerSection = 'jobs';
     ui.mobileDetail = false;
@@ -303,33 +306,25 @@ export async function click(event) {
     return;
   }
   if (addCvEntry || removeCvEntry) { updateCvEntries(button, removeCvEntry); return; }
-  if (action === 'print-cv') { printCv(); return; }
+  if (action === 'print-cv') return printCv();
   if (action === 'print-draft') {
-    const job = state.jobs.find(item => item.id === ui.selected);
+    const job = selectedJob();
     if (job?.application?.trim()) printCv({ contacts: [], sections: [], pasted: job.application });
     return;
   }
   if (matchJob) {
     ui.matchingJobId = matchJob;
-    root.querySelector('#match-options').innerHTML = views().trackedMatchResults();
     updateMatchEvidence();
     return;
   }
-  if (tailorJob) {
-    openJob(ui, tailorJob, 'application');
-    ui.searchOrigin = null;
-    ui.matchOrigin = true;
-    render();
-    window.scrollTo(0, 0);
-    focusSelectedJob();
-    return;
+  if (tailorJob || saveLive || openSaved) {
+    const saved = saveLive ? saveLiveRole(saveLive) : selectedJob(tailorJob || openSaved);
+    if (!saved) return;
+    ui.searchOrigin = tailorJob ? null : searchPosition(button);
+    ui.matchOrigin = Boolean(tailorJob);
+    openJob(ui, saved.id, tailorJob ? 'application' : resumePanel(saved));
+    return renderJob(true);
   }
-  if (saveLive || openSaved) {
-    const saved = saveLive ? saveLiveRole(saveLive) : state.jobs.find(item => item.id === openSaved);
-    if (saved) openSearchJob(saved, button);
-    return;
-  }
-  if (action === 'refresh-live') { await updateLiveFeeds(); return; }
   if (liveOption || action === 'back-to-live-list') {
     if (liveOption) ui.liveSelected = liveOption;
     ui.liveDetailOpen = Boolean(liveOption);
@@ -346,15 +341,12 @@ export async function click(event) {
     render('#live-query');
     return;
   }
-  if (action === 'save-search') { saveSearch(); return; }
   if (nextTrackerSection || nextTrackerView || sortJob) {
     if (nextTrackerSection) { ui.trackerSection = nextTrackerSection; ui.directoryOpen = false; }
     if (nextTrackerView) ui.trackerView = nextTrackerView;
     if (sortJob) ui.trackerSort = { key: sortJob, ascending: ui.trackerSort.key === sortJob ? !ui.trackerSort.ascending : sortJob !== 'salaryMax' };
-    render();
     const selector = nextTrackerSection ? `[data-tracker-section="${nextTrackerSection}"]` : nextTrackerView ? `[data-tracker-view="${nextTrackerView}"]` : `[data-sort-job="${sortJob}"]`;
-    focusElement(selector);
-    return;
+    return render(selector);
   }
   if (action === 'add-directory' || action === 'cancel-directory') {
     ui.directoryOpen = action === 'add-directory';
@@ -366,11 +358,9 @@ export async function click(event) {
     ui.trackerBackSection = ui.trackerSection;
     if (ui.trackerSection !== 'jobs') { ui.trackerSection = 'jobs'; ui.filter = 'All jobs'; ui.query = ''; }
     ui.selected = job;
-    ui.panel = resumePanel(state.jobs.find(item => item.id === ui.selected));
+    ui.panel = resumePanel(selectedJob());
     ui.mobileDetail = true;
-    render();
-    focusSelectedJob();
-    return;
+    return renderJob();
   }
   if (nextPanel) { ui.panel = nextPanel; render(`.tab[data-panel="${nextPanel}"]`); return; }
   if (removeEvidence) {
@@ -378,30 +368,33 @@ export async function click(event) {
     persist('Achievement removed');
     render();
   }
-  if (['open-cover-letter', 'back-from-cover-letter', 'insert-letter-proof', 'draft-cover', 'copy-letter'].includes(action)) return letterAction(action);
-  if (['save-match-job', 'open-master-cv', 'back-to-job-cv', 'use-master-cv', 'record-cv-draft', 'draft', 'copy'].includes(action)) return draftAction(action);
-  return trackerAction(action);
+  if (action && Object.hasOwn(commands, action)) return commands[action](action);
 }
 
-function trackerAction(action) {
-  if (action === 'add' || action === 'edit') showJobForm(action === 'edit' ? state.jobs.find(item => item.id === ui.selected) : {});
-  if (action === 'review-practice-brief') {
-    const currentJob = state.jobs.find(item => item.id === ui.selected);
-    if (currentJob) reviewPracticeBrief(currentJob);
-    return;
-  }
-  if (action === 'cancel') dialog.close();
-  if (action === 'export') {
+const commands = {
+  'refresh-live': updateLiveFeeds,
+  'save-search': saveSearch,
+  'add'(action) {
+    showDialog(dialog, views().showJobForm(action === 'edit' ? selectedJob() : {}));
+  },
+  'edit': action => commands['add'](action),
+  'review-practice-brief'() {
+    const currentJob = selectedJob();
+    if (currentJob) showDialog(practiceDialog, views().reviewPracticeBrief(currentJob));
+  },
+  'cancel': () => dialog.close(),
+  'export'() {
     download(jobsCsv(state.jobs), 'text/csv', mode === 'demo' ? 'fieldbook-demo.csv' : 'fieldbook-vacancies.csv');
     toast('CSV exported');
-  }
-  if (action === 'mark-applied' || action === 'mark-interview') {
+  },
+  'mark-applied'(action) {
     const applied = action === 'mark-applied';
-    const currentJob = state.jobs.find(item => item.id === ui.selected);
+    const currentJob = selectedJob();
     updateSelected(stageChange(currentJob, applied ? 'Applied' : 'Interview'), applied ? 'Marked as applied' : 'Interview marked as scheduled');
     focusElement('.role-title h2', { preventScroll: true });
-  }
-  if (action === 'add-proof') {
+  },
+  'mark-interview': action => commands['mark-applied'](action),
+  'add-proof'() {
     const form = root.querySelector('#application-form');
     const input = form.querySelector('[data-new-proof]');
     const proof = form.querySelector('select[name=proof]');
@@ -411,75 +404,68 @@ function trackerAction(action) {
     const achievement = { id: crypto.randomUUID(), text };
     state.profile.achievements.push(achievement);
     proof.add(new Option(text, achievement.id), proof.options[proof.options.length - 1]);
-    proof.value = achievement.id;
-    proof.dispatchEvent(new Event('input', { bubbles: true }));
+    writeField(proof, achievement.id);
     input.value = '';
     input.closest('details').open = false;
-    proof.focus();
     persist('Achievement saved to your profile');
-  }
-  if (action === 'personal' || action === 'demo') {
-    if (!enterWorkspace(action)) return;
+  },
+  async 'personal'(action) {
+    if (!await enterWorkspace(action)) return;
     ui.view = 'jobs';
     render('#main-content');
-  }
-  if (action === 'back-to-list') {
+  },
+  'demo': action => commands['personal'](action),
+  'back-to-list'() {
     ui.mobileDetail = false;
     ui.trackerSection = ui.trackerBackSection;
     ui.trackerBackSection = 'jobs';
     render(`[data-job="${CSS.escape(ui.selected ?? '')}"]`);
-  }
-  if (action === 'back-to-results') { backToSearch(); return; }
-  if (action === 'back-to-match') {
+  },
+  'back-to-results': backToSearch,
+  'back-to-match'() {
     ui.matchOrigin = false;
     ui.view = 'profile';
     ui.cvSection = 'match';
     render('.cv-tabs [data-cv-section="match"]');
-    return;
-  }
-}
-
-async function draftAction(action) {
-  if (action === 'save-match-job' && ui.comparedPosting) {
-    showJobForm({ ...ui.comparedPosting, location: state.profile.location || '' }, true);
-    return;
-  }
-  if (action === 'open-master-cv') {
+  },
+  'save-match-job'() {
+    if (!ui.comparedPosting) return;
+    showDialog(dialog, views().showJobForm({ ...ui.comparedPosting, location: state.profile.location || '' }, true));
+  },
+  'open-master-cv'() {
     ui.view = 'profile';
     ui.cvSection = 'master';
     ui.returnToJobCv = true;
-    render('#master-cv-form textarea');
-    return;
-  }
-  if (action === 'back-to-job-cv') { showJobCv(); return; }
-  if (action === 'use-master-cv' || action === 'record-cv-draft') {
+    render();
+    const editor = textArea('#master-cv-form textarea');
+    editor.closest('details').open = true;
+    editor.focus();
+  },
+  'back-to-job-cv': showJobCv,
+  'use-master-cv'(action) {
     const field = textArea(action === 'use-master-cv' ? '#application-form textarea[name="application"]' : '#submitted-form textarea');
-    const currentJob = state.jobs.find(item => item.id === ui.selected);
+    const currentJob = selectedJob();
     const form = field?.form;
     const data = form ? new FormData(form) : null;
     const selection = form?.querySelector('[name="cvItem"]') ? { entries: new Set(data.getAll('cvItem')), lines: new Set(data.getAll('cvLine')) } : undefined;
     const content = action === 'use-master-cv' ? cvText(cvDocument(state.profile, selection)) : currentJob?.application;
     if (action === 'use-master-cv' && !content.trim()) return toast('Select at least one entry to start the draft.');
     if (field && !field.value.trim() && content?.trim()) {
-      field.value = content;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-      field.focus();
+      writeField(field, content);
     }
-    return;
-  }
-  if (action === 'draft') {
+  },
+  'record-cv-draft': action => commands['use-master-cv'](action),
+  'draft'() {
     const form = root.querySelector('#application-form');
     const selected = form.querySelector('select');
     const proof = state.profile.achievements.find(item => item.id === selected.value);
     if (!proof) return toast('Choose an achievement to insert.');
     const field = textArea('#application-form textarea[name=application]');
-    field.value = [field.value.trim(), proof.text].filter(Boolean).join('\n\n');
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.focus();
-  }
-  if (action === 'copy') {
+    writeField(field, [field.value.trim(), proof.text].filter(Boolean).join('\n\n'));
+  },
+  async 'copy'() {
     const field = textArea('#application-form textarea[name=application]');
-    const draft = field?.value ?? state.jobs.find(item => item.id === ui.selected)?.application ?? '';
+    const draft = field?.value ?? selectedJob()?.application ?? '';
     if (!draft.trim()) { field?.focus(); return toast('Write a CV bullet first.'); }
     try { await navigator.clipboard.writeText(draft); toast('Draft copied'); }
     catch {
@@ -488,42 +474,32 @@ async function draftAction(action) {
       if (editor instanceof HTMLTextAreaElement) editor.select();
       toast('Draft selected. Use your keyboard to copy it.');
     }
-  }
-}
-
-async function letterAction(action) {
-  if (action === 'open-cover-letter') {
+  },
+  'open-cover-letter'() {
     ui.letterJobId = ui.selected;
     ui.letterOrigin = ui.selected;
     ui.view = 'profile';
     ui.cvSection = 'letter';
-    render();
     window.scrollTo(0, 0);
-    focusElement('#letter-job');
-    return;
-  }
-  if (action === 'back-from-cover-letter') {
+    render('#letter-job');
+  },
+  'back-from-cover-letter'() {
     ui.selected = ui.letterOrigin;
     ui.letterOrigin = '';
     ui.view = 'jobs';
     ui.panel = 'apply';
     render('.tab[data-panel="apply"]');
-    return;
-  }
-  if (action === 'insert-letter-proof') {
-    const jobForLetter = state.jobs.find(item => item.id === ui.letterJobId);
+  },
+  'insert-letter-proof'() {
+    const jobForLetter = selectedJob(ui.letterJobId);
     const proof = state.profile.achievements.find(item => item.id === jobForLetter?.proof);
     const field = textArea('[name="letterProof"]');
-    if (proof && field && !field.value.trim()) {
-      field.value = proof.text;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    }
+    if (proof && field && !field.value.trim()) return writeField(field, proof.text);
     field?.focus();
-    return;
-  }
-  if (action === 'draft-cover' || action === 'copy-letter') {
+  },
+  async 'draft-cover'(action) {
     const field = textArea('#cover-letter-form textarea');
-    const jobForLetter = state.jobs.find(item => item.id === ui.letterJobId);
+    const jobForLetter = selectedJob(ui.letterJobId);
     if (action === 'copy-letter') {
       if (!field.value.trim()) { field.focus(); return toast('Write a letter first.'); }
       try { await navigator.clipboard.writeText(field.value); toast('Letter copied'); }
@@ -533,15 +509,19 @@ async function letterAction(action) {
     if (field.value.trim()) { field.focus(); return toast('Edit the draft directly, or clear it before starting again.'); }
     const letter = coverLetter(jobForLetter, state.profile.cv?.name);
     if (!letter) return toast('Add your reason for applying and an example from your experience.');
-    field.value = letter;
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.focus();
-    return;
-  }
+    writeField(field, letter);
+  },
+  'copy-letter': action => commands['draft-cover'](action),
+};
+
+export function refreshWorkspace() {
+  Object.assign(ui, workspaceSelection(state));
+  render();
 }
 
-function enterWorkspace(workspace, data) {
-  if (!switchWorkspace(workspace, data, () => window.confirm('Saving is paused. Discard unsaved edits and switch workspace?'))) return false;
+async function enterWorkspace(workspace, expected = undefined) {
+  if (ui.masterCvInput !== undefined && ui.masterCvInput.trim() !== state.profile.masterCv && !window.confirm('Discard the unsaved pasted CV?')) return false;
+  if (!await switchWorkspace(workspace, refreshWorkspace, () => window.confirm('Saving is paused. Discard unsaved edits and switch workspace?'), expected)) return false;
   Object.assign(ui, workspaceSelection(state));
   return true;
 }
@@ -557,8 +537,7 @@ export function submit(event) {
       ui.searchRole = value('role');
       ui.searchCity = value('city');
       ui.openSearchSites = true;
-      render();
-      root.querySelector('.source-list')?.querySelector('a')?.focus();
+      render('.source-list a');
       break;
     case 'job-form': saveJob(form); break;
     case 'directory-form': {
@@ -569,15 +548,13 @@ export function submit(event) {
       if (error) return toast(error);
       ui.directoryOpen = false;
       persist('Saved in your tracker');
-      render();
-      root.querySelector('.directory-panel')?.querySelector('button')?.focus();
+      render('.directory-panel button');
       break;
     }
     case 'match-form':
       if (!value('role') || !value('company') || !value('posting')) return toast('Enter a job title, company, and description.');
       ui.comparedPosting = { role: value('role'), company: value('company'), posting: value('posting') };
       ui.matchingJobId = '';
-      root.querySelector('#match-options').innerHTML = views().trackedMatchResults();
       updateMatchEvidence();
       break;
     case 'master-cv-form':
@@ -617,7 +594,7 @@ export function input(event) {
   if (field.id === 'live-query') { ui.liveQuery = field.value; ui.liveDetailOpen = false; return showLiveFilterResults(); }
   const checked = field instanceof HTMLInputElement && field.checked;
   if (['cover-notes', 'cover-letter-form'].includes(field.form?.id)) {
-    const jobForLetter = state.jobs.find(item => item.id === ui.letterJobId);
+    const jobForLetter = selectedJob(ui.letterJobId);
     if (jobForLetter) { jobForLetter[field.name] = field.value; scheduleSave(); }
     return;
   }
@@ -658,7 +635,7 @@ export function input(event) {
   const autoSaveForms = ['application-form', 'submitted-form', 'interview-form'];
   const decisionNote = field.form?.id === 'decision-form' && field.name === 'note';
   if ((!autoSaveForms.includes(field.form?.id) && !decisionNote) || !field.name) return;
-  const job = state.jobs.find(item => item.id === ui.selected);
+  const job = selectedJob();
   if (!job) return;
   const resetPractice = editJob(job, field.name, field.type === 'checkbox' ? checked : field.value);
   if (field.name === 'application') {
@@ -693,8 +670,7 @@ export function change(event) {
   if (!(field instanceof HTMLSelectElement || field instanceof HTMLInputElement)) return;
   if (field.id === 'letter-job') {
     ui.letterJobId = field.value;
-    render();
-    document.getElementById('letter-job').focus();
+    render('#letter-job');
   }
   if (field.form?.id === 'live-filter-form') {
     ui.liveFilters = readLiveFilters(field.form);
@@ -718,7 +694,7 @@ export function change(event) {
     }
   }
   if (field.id === 'job-stage') {
-    const job = state.jobs.find(item => item.id === ui.selected);
+    const job = selectedJob();
     const stage = field.value;
     updateSelected(stageChange(job, stage), 'Job stage updated');
     document.getElementById('job-stage')?.focus({ preventScroll: true });

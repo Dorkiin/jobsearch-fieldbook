@@ -17,6 +17,8 @@ export function workspaceSelection(state) {
     letterJobId: '',
     letterOrigin: '',
     trackerSection: 'jobs',
+    directoryOpen: false,
+    trackerBackSection: 'jobs',
     masterCvInput: undefined,
     mobileDetail: false,
   };
@@ -40,8 +42,6 @@ export function createSession(state, liveCache) {
     cvSection: 'master',
     trackerView: 'table',
     trackerSort: { key: 'savedDate', ascending: false },
-    directoryOpen: false,
-    trackerBackSection: 'jobs',
   };
 }
 
