@@ -3,7 +3,7 @@ const englishSignal = /\b(?:work(?:ing)? (?:language |primarily |entirely )?(?:i
 const germanSignal = /\b(?:(?:fluen\w+|proficien\w+|strong|excellent|good|business[- ]level|professional|native)\s+(?:written and spoken )?german|german\s+(?:language )?(?:skills|proficiency|fluency|is required|is mandatory|is a must|at (?:least )?[abc][12])|(?:written|spoken) german|deutschkenntnisse|(?:fließend\w*|sehr gut\w*|verhandlungssicher\w*)\s+deutsch)\b/i;
 const bilingual = /\b(?:german and english|english and german|german (?:as well as|&|\/) english|english (?:as well as|&|\/) german|deutsch und englisch|englisch und deutsch)\b/i;
 const germanLevel = /\b(?:german|deutsch)\s*(?:language\s*)?\(?\s*[abc][12]\s*\)?\s*(?:(?:level|niveau)\s+)?(?:(?:is\s+)?(?:required|mandatory|essential|erforderlich|zwingend)|(?:[,;.!?]|$))/i;
-const germanOptional = /\b(?:german|deutsch)(?:\s+language)?(?:\s+(?:skills|proficiency|fluency)|kenntnisse)?\s*(?:\(?[abc][12]\)?)?\s*(?:\(|:|,|[-–])?\s*(?:(?:is|are)\s+)?(?:a (?:strong )?(?:plus|bonus|nice.to.have|advantage)|helpful|preferred|desirable|optional|not (?:required|necessary)|von vorteil|wünschenswert|erwünscht|kein muss)\b|\bno german (?:is )?(?:required|needed)\b/i;
+const germanOptional = /\b(?:german|deutsch)(?:\s+language)?(?:\s+(?:skills|proficiency|fluency)|kenntnisse)?\s*(?:\(?[abc][12]\)?)?\s*(?:\(|:|,|[-–])?\s*(?:(?:is|are)\s+)?(?:a (?:strong )?(?:plus|bonus|nice.to.have|advantage)|helpful|preferred|desirable|optional|not (?:required|necessary)|von vorteil|wünschenswert|erwünscht|kein muss)\b|\bno german (?:is )?(?:required|needed)\b/gi;
 
 export function isBerlin(location, country = '') {
   if (country && !/^(?:de|deu|germany|deutschland)$/i.test(country.trim())) return false;
@@ -25,9 +25,9 @@ export function workingLanguage(adLanguage, text = '') {
   let optionalGerman = false;
   for (const line of lines) {
     if (/\b(?:language (?:courses|classes|lessons)|sprachkurse|for learning german)\b/i.test(line)) continue;
-    const optional = germanOptional.test(line);
-    optionalGerman ||= optional;
-    if (germanLevel.test(optional ? line.replace(germanOptional, '') : line) || ((germanSignal.test(line) || bilingual.test(line)) && !optional)) return 'german-required';
+    const remaining = line.replace(germanOptional, '');
+    optionalGerman ||= remaining !== line;
+    if (germanLevel.test(remaining) || germanSignal.test(remaining) || bilingual.test(remaining)) return 'german-required';
     english ||= englishSignal.test(line);
   }
   if (english || (ad === 'en' && optionalGerman)) return 'confirmed';
@@ -80,7 +80,7 @@ export function filterLiveJobs(rows, filters, now = Date.now()) {
     const maxPay = Number(job.salaryMax) || 0;
     if (ageLimit && (!Number.isFinite(posted) || posted > now || now - posted > ageLimit)) return false;
     if (filters.arrangements?.length && !filters.arrangements.includes(job.arrangement)) return false;
-    if ((filters.disclosed && !maxPay) || (minimum && maxPay < minimum)) return false;
+    if ((filters.disclosed && maxPay <= 0) || (minimum && maxPay < minimum)) return false;
     if (company && !job.company.toLowerCase().includes(company)) return false;
     if (filters.ats && job.ats !== filters.ats) return false;
     if (!include.length && !exclude.length) return true;

@@ -26,9 +26,21 @@ try {
   assert.equal(await page.getByLabel('CV draft').inputValue(), 'Actual draft\n\nBuilt reports');
   await button('Copy draft').click();
   const copied = JSON.parse(await page.title());
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
+  await button('Apply').click();
+  await button('Copy draft').click();
+  assert.equal(await page.locator('textarea[name=application]').evaluate(field =>
+    field instanceof HTMLTextAreaElement && field.value.slice(field.selectionStart, field.selectionEnd)), copied);
+  await button('Tailor CV').click();
+  await page.getByText('Add a reusable achievement', { exact: true }).click();
+  await page.locator('[data-new-proof]').fill('Reduced delays');
+  await page.locator('[data-action=add-proof]').click();
+  assert.equal(await page.locator('select[name=proof] option:checked').innerText(), 'Reduced delays');
   await button('Interview prep').click();
   await page.locator('#interview-round').selectOption('Technical');
   const matched = await page.getByText('2 reports matched from the saved index').count();
+  await page.locator('#interview-round').selectOption('Unspecified');
+  assert.equal(await page.getByText('No matching reports in the pilot index.').count(), 1);
   await button('Tracker').click();
   await button('People').click();
   for (const company of ['First', 'Second']) {
@@ -38,6 +50,11 @@ try {
     await button('Save person').click();
   }
   const people = await page.locator('.directory-list li').count();
+  await button('Add a person').click();
+  await page.locator('#directory-form [name=name]').fill('Alex');
+  await page.locator('#directory-form [name=company]').fill('First');
+  await button('Save person').click();
+  await page.getByText('This contact is already saved.').waitFor();
   assert.deepEqual({ copied, matched, people }, { copied: 'Actual draft\n\nBuilt reports', matched: 1, people: 2 });
   await button('Companies').click();
   assert.equal(await page.locator('.directory-list li').count(), 1);
@@ -61,6 +78,58 @@ try {
   await form.locator('[data-action=cancel]').last().click();
   await empty.locator('[data-tracker-section=people]').click();
   assert.equal(await empty.locator('.workspace-note').count(), 1);
+  await empty.locator('nav [data-view=profile]').click();
+  await empty.clock.install();
+  await empty.clock.pauseAt(new Date(Date.now() + 2000));
+  const demoName = empty.locator('[data-cv-profile=name]');
+  const storedName = () => empty.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.demo'))?.profile.cv.name);
+  await empty.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    document.title = '0';
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'jobsearch-fieldbook.v1.demo') document.title = String(Number(document.title) + 1);
+      return write.call(this, key, value);
+    };
+  });
+  await demoName.fill('First edit');
+  await empty.clock.fastForward(150);
+  await demoName.fill('Second edit');
+  assert.equal(await storedName(), undefined);
+  await empty.clock.fastForward(50);
+  assert.equal(await storedName(), 'Second edit');
+  assert.equal(await empty.title(), '1');
+  await demoName.fill('Before explicit save');
+  await empty.locator('#master-cv-form').evaluate(form => {
+    if (form instanceof HTMLFormElement) form.requestSubmit();
+  });
+  await empty.clock.fastForward(250);
+  assert.equal(await empty.title(), '2');
+  await demoName.fill('Hidden edit');
+  await empty.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Reflect.deleteProperty(document, 'hidden');
+  });
+  assert.equal(await storedName(), 'Hidden edit');
+  await demoName.fill('Page exit');
+  await empty.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  assert.equal(await storedName(), 'Page exit');
+  await empty.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function () {
+      Storage.prototype.setItem = write;
+      throw new Error('quota');
+    };
+  });
+  await demoName.fill('Blocked switch');
+  await empty.locator('[data-action=personal]').click();
+  assert.equal(await demoName.inputValue(), 'Blocked switch');
+  assert.equal(await storedName(), 'Page exit');
+  await demoName.fill('Switch edit');
+  await empty.locator('[data-action=personal]').click();
+  assert.equal(await storedName(), 'Switch edit');
+  await empty.clock.fastForward(300);
+  assert.equal(await empty.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).profile.cv), undefined);
   const recovery = await browser.newPage();
   recovery.setDefaultTimeout(3000);
   await recovery.addInitScript(() => {
@@ -68,16 +137,21 @@ try {
     const key = 'jobsearch-fieldbook.v1.personal';
     if (!localStorage.getItem(key)) {
       localStorage.setItem(key, JSON.stringify({
-        profile: { roles: '', achievements: [] },
-        jobs: [null, { id: 'keep', role: 'Developer', company: 'Company', stage: 'Saved' }],
+        profile: { roles: null, location: 42, cvStyle: 2, achievements: [], cv: { roles: [null, { id: 'good', title: 'Engineer' }] } },
+        savedSearches: [null, { id: 's', name: 'Good', query: '', filters: {} }],
+        people: [{ name: 'Invalid', company: 42 }],
+        jobs: [null, { id: 'bad', role: 'Bad', company: 'Invalid', application: 42 }, { id: 'keep', role: 'Developer', company: 'Company', stage: 'Saved' }],
       }));
       localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ broken: { checkedAt: new Date() } }));
     }
   });
   await recovery.goto(page.url());
+  await recovery.getByRole('alert').waitFor();
+  assert.equal(await recovery.locator('[data-cv-field=title]').inputValue(), 'Engineer');
   await recovery.locator('[data-view=jobs]').first().click();
   await recovery.getByRole('button', { name: 'Developer' }).waitFor();
   await recovery.locator('[data-view=discover]').first().click();
+  assert.equal(await recovery.locator('#saved-search option').count(), 2);
   await recovery.locator('.advanced-filters summary').click();
   const terms = recovery.locator('[name=include]');
   await terms.fill('unfinished');
@@ -87,12 +161,52 @@ try {
   assert.ok(await terms.evaluate(input => document.activeElement === input));
   await recovery.locator('[data-view=profile]').first().click();
   const name = recovery.locator('[data-cv-profile=name]');
+  await name.fill('Protect original');
+  await recovery.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  assert.equal(await recovery.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).jobs[0]), null);
+  await recovery.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', '{broken'));
+  await recovery.reload();
+  await name.fill('Protect JSON');
+  await recovery.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  assert.equal(await recovery.evaluate(() => localStorage.getItem('jobsearch-fieldbook.v1.personal')), '{broken');
+  await recovery.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', '{"profile":{"achievements":[]},"jobs":[]}'));
+  await recovery.reload();
   await name.pressSequentially('Persist me');
   await recovery.reload();
   assert.equal(await name.inputValue(), 'Persist me');
-  await recovery.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('quota'); }; });
+  await recovery.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (...args) {
+      if (document.title === 'retry') return write.apply(this, args);
+      throw new Error('quota');
+    };
+  });
   await name.fill('Unsaved');
   await recovery.getByText(/changes could not be saved/i).first().waitFor();
+  await recovery.getByText('Paste an existing CV', { exact: true }).click();
+  await recovery.locator('#master-cv-text').fill('Unsaved text');
+  await recovery.locator('#master-cv-form button').click();
+  await recovery.locator('#master-cv-text').fill('Other');
+  await recovery.locator('#master-cv-text').fill('Unsaved text');
+  assert.equal(await recovery.locator('#master-cv-status').innerText(), 'Unsaved changes');
+  await recovery.locator('[data-view=jobs]').first().click();
+  await recovery.locator('[data-action=demo]').click();
+  assert.equal(await recovery.locator('.workspace-note').count(), 0);
+
+  await recovery.evaluate(() => { document.title = 'retry'; });
+  await recovery.locator('[data-action=demo]').click();
+  assert.equal(await recovery.locator('.workspace-note').count(), 1);
+  assert.equal(await recovery.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).profile.masterCv), 'Unsaved text');
+
+  const blocked = await browser.newPage();
+  await blocked.addInitScript(() => {
+    localStorage.setItem('jobsearch-fieldbook.v1.personal', 'original');
+    Storage.prototype.getItem = () => { throw new Error('blocked read'); };
+  });
+  await blocked.goto(page.url());
+  await blocked.locator('[data-cv-profile=name]').fill('No replacement');
+  await blocked.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  assert.equal(await blocked.evaluate(() => localStorage['jobsearch-fieldbook.v1.personal']), 'original');
 } finally {
   await browser.close();
 }
