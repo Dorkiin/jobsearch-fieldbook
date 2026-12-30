@@ -4,7 +4,7 @@ import { collectBoard } from './germany.mjs';
 import { atomic, minute, payload, publish, stage } from './store.mjs';
 import { parseXml } from './xml.mjs';
 
-export const version = 'feeds-6';
+export const version = 'feeds-7';
 function alive(pid) {
   try { process.kill(pid, 0); return true; }
   catch (error) { return error.code !== 'ESRCH'; }
@@ -101,5 +101,6 @@ export async function replay(db, run, extract = collectBoard) {
   const info = db.prepare('SELECT * FROM runs WHERE id=?').get(run);
   if (!info) throw Error('Unknown run');
   const feed = feeds.find(f => f.key === info.source);
-  return extract(feed, url => payload(db, run, url), parseXml, new Date(info.started).toISOString());
+  const source = info.version === 'feeds-6' && info.source === 'nvidia-de' ? { ...feed, legacyWorkday: true } : feed;
+  return extract(source, url => payload(db, run, url), parseXml, new Date(info.started).toISOString());
 }
