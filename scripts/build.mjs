@@ -1,5 +1,7 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
+import { readers } from '../src/server/readers.mjs';
+
 const source = new URL('../src/', import.meta.url);
 const destination = new URL('../dist/', import.meta.url);
 await mkdir(destination, { recursive: true });
@@ -19,6 +21,9 @@ const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.fr
 const moduleNames = {
   '../domain/fieldbook.mjs': 'fieldbook-domain',
   '../domain/listings.mjs': 'fieldbook-listings',
+  './import-dialog.mjs': 'fieldbook-import',
+  './read-cv.mjs': 'fieldbook-reader',
+  '../domain/import-cv.mjs': 'fieldbook-parser',
   './demo.mjs': 'fieldbook-demo',
   './workspace.mjs': 'fieldbook-workspace',
   './session.mjs': 'fieldbook-session',
@@ -29,6 +34,9 @@ const moduleNames = {
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
+  'fieldbook-import': inlineModule(await read('web/import-dialog.mjs')),
+  'fieldbook-parser': inlineModule(await read('domain/import-cv.mjs')),
+  'fieldbook-reader': inlineModule((await read('web/read-cv.mjs')).replace("'./readers/'", "'fieldbook-reader-'")),
   'fieldbook-actions': inlineModule(await read('web/actions.mjs')),
   'fieldbook-views': inlineModule(await read('web/views.mjs')),
   'fieldbook-session': inlineModule(await read('web/session.mjs')),
@@ -36,6 +44,14 @@ const imports = {
   'fieldbook-domain': moduleUrl(domain), 'fieldbook-listings': moduleUrl(listings),
   'fieldbook-demo': inlineModule(demo), 'fieldbook-live': inlineModule(live), 'fieldbook-app': inlineModule(app),
 };
+await mkdir(new URL('web/readers/', destination), { recursive: true });
+const notices = [];
+for (const [file, path] of Object.entries(readers)) {
+  const bytes = await readFile(new URL('../node_modules/' + path, import.meta.url));
+  await writeFile(new URL('web/readers/' + file, destination), bytes);
+  if (file.endsWith('.mjs')) imports['fieldbook-reader-' + file] = moduleUrl(bytes);
+  else notices.push(path + '\n' + bytes.toString());
+}
 // Inline the same local artwork and fonts for the offline build.
 const embedded = new Map();
 for (const [path] of (page + styles).matchAll(/\/assets\/[\w.-]+/g)) {
@@ -44,6 +60,7 @@ for (const [path] of (page + styles).matchAll(/\/assets\/[\w.-]+/g)) {
   embedded.set(path, `data:${mime};base64,${bytes.toString('base64')}`);
 }
 const standalone = page
+  .replace('</body>', () => '<!-- ' + notices.join('\n').replaceAll('--', '- -') + ' -->\n</body>')
   .replace('<link rel="stylesheet" href="/styles.css">', () => `<style>\n${styles}\n</style>`)
   .replace('<script type="module" src="/app.mjs"></script>', () =>
     `<script type="importmap">${JSON.stringify({ imports })}</script>\n    <script type="module">import 'fieldbook-app';</script>`)

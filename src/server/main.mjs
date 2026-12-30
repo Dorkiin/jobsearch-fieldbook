@@ -1,12 +1,18 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
+import { readers } from './readers.mjs';
+
 const files = new Map([
   ['/', ['../web/index.html', 'text/html']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);
-for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings']) {
+for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/import-cv', 'import-dialog', 'read-cv']) {
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
+}
+
+for (const [name, path] of Object.entries(readers)) {
+  files.set('/readers/' + name, ['../../node_modules/' + path, name.endsWith('.mjs') ? 'text/javascript' : 'text/plain']);
 }
 
 const mediaTypes = { woff2: 'font/woff2', svg: 'image/svg+xml', txt: 'text/plain' };
