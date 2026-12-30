@@ -1,5 +1,5 @@
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
-import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { languageLabels } from '../domain/listings.mjs';
 import { feeds } from './live.mjs';
 
@@ -9,14 +9,32 @@ export function claimStatus(job) {
 }
 
 const icons = {
-  book: '▤', jobs: '▦', profile: '◉', export: '⇩', plus: '+', arrow: '↗', search: '⌕', check: '✓', close: '×', pin: '◈',
+  'plus': '<path d="M8 2.5v11M2.5 8h11"/>',
+  'external-link': '<path d="M4 12L12.5 3.5M5.5 3.5h7v7"/>',
+  'close': '<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>',
+  'arrow-left': '<path d="M14 8H2.5M7.5 3L2.5 8l5 5"/>',
+  'arrow-right': '<path d="M2 8h11.5M8.5 3l5 5-5 5"/>',
+  'sort-up': '<path d="M8 14V2.5M3.5 7L8 2.5 12.5 7"/>',
+  'sort-down': '<path d="M8 2v11.5M3.5 9L8 13.5 12.5 9"/>',
+  'chevron-right': '<path d="M6 3.5L10.5 8 6 12.5"/>',
 };
 
 const escape = (value = '') => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-const icon = name => `<span class="icon" aria-hidden="true">${icons[name]}</span>`;
+const icon = name => `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`;
 const option = (value, current) => `<option${value === current ? ' selected' : ''}>${escape(value)}</option>`;
 const options = (values, current) => values.map(value => option(value, current)).join('');
 const pill = (text, tone = 'neutral') => `<span class="pill ${tone}">${escape(text)}</span>`;
+
+const stageOrder = ['Interview', 'Applied', 'Shortlisted', 'Saved', 'Passed'];
+const columns = [
+  ['stage', 'Stage', 'By stage', 'Reverse stage order'],
+  ['role', 'Job', 'Job, A to Z', 'Job, Z to A'],
+  ['company', 'Company', 'Company, A to Z', 'Company, Z to A'],
+  ['salaryMax', 'Salary', 'Lowest pay first', 'Highest pay first'],
+  ['savedDate', 'Saved', 'Oldest first', 'Newest first'],
+  ['appliedDate', 'Applied', 'First applied', 'Last applied'],
+  ['followUp', 'Follow-up', 'Earliest follow-up', 'Latest follow-up'],
+];
 
 const postedDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Berlin' });
 
@@ -57,12 +75,11 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const roles = filteredLiveRows(ui);
     const role = ui.searchRole || state.profile.roles.split(',')[0].trim();
     const city = ui.searchCity || state.profile.location || 'Berlin';
-    return `<header class="page-heading"><div><h1>Find jobs</h1><p>Full-time Berlin jobs from ${feeds.length} employers, screened for English</p></div><button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></header>
-      <section class="live-panel" aria-labelledby="live-heading">
-        <div class="section-line"><h2 id="live-heading">Employer listings</h2><button class="button secondary" data-action="refresh-live" aria-disabled="${ui.liveLoading}">${ui.liveLoading ? 'Checking employers…' : 'Refresh listings'}</button></div>
-        <label class="field">Job title or company<input id="live-query" type="search" value="${escape(ui.liveQuery)}" placeholder="e.g. data analyst"></label>
-        ${searchControls()}
-        <div id="live-status" role="status" aria-live="polite">${liveStatus(roles.length)}</div>
+    return `<header class="page-heading"><h1>Find jobs</h1>
+      <div class="form-actions"><button class="button text-button" data-action="refresh-live" aria-disabled="${ui.liveLoading}">${ui.liveLoading ? 'Checking employers…' : 'Refresh listings'}</button>
+      <button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></div></header>
+      <section class="live-panel" aria-label="Full-time Berlin jobs from ${feeds.length} employers, screened for English">
+        ${searchControls(roles.length)}
         <div id="live-list">${liveList(roles)}</div>
         <details class="feed-checks">${feedChecks()}</details>
       </section>
@@ -72,37 +89,43 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           <label class="field">City<input name="city" value="${escape(city)}" required></label>
           <button type="submit" class="button secondary">Update search links</button>
         </form>
-        ${role ? `<div class="source-list">${searchSources(role, city).map(item => `<a href="${escape(item.url)}" target="_blank" rel="noopener noreferrer"><span><strong>${escape(item.name)}</strong><small>${escape(item.detail)}</small></span>${icon('arrow')}</a>`).join('')}</div>` : ''}
+        ${role ? `<div class="source-list">${searchSources(role, city).map(item => `<a href="${escape(item.url)}" target="_blank" rel="noopener noreferrer"><span><strong>${escape(item.name)}</strong><small>${escape(item.detail)}</small></span>${icon('external-link')}</a>`).join('')}</div>` : ''}
       </details>`;
   }
 
-  function searchControls() {
-    const field = (name, label, values) => `<label class="field">${label}<select name="${name}">${values.map(([value, text]) => `<option value="${value}"${ui.liveFilters[name] === value ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
+  function searchControls(count) {
+    const field = (name, label, values) => `<label class="field"><span>${label}</span><select name="${name}">${values.map(([value, text]) => `<option value="${value}"${ui.liveFilters[name] === value ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
     const saved = state.savedSearches ?? [];
-    return `<button class="button secondary phone-only" data-action="filters" aria-expanded="${Boolean(ui.filtersOpen)}" aria-controls="live-filter-form">${ui.filtersOpen ? 'Hide filters' : 'Sort and filter'}</button>
-    <form id="live-filter-form">
-      <div class="search-controls">
+    return `<form id="live-filter-form">
+      <div class="search-strip">
+        <input id="live-query" type="search" aria-label="Job title or company" value="${escape(ui.liveQuery)}" placeholder="Search jobs">
+      <div class="quick-filters">
         ${field('sort', 'Sort', [['newest', 'Newest first'], ['highest', 'Highest salary first'], ['lowest', 'Lowest salary first']])}
-        ${field('days', 'Date posted', [['', 'Any time'], ['1', 'Past day'], ['7', 'Past week'], ['14', 'Past two weeks'], ['30', 'Past month']])}
-        <label class="field">Salary range reaches (€ / year)<input name="salary" type="number" min="0" step="1000" value="${escape(ui.liveFilters.salary)}" placeholder="Any amount"></label>
-        <label class="live-option"><input name="disclosed" type="checkbox"${ui.liveFilters.disclosed ? ' checked' : ''}> Salary listed</label>
+        ${field('days', 'Date posted', [['', 'Any date'], ['1', 'Past day'], ['7', 'Past week'], ['14', 'Past two weeks'], ['30', 'Past month']])}
+        <label class="field"><span>Salary range reaches (€ / year)</span><input name="salary" type="number" min="0" step="1000" value="${escape(ui.liveFilters.salary)}" placeholder="Pay reaches (€)"></label>
       </div>
-      <details class="advanced-filters"${ui.advancedFiltersOpen ? ' open' : ''}><summary>More filters</summary>
+        <button type="button" data-action="filters" aria-expanded="${ui.filtersOpen}" aria-controls="extra-filters">
+          <span class="desktop-label">All filters</span><span class="phone-only">Sort and filter</span>
+        </button>
+      </div>
+      <div class="advanced-filters" id="extra-filters">
+        <label class="live-option"><input name="disclosed" type="checkbox"${ui.liveFilters.disclosed ? ' checked' : ''}> Salary listed</label>
         <fieldset class="search-arrangements"><legend>Workplace</legend>${['On-site', 'Hybrid', 'Remote from Germany'].map(value => `<label class="live-option"><input type="checkbox" name="arrangements" value="${value}"${ui.liveFilters.arrangements?.includes(value) ? ' checked' : ''}> ${value}</label>`).join('')}</fieldset>
-        <div class="search-controls">
+        <div class="joined"><div class="two">
           <label class="field">Company<input name="company" value="${escape(ui.liveFilters.company)}"></label>
           ${field('ats', 'Application platform', [['', 'Any'], ['Greenhouse', 'Greenhouse'], ['SmartRecruiters', 'SmartRecruiters'], ['Personio', 'Personio']])}
           <label class="field">Include terms<input name="include" placeholder="Comma-separated" value="${escape(ui.liveFilters.include)}"></label>
           <label class="field">Exclude terms<input name="exclude" placeholder="Comma-separated" value="${escape(ui.liveFilters.exclude)}"></label>
-        </div>
+        </div></div>
         <label class="live-option"><input id="live-unconfirmed" type="checkbox" ${ui.includeUnconfirmed ? 'checked' : ''}> Include English postings with unclear working language</label>
-      </details>
-      <button type="button" class="button primary phone-only mobile-results" data-action="filters">Show results</button>
+        <button type="button" class="button primary phone-only mobile-results" data-action="filters">Show results</button>
+      </div>
     </form>
     <div class="search-tools">
+      <div id="live-status" role="status" aria-live="polite">${liveStatus(count)}</div>
       <button class="button text-button" data-action="clear-live-filters">Clear filters</button>
       <button class="button text-button" data-action="save-search">Save this search</button>
-      ${saved.length ? `<label class="field select-saved">Saved searches<select id="saved-search"><option value="">Choose a search</option>${saved.map(item => `<option value="${escape(item.id)}">${escape(item.name)}</option>`).join('')}</select></label>` : ''}
+      ${saved.length ? `<label class="field select-saved"><span class="sr-only">Saved searches</span><select id="saved-search"><option value="">Choose a search</option>${saved.map(item => `<option value="${escape(item.id)}">${escape(item.name)}</option>`).join('')}</select></label>` : ''}
     </div>`;
   }
 
@@ -113,7 +136,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const partial = entries.filter(entry => entry.partial && currentFeed(entry)).length;
     if (ui.liveLoading || !entries.length) return `<p class="muted">Checking ${feeds.length} employers…</p>`;
     if (!checked) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
-    return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'} · ${checked} of ${feeds.length} employers checked in the last hour${partial ? ` · ${partial} partially checked` : ''}${unavailable ? ` · ${unavailable} unavailable` : ''}</p>`;
+    return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'}, ${checked} of ${feeds.length} employers checked in the last hour${partial ? `, ${partial} partially checked` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}</p>`;
   }
 
   function formatPosted(value) {
@@ -132,7 +155,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<div class="live-workbench${ui.liveDetailOpen ? ' show-live-detail' : ''}">
       <div class="live-results-list" aria-label="Job results">${roles.map(job => {
       const posted = formatPosted(job.published);
-      return `<button class="live-result-button" data-live-option="${escape(job.feedId)}" aria-pressed="${job === active}"><strong>${escape(job.role)}</strong><span>${escape(job.company)} · ${escape(job.arrangement === 'Unspecified' ? 'Berlin' : job.arrangement)}</span><small>${posted ? `Posted ${escape(posted)}` : 'Posting date unavailable'}</small></button>`;
+      return `<button class="live-result-button" data-live-option="${escape(job.feedId)}" aria-pressed="${job === active}"><strong>${escape(job.role)}</strong><span>${escape(job.company)}, ${escape(job.arrangement === 'Unspecified' ? 'Berlin' : job.arrangement)}</span><small>${posted ? `Posted ${escape(posted)}` : 'Posting date unavailable'}</small></button>`;
     }).join('')}</div>
       ${livePreview(active)}
     </div>`;
@@ -141,13 +164,19 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function livePreview(job) {
     const alreadySaved = findDuplicate(state.jobs, job);
     return `<article class="live-detail" data-result="${escape(job.feedId)}">
-      <button class="button text-button live-back" data-action="back-to-live-list">← Back to results</button>
-      <h3 tabindex="-1">${escape(job.role)}</h3>
-      <p class="result-company">${escape(job.company)} · Berlin · ${escape(job.employment)}${job.arrangement && job.arrangement !== 'Unspecified' ? ` · ${escape(job.arrangement)}` : ''}</p>
-      <p class="muted">${escape(languageLabels[job.languageEvidence])} · ${escape(job.salaryMax ? salaryLabel(job) : 'Salary not listed')}</p>
-      <div class="form-actions"><a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('arrow')}</a>${alreadySaved ? `<button class="button secondary" data-open-saved="${escape(alreadySaved.id)}">Open saved job</button>` : `<button class="button primary" data-save-live="${escape(job.feedId)}">Save and review</button>`}</div>
-      ${job.mustHaves ? `<section class="subsection"><h3>Requirements from the posting</h3><p class="paragraph">${escape(job.mustHaves)}</p></section>` : ''}
-      ${job.posting ? `<details class="posting-preview subsection"${job.mustHaves ? '' : ' open'}><summary>Job description</summary><p class="paragraph">${escape(job.posting)}</p></details>` : ''}
+      <button class="button text-button live-back" data-action="back-to-live-list">${icon('arrow-left')} Back to results</button>
+      <h2 tabindex="-1">${escape(job.role)}</h2>
+      <p class="result-company">${escape(job.company)}, ${escape(job.location || 'Berlin')}</p>
+      <div class="form-actions">${alreadySaved ? `<button class="button secondary" data-open-saved="${escape(alreadySaved.id)}">Open saved job</button>` : `<button class="button primary" data-save-live="${escape(job.feedId)}">Save and review</button>`}
+        <a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('external-link')}</a></div>
+      <div class="listing-body"><div>
+        ${job.mustHaves ? `<section><h3>Requirements</h3><p class="paragraph">${escape(job.mustHaves)}</p></section>` : ''}
+        ${job.posting ? `<details open><summary>Job description</summary><p class="paragraph">${escape(job.posting)}</p></details>` : ''}
+      </div>
+      <dl>${[
+        ['Pay', job.salaryMax && salaryLabel(job)], ['Working language', languageLabels[job.languageEvidence] || job.language],
+        ['Workplace', job.arrangement], ['Hours', job.employment], ['Posted', formatPosted(job.published)],
+      ].map(([label, fact]) => `<dt>${label}</dt><dd>${fact && fact !== 'Unspecified' ? escape(fact) : 'Not listed'}</dd>`).join('')}</dl></div>
     </article>`;
   }
 
@@ -157,45 +186,76 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function jobsView() {
     if (ui.searchOrigin || ui.matchOrigin) {
-      return `<div class="job-return">${ui.matchOrigin ? '<button class="button text-button" data-action="back-to-match">← Back to job match</button>' : '<button class="button text-button" data-action="back-to-results">← Back to search results</button>'}<button class="button text-button" data-view="jobs">Open tracker</button></div>
+      return `<div class="job-return">${ui.matchOrigin ? `<button class="button text-button" data-action="back-to-match">${icon('arrow-left')} Back to job match</button>` : `<button class="button text-button" data-action="back-to-results">${icon('arrow-left')} Back to search results</button>`}<button class="button text-button" data-view="jobs">Open tracker</button></div>
         <section id="job-detail" class="detail-panel" aria-label="Job details"><div id="role-detail">${detailView()}</div></section>`;
     }
     if (ui.trackerSection === 'jobs' && ui.trackerView === 'table' && ui.mobileDetail) {
-      return `<div class="job-return"><button class="button text-button" data-action="back-to-list">← Back to tracker</button></div><section id="job-detail" class="detail-panel" aria-label="Job details"><div id="role-detail">${detailView()}</div></section>`;
+      return `<div class="job-return"><button class="button text-button" data-action="back-to-list">${icon('arrow-left')} Back to tracker</button></div><section id="job-detail" class="detail-panel" aria-label="Job details"><div id="role-detail">${detailView()}</div></section>`;
     }
     const tabs = `<nav class="tabs cv-tabs" aria-label="Tracker workspace">${[['jobs', 'Jobs'], ['people', 'People'], ['companies', 'Companies']].map(([id, label]) => `<button class="tab${ui.trackerSection === id ? ' active' : ''}" data-tracker-section="${id}"${ui.trackerSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
     if (ui.trackerSection !== 'jobs') return `<header class="page-heading"><h1>Tracker</h1></header>${tabs}${trackerDirectory()}`;
-    const searchFocus = [state.profile.roles, state.profile.location].filter(Boolean).join(' · ');
+    const csv = state.jobs.length ? '<button class="button text-button" data-action="export">Export CSV</button>' : '';
     return `
-      <header class="page-heading">
-        <div><h1>Job tracker</h1>${searchFocus ? `<p>${escape(searchFocus)}</p>` : ''}</div>
-        <div class="form-actions">${state.jobs.length ? '<button class="button text-button" data-action="export">Export CSV</button>' : ''}<button class="button primary" data-action="add">${icon('plus')} Add a posting</button></div>
+      <header class="page-heading tracker-heading">
+        <h1>Job tracker</h1>
+        <div class="form-actions">${csv}<button class="button primary" data-action="add">${icon('plus')} Add a posting</button></div>
       </header>
       ${tabs}
-      <nav class="pipeline" aria-label="Filter by application stage">${['All jobs', ...stages].map(stage => `<button data-stage-filter="${stage}" class="pipeline-stage ${ui.filter === stage ? 'selected' : ''}" aria-pressed="${ui.filter === stage}"><span>${stage}</span><strong>${stage === 'All jobs' ? state.jobs.length : state.jobs.filter(job => job.stage === stage).length}</strong></button>`).join('')}</nav>
-      <div class="tracker-tools"><label class="field">Search saved jobs<input id="job-search" type="search" value="${escape(ui.query)}" placeholder="Job title or company"></label><div class="form-actions" aria-label="Tracker view">${[['table', 'Table'], ['split', 'Split view']].map(([id, label]) => `<button class="button secondary" data-tracker-view="${id}" aria-pressed="${ui.trackerView === id}">${label}</button>`).join('')}</div></div>
+      <nav class="pipeline" aria-label="Filter by application stage">${['All jobs', ...stages].map(stage => {
+        const count = stage === 'All jobs' ? state.jobs.length : state.jobs.filter(job => job.stage === stage).length;
+        return `<button data-stage-filter="${stage}" aria-pressed="${ui.filter === stage}">
+          <strong class="${count ? '' : 'zero'}">${count}</strong>${stage === 'All jobs' ? 'All<span class="desktop-label"> jobs</span>' : stage}</button>`;
+      }).join('')}</nav>
+      <div class="search-strip tracker-tools">
+        <input aria-label="Search saved jobs" id="job-search" type="search" value="${escape(ui.query)}" placeholder="Job title or company">
+        <select id="tracker-view" aria-label="Tracker view">
+          <option value="table">Table</option><option value="split"${ui.trackerView === 'split' ? ' selected' : ''}>Split view</option>
+        </select>
+        <select aria-label="Sort by" id="mobile-sort" class="phone-only">${columns.map(([key, , forward, reverse]) =>
+          [true, false].map(ascending => `<option value="${key}:${ascending}"${key === ui.trackerSort.key && ascending === ui.trackerSort.ascending ? ' selected' : ''}>${ascending ? forward : reverse}</option>`).join('')).join('')}</select>
+      </div>
       ${ui.trackerView === 'table' ? `<div id="job-list">${trackerTable()}</div>` : `<div class="workbench${state.jobs.length ? ' has-jobs' : ''}${ui.mobileDetail ? ' showing-detail' : ''}">
         <section class="list-panel" aria-labelledby="shortlist-heading">
           <header class="list-header"><h2 id="shortlist-heading">Saved jobs</h2></header>
           <div id="job-list">${listItems()}</div>
         </section>
-        <section id="job-detail" class="detail-panel" aria-label="Job details"><button class="button text-button back-to-list" data-action="back-to-list">← Back to tracker</button><div id="role-detail">${detailView()}</div></section>
-      </div>`}`;
+        <section id="job-detail" class="detail-panel" aria-label="Job details"><button class="button text-button back-to-list" data-action="back-to-list">${icon('arrow-left')} Back to tracker</button><div id="role-detail">${detailView()}</div></section>
+      </div>`}
+      <div class="phone-only">${csv}</div>`;
+  }
+
+  function sortedJobs() {
+    const rows = visibleJobs(ui, state);
+    const { key, ascending } = ui.trackerSort;
+    const direction = ascending ? 1 : -1;
+    const value = job => job[key] ?? '';
+    rows.sort((a, b) => {
+      if (key === 'stage') return direction * (stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage))
+        || String(b.savedDate ?? '').localeCompare(a.savedDate ?? '');
+      const order = key === 'salaryMax' ? Number(value(a)) - Number(value(b)) : String(value(a)).localeCompare(value(b));
+      return direction * order || a.role.localeCompare(b.role);
+    });
+    return rows;
   }
 
   function trackerTable() {
-    const rows = visibleJobs(ui, state);
+    const rows = sortedJobs();
     if (!rows.length) return detailView();
-    const columns = [['role', 'Job'], ['company', 'Company'], ['stage', 'Stage'], ['salaryMax', 'Salary'], ['savedDate', 'Saved'], ['appliedDate', 'Applied'], ['followUp', 'Follow-up']];
-    const direction = ui.trackerSort.ascending ? 1 : -1;
-    const value = job => job[ui.trackerSort.key] ?? '';
-    rows.sort((a, b) => direction * (ui.trackerSort.key === 'salaryMax'
-      ? Number(value(a)) - Number(value(b)) : String(value(a)).localeCompare(String(value(b)))) || a.role.localeCompare(b.role));
-    return `<label class="phone-only mobile-sort">Sort by
-      <select id="mobile-sort">${columns.map(([key, label]) => [true, false].map(ascending =>
-        `<option value="${key}:${ascending}"${key === ui.trackerSort.key && ascending === ui.trackerSort.ascending ? ' selected' : ''}>${label} ${ascending ? '↑' : '↓'}</option>`).join('')).join('')}</select>
-    </label><div class="table-wrap" tabindex="0" aria-label="Scrollable jobs table"><table class="tracker-table"><thead><tr>${columns.map(([key, label]) => `<th scope="col"${ui.trackerSort.key === key ? ` aria-sort="${ui.trackerSort.ascending ? 'ascending' : 'descending'}"` : ''}><button data-sort-job="${key}">${label}${ui.trackerSort.key === key ? ui.trackerSort.ascending ? ' ↑' : ' ↓' : ''}</button></th>`).join('')}</tr></thead>
-      <tbody>${rows.map(job => `<tr><th scope="row"><button class="table-job" data-job="${escape(job.id)}">${escape(job.role)}</button>${job.submitted?.trim() || job.application?.trim() ? `<small>${job.submitted?.trim() ? 'CV version recorded' : 'CV draft'}</small>` : ''}</th><td>${escape(job.company)}</td><td class="card-stage">${escape(job.stage)}</td><td>${escape(salaryLabel(job))}</td><td data-label="Saved">${escape(formatPosted(job.savedDate) || 'Unknown')}</td><td data-label="Applied">${escape(formatPosted(job.appliedDate) || '')}</td><td data-label="Follow-up">${escape(formatPosted(job.followUp) || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    const { key, ascending } = ui.trackerSort;
+    return `<div class="table-wrap"><table class="tracker-table"><thead><tr>${columns.map(([column, label]) =>
+      `<th scope="col"${key === column ? ` aria-sort="${ascending ? 'ascending' : 'descending'}"` : ''}><button data-sort-job="${column}">${label} ${key === column ? icon(ascending ? 'sort-down' : 'sort-up') : ''}</button></th>`
+    ).join('')}</tr></thead>
+      <tbody>${rows.map((job, i) => {
+        const repeated = key === 'stage' && rows[i - 1]?.stage === job.stage;
+        return `<tr><td class="stage-name"><span class="${repeated ? 'sr-only' : job.stage === 'Passed' ? 'passed' : ''}">${escape(job.stage)}</span></td>
+          <th scope="row"><button class="table-job" data-job="${escape(job.id)}">${escape(job.role)}</button>${job.submitted?.trim() || job.application?.trim() ? `<small>${job.submitted?.trim() ? 'CV version recorded' : 'CV draft'}</small>` : ''}</th>
+          <td>${escape(job.company)}</td><td>${escape(salaryLabel(job))}</td>
+          <td>${formatPosted(job.savedDate) || 'Unknown'}</td><td>${formatPosted(job.appliedDate)}</td><td>${dateCell(job, 'followUp')}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }
+
+  function dateCell(job, field) {
+    return formatPosted(job[field]) || `<button type="button" class="add-date" data-date="${field}" data-owner="${escape(job.id)}">Add date</button>`;
   }
 
   function trackerDirectory() {
@@ -225,7 +285,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         const company = people ? item.company : item.name;
         const jobs = byCompany.get(company?.toLowerCase()) ?? [];
         return `<li><strong>${escape(item.name)}</strong>${people && item.company ? `<p class="muted">${escape(item.company)}</p>` : ''}
-          ${item.email ? `<p class="muted">${escape(item.email)}</p>` : ''}${sourceUrl(item.url) ? `<a href="${escape(sourceUrl(item.url))}" target="_blank" rel="noopener noreferrer">Website ${icon('arrow')}</a>` : ''}
+          ${item.email ? `<p class="muted">${escape(item.email)}</p>` : ''}${sourceUrl(item.url) ? `<a href="${escape(sourceUrl(item.url))}" target="_blank" rel="noopener noreferrer">Website ${icon('external-link')}</a>` : ''}
           ${item.notes ? `<p class="paragraph">${escape(item.notes)}</p>` : ''}
           ${jobs.length ? `<div class="form-actions">${jobs.map(job => `<button class="button text-button" data-job="${escape(job.id)}">${escape(job.role)}</button>`).join('')}</div>` : ''}</li>`;
       }).join('')}</ul>` : `<p class="list-message">${people ? 'Add recruiters or contacts from your job search.' : 'Saved employers appear here when you add a job.'}</p>`}
@@ -233,13 +293,13 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function listItems() {
-    const jobs = visibleJobs(ui, state);
+    const jobs = sortedJobs();
     if (!jobs.length) return `<p class="empty-list">${state.jobs.length ? 'No saved jobs match these filters.' : 'Jobs you save will appear here.'}</p>`;
     return jobs.map(job => {
       const pay = payCheck(job, state.profile);
       const cvStatus = job.submitted?.trim() ? 'CV version recorded' : job.application?.trim() ? 'CV draft' : '';
       return `<button class="job-card ${job.id === ui.selected ? 'selected' : ''}" data-job="${escape(job.id)}" aria-pressed="${job.id === ui.selected}">
-        <span class="job-card-content"><span>${escape(job.company)} · ${escape(job.location)}</span><strong>${escape(job.role)}</strong>
+        <span class="job-card-content"><span>${escape(job.company)}, ${escape(job.location)}</span><strong>${escape(job.role)}</strong>
           <span class="card-tags">${pill(job.stage)}${pill(pay.text, pay.tone)}${cvStatus ? pill(cvStatus) : ''}</span></span>
       </button>`;
     }).join('');
@@ -248,13 +308,14 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function detailView() {
     const job = visibleJobs(ui, state).find(item => item.id === ui.selected);
     if (!job) return `<div class="detail-empty"><h2>${state.jobs.length ? 'No jobs to review' : 'Start with a job you’d consider'}</h2>${state.jobs.length ? '' : '<div class="form-actions"><button class="button primary" data-view="discover">Find jobs</button><button class="button text-button" data-action="demo">Explore an example</button></div>'}</div>`;
-    const tabs = [['overview', 'Review job'], ['application', 'Tailor CV'], ['apply', 'Apply'], ['interview', 'Interview prep']];
+    const tabs = [['overview', 'Review job'], ['application', 'Tailor CV'], ['apply', 'Apply'], ['interview', 'Interview']];
     const sections = { overview, application, apply: applicationHandoff, interview };
     const source = sourceUrl(job.url);
     return `
-      <header class="role-header"><div class="role-top"><span class="company-name">${escape(job.company)}</span><div class="role-actions">${source ? `<a class="button text-button" href="${escape(source)}" target="_blank" rel="noopener noreferrer">Original posting ${icon('arrow')}</a>` : ''}<button class="button text-button" data-action="edit">Edit job</button></div></div>
-        <div class="role-title"><h2 tabindex="-1">${escape(job.role)}</h2><select id="job-stage" aria-label="Job stage">${options(stages, job.stage)}</select></div>
-        <p class="role-meta">${escape(job.location)}${job.arrangement && job.arrangement !== 'Unspecified' ? ` <span>·</span> ${escape(job.arrangement)}` : ''}</p>
+      <header class="role-header">
+        <div class="role-title"><h2 tabindex="-1">${escape(job.role)}</h2></div>
+        <div class="role-actions">${source ? `<a class="button text-button" href="${escape(source)}" target="_blank" rel="noopener noreferrer">Original posting ${icon('external-link')}</a>` : ''}<button class="button text-button" data-action="edit">Edit job</button></div>
+        <p class="role-meta">${escape([job.company, job.location, job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(', '))}</p>
       </header>
       <nav class="tabs job-steps" aria-label="Application workflow">${tabs.map(([id, label]) => `<button class="tab ${ui.panel === id ? 'active' : ''}" data-panel="${id}"${ui.panel === id ? ' aria-current="step"' : ''}>${label}</button>`).join('')}</nav>
       ${sections[ui.panel](job)}`;
@@ -269,22 +330,36 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       Applied: ['interview', 'Prepare for an interview'],
       Interview: ['interview', 'Practise interview answers'],
     }[job.stage];
-    return `<div class="detail-body">
-      <section class="screening" aria-labelledby="screening-title"><div class="section-line"><h3 id="screening-title">Before you apply</h3>${pill(pay.text, pay.tone)}</div>
-        <div class="fact-grid">
-          <div><span>Compensation</span><strong>${escape(salaryLabel(job))}</strong><small>${escape(job.salaryType)}${job.salaryType !== 'Unknown' && job.salaryBasis !== 'Unspecified' ? ` · ${escape(job.salaryBasis)}` : ''}</small>${sourceUrl(job.salaryUrl) ? `<a class="source-link" href="${escape(sourceUrl(job.salaryUrl))}" target="_blank" rel="noopener noreferrer">Pay source ${icon('arrow')}</a>` : ''}</div>
-          <div><span>${job.languageEvidence ? 'Language evidence' : 'Working language'}</span><strong>${escape(languageLabels[job.languageEvidence] || job.language || 'Unclear')}</strong><small>${escape(job.employment)}</small></div>
-          <div><span>Posting status</span><strong>${escape(job.feedId && ['Verified open', 'Listed by employer'].includes(job.open) ? 'Seen in employer feed' : job.open)}</strong><small>${job.checked ? `Checked ${escape(job.checked)}` : 'No date recorded'}</small></div>
-        </div>
-        ${checks.length ? `<div class="screening-flags">${checks.map(check => pill(check.text, check.tone)).join('')}</div>` : ''}
-      </section>
-      ${next && job.open !== 'Closed' ? `<div class="next-action"><div><strong>Next step</strong><p>${next[0] === 'interview' ? 'Rehearse an example from the CV you used.' : pay.tone === 'red' ? 'The listed salary is below your minimum.' : checks.length ? 'Check the flagged details before spending time on your CV.' : pay.text === 'Ask for pay range' ? 'If salary is a deal-breaker, ask for the range before tailoring your CV.' : 'Match your experience to the role.'}</p></div><button class="button ${pay.tone === 'red' && next[0] === 'application' ? 'secondary' : 'primary'}" data-panel="${next[0]}">${next[1]}</button></div>` : ''}
-      <section class="subsection"><h3>Requirements from the posting</h3><p class="paragraph">${escape(job.mustHaves || 'No requirements section available. Read the posting to check what the employer asks for.')}</p></section>
-      ${job.posting ? `<details class="subsection"><summary>Saved job description</summary><p class="paragraph">${escape(job.posting)}</p></details>` : ''}
-      <form id="decision-form" class="subsection">
-        <label class="field">Decision notes<textarea name="note" rows="3" placeholder="Why pursue, clarify, or pass?">${escape(job.note)}</textarea></label>
-      </form>
-    </div>`;
+    const floor = money(state.profile.floor);
+    const difference = job.salaryMin - state.profile.floor;
+    const comparison = pay.text === 'Meets your floor' && difference > 0
+      ? `${money(difference)} above your floor of ${floor}`
+      : pay.text.endsWith('your floor') ? `${pay.text} of ${floor}` : pay.text;
+    const salary = pay.text === 'Ask for pay range' ? '' : salaryLabel(job).replace('–', ' to ').replace(' / year', '');
+    const evidence = [job.salaryBasis !== 'Unspecified' && job.salaryBasis,
+      job.salaryType === 'Employer-posted' ? 'posted by the employer' : job.salaryType !== 'Unknown' && job.salaryType].filter(Boolean).join(', ');
+    const status = job.feedId && ['Verified open', 'Listed by employer'].includes(job.open) ? 'Seen in employer feed' : job.open;
+    const row = (label, content) => `<div class="margin-row"><dt>${label}</dt><dd>${content}</dd></div>`;
+    return `<dl class="overview" aria-label="Before you apply">
+      ${row('Stage', `<div class="stage-choice" role="group" aria-label="Job stage">${stages.map(stage =>
+        `<button data-set-stage="${stage}" aria-pressed="${stage === job.stage}">${stage}</button>`).join('')}</div>
+        <select id="job-stage" aria-label="Job stage">${options(stages, job.stage)}</select>`)}
+      ${row('Pay', `${salary ? `<strong class="pay-range">${escape(salary)}</strong>` : 'Pay not posted.'}
+        ${escape(comparison)}. ${evidence ? escape(evidence) + '.' : ''}
+        ${sourceUrl(job.salaryUrl) ? `<a href="${escape(sourceUrl(job.salaryUrl))}" target="_blank" rel="noopener noreferrer">Pay source ${icon('external-link')}</a>` : ''}`)}
+      ${row('Details', `${escape([languageLabels[job.languageEvidence] || job.language || 'Unclear', job.employment?.toLowerCase()].filter(Boolean).join(', '))}.
+        ${escape(status)}. ${job.checked ? `Checked ${escape(job.checked)}` : 'No date recorded'}.`)}
+      ${checks.length ? row('To check', checks.map(check => escape(check.text) + '.').join(' ')) : ''}
+      ${next && job.open !== 'Closed' ? row('Next step', `<div class="next-action"><p>${next[0] === 'interview' ? 'Rehearse an example from the CV you used.' : pay.tone === 'red' ? 'The listed salary is below your minimum.' : checks.length ? 'Check the flagged details before spending time on your CV.' : pay.text === 'Ask for pay range' ? 'If salary is a deal-breaker, ask for the range before tailoring your CV.' : 'Match your experience to the role.'}</p>
+        <button class="button ${pay.tone === 'red' && next[0] === 'application' ? 'secondary' : 'primary'}" data-panel="${next[0]}">${next[1]}</button></div>`) : ''}
+      ${row('Dates', `<div class="dates">${[['Saved','savedDate'], ['Applied','appliedDate'], ['Follow up','followUp']].map(([label,key]) =>
+        `<div><small>${label}</small>${dateCell(job, key)}</div>`).join('')}</div>`)}
+      ${row('Requirements', `<p class="paragraph">${escape(job.mustHaves || 'No requirements section available. Read the posting to check what the employer asks for.')}</p>
+        ${job.posting ? `<details><summary>Saved job description</summary><p class="paragraph">${escape(job.posting)}</p></details>` : ''}`)}
+      ${row('<label for="job-note">Your notes</label>', `<form id="decision-form">
+        <textarea id="job-note" name="note" rows="3" placeholder="Why pursue, clarify, or pass?">${escape(job.note)}</textarea>
+      </form>`)}
+    </dl>`;
   }
 
   function application(job) {
@@ -320,7 +395,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           <div class="form-actions"><button type="button" class="button secondary" data-action="copy">Copy draft</button></div>
         </div>
       </form>
-      ${job.open !== 'Closed' ? '<div class="step-actions"><button class="button primary" data-panel="apply">Continue to application →</button></div>' : ''}
+      ${job.open !== 'Closed' ? `<div class="step-actions"><button class="button primary" data-panel="apply">Continue to application ${icon('arrow-right')}</button></div>` : ''}
     </div>`;
   }
 
@@ -337,10 +412,10 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <form id="submitted-form">
           <h3>${applied ? 'Application recorded' : 'Submit to the employer'}</h3>
           ${job.open === 'Closed' ? '<p class="muted">This posting is marked closed.</p>' : ''}
-          ${!applied && job.open !== 'Closed' ? posting ? `<p class="muted">Submit on the employer’s site, then mark the job as applied here.</p><a class="button primary" href="${escape(posting)}" target="_blank" rel="noopener noreferrer">Open employer posting ${icon('arrow')}</a>` : '<p class="muted">Add the employer’s posting link in Edit job.</p>' : ''}
+          ${!applied && job.open !== 'Closed' ? posting ? `<p class="muted">Submit on the employer’s site, then mark the job as applied here.</p><a class="button primary" href="${escape(posting)}" target="_blank" rel="noopener noreferrer">Open employer posting ${icon('external-link')}</a>` : '<p class="muted">Add the employer’s posting link in Edit job.</p>' : ''}
           <label class="field">CV version sent<textarea name="submitted" rows="4" placeholder="Add the filename or paste the CV text you sent.">${escape(job.submitted)}</textarea></label>
           ${job.application?.trim() ? `<button type="button" class="button text-button" data-action="record-cv-draft"${job.submitted?.trim() ? ' hidden' : ''}>Use draft as version sent</button>` : ''}
-          <div class="form-actions">${applied ? '<button type="button" class="button primary" data-panel="interview">Start interview prep →</button>' : ['Saved', 'Shortlisted'].includes(job.stage) ? '<button type="button" class="button secondary" data-action="mark-applied">Mark as applied</button>' : ''}</div>
+          <div class="form-actions">${applied ? `<button type="button" class="button primary" data-panel="interview">Start interview prep ${icon('arrow-right')}</button>` : ['Saved', 'Shortlisted'].includes(job.stage) ? '<button type="button" class="button secondary" data-action="mark-applied">Mark as applied</button>' : ''}</div>
         </form>
       </div>
     </div>`;
@@ -350,7 +425,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const reports = companyReportMatches(job);
     return reports.length ? `<details class="subsection"><summary>${reports.length} reports matched from the saved index</summary>
           <p class="muted">Fieldbook includes these public anecdotes in your brief. The pilot index covers think-cell.</p>
-          <ul>${reports.map(report => `<li>${escape(report.background)} · ${escape(report.date)} · <a href="${escape(report.source)}" target="_blank" rel="noopener noreferrer">Read the source</a></li>`).join('')}</ul></details>`
+          <ul>${reports.map(report => `<li>${escape(report.background)}, ${escape(report.date)}, <a href="${escape(report.source)}" target="_blank" rel="noopener noreferrer">Read the source</a></li>`).join('')}</ul></details>`
           : '<p class="muted">No matching reports in the pilot index.</p>';
   }
 
@@ -408,13 +483,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function profileView() {
     const tabs = [['master', 'Content'], ['preview', 'Preview'], ['checks', 'Checks'], ['match', 'Job match'], ['letter', 'Cover letter']];
-    const mobileLabels = { match: 'Match', letter: 'Letter' };
     const sections = { master: cvEditor, preview: cvPreview, checks: cvChecks, match: jobMatchView, letter: coverLetterView };
-    return `${ui.returnToJobCv ? '<button class="button text-button" data-action="back-to-job-cv">← Back to job CV</button>' : ''}
-    ${ui.letterOrigin && ui.cvSection === 'letter' ? '<button class="button text-button" data-action="back-from-cover-letter">← Back to application</button>' : ''}
+    return `${ui.returnToJobCv ? `<button class="button text-button" data-action="back-to-job-cv">${icon('arrow-left')} Back to job CV</button>` : ''}
+    ${ui.letterOrigin && ui.cvSection === 'letter' ? `<button class="button text-button" data-action="back-from-cover-letter">${icon('arrow-left')} Back to application</button>` : ''}
     <header class="page-heading cv-page-heading"><div><h1>My CV</h1></div>
       ${ui.cvSection === 'master' ? '<button class="button secondary phone-only" data-action="paste-cv">Paste CV</button>' : ''}</header>
-    <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${ui.cvSection === id ? ' active' : ''}" aria-label="${label}" data-cv-section="${id}"${ui.cvSection === id ? ' aria-current="page"' : ''}>${mobileLabels[id] ? `<span class="desktop-label">${label}</span><span class="phone-only">${mobileLabels[id]}</span>` : label}</button>`).join('')}</nav>
+    <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${ui.cvSection === id ? ' active' : ''}" aria-label="${label}" data-cv-section="${id}"${ui.cvSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
     ${sections[ui.cvSection]()}`;
   }
 
@@ -423,7 +497,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const proof = job && state.profile.achievements.find(item => item.id === job.proof);
     return `<div class="cv-builder cover-workspace">
       <section class="profile-panel"><h2>Cover letter</h2>
-        ${state.jobs.length ? `<div class="field"><label for="letter-job">Tracked job</label><select id="letter-job"><option value="">Choose a job</option>${state.jobs.map(item => `<option value="${escape(item.id)}"${job === item ? ' selected' : ''}>${escape(item.role)} · ${escape(item.company)}</option>`).join('')}</select></div>` : '<p class="muted">Save a job to write a letter for it.</p><button class="button secondary" data-view="discover">Find jobs</button>'}
+        ${state.jobs.length ? `<div class="field"><label for="letter-job">Tracked job</label><select id="letter-job"><option value="">Choose a job</option>${state.jobs.map(item => `<option value="${escape(item.id)}"${job === item ? ' selected' : ''}>${escape(item.role)}, ${escape(item.company)}</option>`).join('')}</select></div>` : '<p class="muted">Save a job to write a letter for it.</p><button class="button secondary" data-view="discover">Find jobs</button>'}
         ${job ? `<form id="cover-notes">
           ${job.requirement ? `<p class="muted"><strong>Requirement</strong> ${escape(job.requirement)}</p>` : ''}
           <label class="field">Why this role?<textarea name="letterWhy" rows="3" maxlength="1600" placeholder="Explain what drew you to this work.">${escape(job.letterWhy)}</textarea></label>
@@ -445,12 +519,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const fields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['location', 'Location'], ['link', 'Portfolio or profile URL'], ['target', 'Target title']];
     return `<div class="cv-builder">
       <div class="profile-panel master-cv">
-        <details class="cv-edit-section" open><summary>Contact and profile</summary>
+        <section class="cv-section"><h3>Contact and profile</h3><div><div class="joined">
           <div class="two">${fields.map(([id, label]) => `<label class="field">${label}<input data-cv-profile="${id}" ${keyboards[id] ? `inputmode="${keyboards[id]}" autocomplete="${id === 'name' ? 'name' : keyboards[id]}"` : ''} maxlength="240" value="${escape(content[id])}"></label>`).join('')}</div>
           <label class="field">Professional summary<textarea data-cv-profile="summary" rows="3" maxlength="3000">${escape(content.summary)}</textarea></label>
-        </details>
+        </div></div></section>
         ${cvSections.map(section => cvEditorSection(section, content[section.key] ?? [])).join('')}
-        <details class="cv-edit-section" ${profile.masterCv || ui.masterCvInput || ui.returnToJobCv ? 'open' : ''}><summary>Paste an existing CV</summary><form id="master-cv-form">
+        <details class="paste-section" ${profile.masterCv || ui.masterCvInput || ui.returnToJobCv ? 'open' : ''}><summary>Paste a CV</summary><form id="master-cv-form">
           <div class="field"><label for="master-cv-text">CV text</label><textarea id="master-cv-text" name="masterCv" rows="7" maxlength="40000" placeholder="Paste your experience, education, and skills.">${escape(ui.masterCvInput ?? profile.masterCv)}</textarea></div>
           <label class="practice-check"><input type="checkbox" data-cv-profile="includePasted"${content.includePasted === false ? '' : ' checked'}> Include pasted text in the CV</label>
         <div class="form-actions"><button class="button primary" type="submit">${ui.returnToJobCv ? 'Save CV and return to job' : 'Save master CV'}</button><span class="saved-local" id="master-cv-status">${!saveFailed && ui.masterCvInput === undefined ? 'Stored in this browser as plain text' : 'Unsaved changes'}</span></div></form>
@@ -460,11 +534,11 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     </div>
     <div class="cv-extras">
       <details class="profile-panel cv-achievements"><summary>Reusable achievements</summary><p class="muted">Save examples you can use when tailoring or preparing for an interview.</p>
-        <ul class="achievement-list">${profile.achievements.map(item => `<li>${escape(item.text)}<button class="button icon-button" aria-label="Remove achievement" data-remove-evidence="${escape(item.id)}">${icon('close')}</button></li>`).join('')}</ul>
+        <ul class="achievement-list">${profile.achievements.map(item => `<li>${escape(item.text)}<button class="button text-button" aria-label="Remove achievement" data-remove-evidence="${escape(item.id)}">Remove</button></li>`).join('')}</ul>
         <form id="evidence-form"><label class="field">New achievement<textarea name="text" rows="4" required maxlength="1000"></textarea></label><button class="button secondary" type="submit">Add achievement</button></form>
       </details>
     <details class="profile-panel cv-preferences"><summary>Job preferences</summary><form id="profile-form">
-      <label class="field">Target roles<input name="roles" value="${escape(profile.roles)}"></label>
+      <label class="field">Target roles<textarea name="roles" rows="2">${escape(profile.roles)}</textarea></label>
       <label class="field">Location<input name="location" value="${escape(profile.location)}"></label>
       <label class="field">Working language<input name="language" value="${escape(profile.language)}"></label>
       <div class="two"><label class="field">Minimum annual pay (€)<input type="number" min="0" step="1" name="floor" value="${profile.floor || ''}"></label><label class="field">Pay basis<select name="basis">${options(salaryBases.slice(1), profile.basis)}</select></label></div>
@@ -472,15 +546,15 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function cvEditorSection(section, entries) {
-    return `<details class="cv-edit-section" data-editor-section="${section.key}"${entries.length ? ' open' : ''}>
-      <summary>${section.label}</summary>
-      ${entries.map((entry, index) => `<fieldset class="cv-entry" data-cv-entry="${escape(entry.id)}"><legend>${section.label} entry ${index + 1}</legend>
+    return `<section class="cv-section" data-editor-section="${section.key}">
+      <h3>${section.label}</h3><div>
+      ${entries.map((entry, index) => `<fieldset class="cv-entry" data-cv-entry="${escape(entry.id)}"><legend>${section.label} entry ${index + 1}</legend><div class="joined">
         <div class="two">${section.fields.slice(0, 3).map((label, field) => label ? `<label class="field">${label}<input data-cv-field="${cvEntryFields[field]}" maxlength="240" value="${escape(entry[cvEntryFields[field]])}"></label>` : '').join('')}</div>
         <label class="field">${section.fields[3]}<textarea data-cv-field="details" rows="3" maxlength="5000"${['roles', 'projects'].includes(section.key) ? ' placeholder="One achievement per line"' : ''}>${escape(entry.details)}</textarea></label>
-        <button class="button text-button" type="button" data-remove-cv-entry="${escape(entry.id)}">Remove entry</button>
+        </div><button class="button text-button" type="button" data-remove-cv-entry="${escape(entry.id)}">Remove entry</button>
       </fieldset>`).join('')}
-      <button class="button secondary" type="button" data-add-cv-entry="${section.key}">+ ${section.add}</button>
-    </details>`;
+      <button class="button text-button" type="button" data-add-cv-entry="${section.key}">${section.add}</button>
+    </div></section>`;
   }
 
   function cvPaper(doc = cvDocument(state.profile)) {
@@ -567,19 +641,20 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const input = (name, label, type = 'text', attrs = '') => `<label class="field">${label}<input name="${name}" type="${type}" value="${escape(job[name])}" ${attrs}></label>`;
     return `<form id="job-form"${tailor ? ' data-tailor="true"' : ''}><div class="dialog-header"><h2 id="dialog-title">${job.id ? 'Edit job' : 'Add a posting'}</h2><button class="button icon-button" type="button" data-action="cancel" aria-label="Close">${icon('close')}</button></div>
       <input type="hidden" name="id" value="${escape(job.id)}">
-      <div class="dialog-body">
+      <div class="dialog-body"><div class="joined">
         <div class="two">${input('role', 'Job title', 'text', 'required maxlength="120"')}${input('company', 'Company', 'text', 'required maxlength="100"')}</div>
         ${input('url', 'Original posting URL', 'url')}
         <div class="two">${input('location', 'Location', 'text', 'required')}${input('language', 'Working language')}</div>
         <div class="two"><label class="field">Work arrangement<select name="arrangement">${options(['Unspecified', 'Hybrid', 'On-site', 'Remote from Germany'], job.arrangement)}</select></label><label class="field">Employment type<select name="employment">${options(['Full-time', 'Part-time', 'Contract', 'Unspecified'], job.employment)}</select></label></div>
         <div class="two"><label class="field">Posting status<select name="open">${options(['Unchecked', 'Listed by employer', 'Verified open', 'Closed'], job.open === 'Verified open' && job.feedId ? 'Listed by employer' : job.open)}</select></label>${input('checked', 'Date checked', 'date')}</div>
+        ${job.id ? input('savedDate', 'Date saved', 'date') : ''}
         <div class="two">${input('appliedDate', 'Date applied', 'date')}${input('followUp', 'Follow-up date', 'date')}</div>
         <div class="two"><label class="field">Pay evidence<select name="salaryType">${options(salaryTypes, job.salaryType)}</select></label><label class="field">Pay basis<select name="salaryBasis">${options(salaryBases, job.salaryBasis)}</select></label></div>
         <div class="two">${input('salaryMin', 'Annual pay from (€)', 'number', 'min="1" step="1"')}${input('salaryMax', 'Annual pay to (€)', 'number', 'min="1" step="1"')}</div>
         ${input('salaryUrl', 'Pay evidence URL', 'url')}
         <label class="field">Must-haves<textarea name="mustHaves" rows="3">${escape(job.mustHaves)}</textarea></label>
         <label class="field">Job description<textarea name="posting" rows="4" maxlength="40000">${escape(job.posting)}</textarea></label>
-        <p id="form-error" class="form-error" role="alert"></p>
+        </div><p id="form-error" class="form-error" role="alert"></p>
       </div><div class="dialog-footer"><button class="button secondary" type="button" data-action="cancel">Cancel</button><button class="button primary" type="submit">Save job</button></div></form>`;
   }
 

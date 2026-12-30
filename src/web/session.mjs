@@ -38,11 +38,10 @@ export function createSession(liveCache) {
     liveSelected: '',
     liveDetailOpen: false,
     filtersOpen: false,
-    advancedFiltersOpen: false,
     openSearchSites: false,
     cvSection: 'master',
     trackerView: 'table',
-    trackerSort: { key: 'savedDate', ascending: false },
+    trackerSort: { key: 'stage', ascending: true },
   };
 }
 

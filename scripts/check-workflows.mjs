@@ -1,9 +1,34 @@
-import { readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
+  const server = spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '0' } });
+  try {
+    const [line] = await once(server.stdout, 'data');
+    const base = String(line).trim().split(' ').pop();
+    for (const name of await readdir('src/web/assets')) {
+      const response = await fetch(base + '/assets/' + name);
+      assert.equal(response.status, 200);
+      const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.woff2') ? 'font/woff2' : 'text/plain';
+      assert.equal(response.headers.get('content-type').split(';')[0], type);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile('src/web/assets/' + name));
+    }
+  } finally {
+    server.kill();
+  }
+  const offline = await browser.newPage();
+  const external = [];
+  offline.on('request', request => {
+    if (!request.isNavigationRequest() && !request.url().startsWith('data:')) external.push(request.url());
+  });
+  await offline.goto(new URL('../dist/Fieldbook.html', import.meta.url).href);
+  await offline.evaluate(() => document.fonts.ready);
+  assert.deepEqual(external, []);
+  await offline.close();
   const page = await browser.newPage();
   page.setDefaultTimeout(4500);
   const errors = [];
@@ -23,8 +48,14 @@ try {
   await page.locator('nav [data-view="discover"]').first().click();
   await page.locator('#live-query').fill('analyst');
   assert.equal(await page.locator('[data-live-option]').count(), 1);
-  assert.match(await page.locator('#live-status').innerText(), /1 job /);
+  assert.match(await page.locator('#live-status').innerText(), /1 job, /);
   await button('Tracker').click();
+  const addDate = page.locator('[data-owner="two"][data-date="followUp"]');
+  await addDate.click();
+  assert.equal(await page.locator('#job-form [name=role]').inputValue(), 'Artist');
+  assert.equal(await page.locator('#job-form :focus').getAttribute('name'), 'followUp');
+  await page.keyboard.press('Escape');
+  assert.ok(await addDate.evaluate(el => el === document.activeElement));
   await button('Designer').click();
   await button('Tailor CV').click();
   await button('Insert achievement').click();
@@ -44,7 +75,7 @@ try {
   await page.locator('[data-new-proof]').fill('Reduced delays');
   await page.locator('[data-action=add-proof]').click();
   assert.equal(await page.locator('select[name=proof] option:checked').innerText(), 'Reduced delays');
-  await button('Interview prep').click();
+  await page.locator('.job-steps [data-panel=interview]').click();
   await page.locator('#interview-round').selectOption('Technical');
   const matched = await page.getByText('2 reports matched from the saved index').count();
   await page.locator('[data-action=review-practice-brief]').click();
@@ -168,7 +199,7 @@ try {
   await recovery.getByRole('button', { name: 'Developer' }).waitFor();
   await recovery.locator('[data-view=discover]').first().click();
   assert.equal(await recovery.locator('#saved-search option').count(), 2);
-  await recovery.locator('.advanced-filters summary').click();
+  await recovery.locator('[aria-controls=extra-filters]').click();
   const terms = recovery.locator('[name=include]');
   await terms.fill('unfinished');
   await recovery.evaluate(() => document.dispatchEvent(new Event('release')));
@@ -199,7 +230,7 @@ try {
   });
   await name.fill('Unsaved');
   await recovery.getByText(/changes could not be saved/i).first().waitFor();
-  await recovery.getByText('Paste an existing CV', { exact: true }).click();
+  await recovery.getByText('Paste a CV', { exact: true }).click();
   await recovery.locator('#master-cv-text').fill('Unsaved text');
   await recovery.locator('#master-cv-form button').click();
   await recovery.locator('#master-cv-text').fill('Other');
@@ -353,7 +384,7 @@ try {
   await reader.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'jobsearch-fieldbook.v1.personal' })));
   assert.equal(await reader.locator('.role-title h2').innerText(), 'Beta');
   await reader.locator('#interview-round').waitFor();
-  await owner.getByText('Paste an existing CV', { exact: true }).click();
+  await owner.getByText('Paste a CV', { exact: true }).click();
   await owner.locator('#master-cv-text').fill('Still drafting');
   await owner.locator('nav [data-view=jobs]').click();
   await owner.locator('[data-action=add]').click();
@@ -388,7 +419,7 @@ try {
   const b = await unlocked.newPage();
   await Promise.all([a.goto(page.url()), b.goto(page.url())]);
   await a.getByText(/Tab locking is unavailable/).waitFor();
-  await a.locator('[data-editor-section=roles] summary').click();
+  assert.ok(await a.locator('[data-add-cv-entry=roles]').isVisible());
   await a.locator('[data-add-cv-entry=roles]').click();
   await a.locator('[data-cv-field=title]').fill('Engineer');
   await nameInput(a).fill('Saved elsewhere');

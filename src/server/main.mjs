@@ -9,6 +9,21 @@ for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', '
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
+const mediaTypes = { woff2: 'font/woff2', svg: 'image/svg+xml', txt: 'text/plain' };
+for (const name of [
+  'fieldbook-mark.svg',
+  'fieldbook-tab-icon.svg',
+  'fira-sans-latin-400-normal.woff2',
+  'fira-sans-latin-500-normal.woff2',
+  'fira-sans-latin-ext-400-normal.woff2',
+  'fira-sans-latin-ext-500-normal.woff2',
+  'OFL.txt',
+  'phone-header.svg',
+  'sidebar.svg',
+]) {
+  files.set('/assets/' + name, ['../web/assets/' + name, mediaTypes[name.split('.').pop()]]);
+}
+
 const feedOrigins = 'https://boards-api.greenhouse.io https://api.smartrecruiters.com https://light-art-space-ggmbh.jobs.personio.de https://1komma5grad.jobs.personio.de';
 
 const server = createServer(async (request, response) => {
@@ -34,4 +49,4 @@ const server = createServer(async (request, response) => {
 });
 
 const port = Number(process.env.PORT ?? 4319);
-server.listen(port, '127.0.0.1', () => console.log(`Job Search Fieldbook at http://127.0.0.1:${port}`));
+server.listen(port, '127.0.0.1', () => console.log(`Job Search Fieldbook at http://127.0.0.1:${server.address()['port']}`));

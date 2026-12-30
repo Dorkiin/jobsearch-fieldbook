@@ -51,11 +51,11 @@ try {
     }
     await tap('nav [data-view=discover]');
     await action('filters');
-    await tap('.advanced-filters summary');
+    assert.ok(await page.locator('.advanced-filters').isVisible());
     await check('filters');
     await page.locator('#live-filter-form [name=sort]').selectOption('highest');
     await tap('.mobile-results');
-    assert.equal(await page.locator('#live-filter-form').isVisible(), false);
+    assert.equal(await page.locator('.advanced-filters').isVisible(), false);
     await tap('[data-live-option]');
     await check('listing');
     await action('back-to-live-list');

@@ -33,7 +33,7 @@ export function render(selector = '') {
   root.innerHTML = views().render();
   if (waiting) {
     dialog.close();
-    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-tracker-view],[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
+    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
   }
   if (selector) focusElement(selector);
 }
@@ -148,6 +148,12 @@ async function saveJob(form) {
   if (switchWorkspace && !await enterWorkspace('personal', destination)) return problem('Personal workspace is busy or changed. Try again.');
   if (ui.view === 'discover') ui.searchOrigin = searchPosition();
   state.jobs = current ? state.jobs.map(item => item.id === job.id ? job : item) : [job, ...state.jobs];
+  if (form.dataset.returnRow) {
+    dialog.close();
+    persist('Job saved');
+    render(`[data-job="${CSS.escape(job.id)}"]`);
+    return;
+  }
   openJob(ui, job.id, current ? ui.panel : form.dataset.tailor ? 'application' : 'overview');
   ui.trackerSection = 'jobs';
   if (form.dataset.tailor) Object.assign(ui, { matchOrigin: true, matchingJobId: job.id });
@@ -237,7 +243,6 @@ function updateCvEntries(button, idToRemove) {
   persist();
   details.outerHTML = views().cvEditorSection(section, content[key]);
   const updated = root.querySelector(`[data-editor-section="${key}"]`);
-  if (updated instanceof HTMLDetailsElement) updated.open = true;
   const focus = nextId ? updated.querySelector(`[data-cv-entry="${nextId}"] input`) : updated.querySelector('[data-add-cv-entry]');
   focusElement(focus);
   updateCvPreview();
@@ -266,7 +271,7 @@ export async function click(event) {
   if (!(event.target instanceof Element)) return;
   const button = event.target.closest('button');
   if (!button) return;
-  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, trackerView: nextTrackerView, sortJob } = button.dataset;
+  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
   if (nextView) {
     if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
     Object.assign(ui, { view: nextView, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });
@@ -299,7 +304,7 @@ export async function click(event) {
     ui.liveDetailOpen = Boolean(liveOption);
     showLiveFilterResults();
     const active = narrowScreen.matches && ui.liveDetailOpen
-      ? root.querySelector('.live-detail > h3') : root.querySelector('[data-live-option][aria-pressed="true"]');
+      ? root.querySelector('.live-detail > h2') : root.querySelector('[data-live-option][aria-pressed="true"]');
     if (narrowScreen.matches && ui.liveDetailOpen) {
       window.scrollTo(0, 0);
       return focusElement(active, { preventScroll: true });
@@ -310,11 +315,20 @@ export async function click(event) {
     Object.assign(ui, { liveFilters: {}, includeUnconfirmed: false, liveDetailOpen: false });
     return render('#live-query');
   }
-  if (nextTrackerSection || nextTrackerView || sortJob) {
+  if (button.dataset.setStage) {
+    return markStage(button.dataset.setStage, 'Job stage updated', `[data-set-stage="${button.dataset.setStage}"]`);
+  }
+  if (button.dataset.date) {
+    const owner = selectedJob(button.dataset.owner);
+    showDialog(views().showJobForm(owner));
+    if (button.closest('table')) dialog.querySelector('form').dataset.returnRow = 'true';
+    focusElement(dialog.querySelector(`[name="${button.dataset.date}"]`));
+    return;
+  }
+  if (nextTrackerSection || sortJob) {
     if (nextTrackerSection) { ui.trackerSection = nextTrackerSection; ui.directoryOpen = false; }
-    if (nextTrackerView) ui.trackerView = nextTrackerView;
     if (sortJob) ui.trackerSort = { key: sortJob, ascending: ui.trackerSort.key === sortJob ? !ui.trackerSort.ascending : sortJob !== 'salaryMax' };
-    const selector = nextTrackerSection ? `[data-tracker-section="${nextTrackerSection}"]` : nextTrackerView ? `[data-tracker-view="${nextTrackerView}"]` : `[data-sort-job="${sortJob}"]`;
+    const selector = nextTrackerSection ? `[data-tracker-section="${nextTrackerSection}"]` : `[data-sort-job="${sortJob}"]`;
     return render(selector);
   }
   if (action === 'add-directory' || action === 'cancel-directory') {
@@ -372,7 +386,7 @@ const commands = {
     const button = root.querySelector('[data-action=filters]');
     ui.filtersOpen = !ui.filtersOpen;
     button.setAttribute('aria-expanded', String(ui.filtersOpen));
-    button.textContent = ui.filtersOpen ? 'Hide filters' : 'Sort and filter';
+    if (ui.filtersOpen && narrowScreen.matches) focusElement('#live-filter-form [name=sort]');
     if (!ui.filtersOpen) {
       focusElement(button, { preventScroll: true });
       button.scrollIntoView({ block: 'nearest' });
@@ -661,6 +675,11 @@ export function input(event) {
 export function change(event) {
   const field = event.target;
   if (!(field instanceof HTMLSelectElement || field instanceof HTMLInputElement)) return;
+  if (field.id === 'tracker-view') {
+    ui.trackerView = field.value;
+    ui.mobileDetail = false;
+    return render('#tracker-view');
+  }
   if (field.id === 'mobile-sort') {
     const [key, order] = field.value.split(':');
     ui.trackerSort = { key, ascending: order === 'true' };
@@ -671,10 +690,9 @@ export function change(event) {
     ui.letterJobId = field.value;
     render('#letter-job');
   }
-  if (field.form?.id === 'live-filter-form') {
+  if (field.form?.id === 'live-filter-form' && field.id !== 'live-query') {
     ui.liveFilters = readLiveFilters(field.form);
     ui.includeUnconfirmed = field.form.querySelector('#live-unconfirmed:checked') !== null;
-    ui.advancedFiltersOpen = field.form.querySelector('.advanced-filters').hasAttribute('open');
     ui.liveDetailOpen = false;
     showLiveFilterResults();
   }
