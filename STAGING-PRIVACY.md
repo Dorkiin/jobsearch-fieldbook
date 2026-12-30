@@ -1,0 +1,27 @@
+# Internal synthetic test only
+
+The staging notice lives in src/web/stage.html. Keep [Controller name], [Public address] and [Monitored privacy email] unset in public source. No external invitations or real candidate data. The test service uses its own origin and the CV review dialog, not the production tracker.
+
+## Data flow and deletion
+
+* Render hosts the password-protected test in Frankfurt. Connection and authentication metadata may be processed by the host. The app logs response codes, never the request body or authorization header. No analytics, candidate database or employer submission.
+* A session holds the confirmed profile including extracted text and a separate draft. Erase clears this tab's session storage and the origin's local storage, then reloads. Use separate browser profiles for testers. Duplicated tabs may inherit state. Clear each tab, close the browser to end cached HTTP authentication and remove any independent copies. Erase cannot clear provider logs or browser backups.
+* Decline and edit locally or expressly request a suggestion. The browser sends consent and a fixed fixture ID. Only four server-defined fictional spans and classification instructions go to Mistral Small 4 via the regional stateless chat API. No file, contact details or edits. The candidate must review before saving. Errors leave a manual draft. No other AI route.
+
+## Contract review and release blocks
+
+* [Mistral ZDR](https://docs.mistral.ai/admin/monitor-comply/zero-data-retention) and training exclusion are separate. Studio showed ZDR enabled, training and Labs off at verification. Recheck the key's organization and these settings after changes. No runtime attestation. Do not enable tracing, files, stateful calls or previews.
+* [Regional inference](https://docs.mistral.ai/inference/regional-inference) covers EU/EFTA sites. EEA processing is acceptable in principle. Switzerland is outside the EEA. Account, billing, usage and access metadata can follow other routes. Obtain written confirmation of countries, IP and identifier handling, exceptions to deletion, support access and retention before real use.
+* [Mistral's register](https://trust.mistral.ai/subprocessors) includes European compute providers, worldwide Cloudflare routing and security providers with US operations. A listing does not establish access to prompts. Confirm which entities see plaintext or identifiers. Verify [DPA](https://legal.mistral.ai/terms/data-processing-addendum/) applicability, deletion terms and safeguards for each transfer including remote access. Subscribe to change notices and assign an owner for the ten-day objection window.
+* Verify [Render's DPA](https://render.com/dpa), applicable subprocessors, edge locations, support access, log fields, backups and deletion. [Dashboard retention](https://render.com/docs/logging) depends on workspace plan (7/14/30 days). This does not establish the retention of internal metadata. Request logs could not be verified. Obtain evidence before opening access.
+* Before external use, confirm the operator and publish working contact details. Document each purpose, lawful basis and actual retention deadline. Assess legitimate interests for access security, necessity of requested device storage, separate revocable consent for any future AI use, sensitive-data exclusion and DPIA need. Document safeguards and how to obtain copies. Include rights, withdrawal, complaints, optionality and consequences in the final [Article 13 notice](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng). Record signed or applicable processor terms and legal review. Repeat tests on the intended release origin. These are open gates.
+
+## Recheck
+
+Use a private environment with STAGE_PASSWORD set from Render. Wait 15 seconds without other testers. The live test uses one billable fictional inference and intentionally triggers the single-process throttle immediately afterwards. Run from the repository root with Chrome installed.
+
+```sh
+node --input-type=module -e "import {check} from './scripts/check-synthetic.mjs'; await check('https://fieldbook-synthetic-eu.onrender.com',process.env.STAGE_PASSWORD,true)"
+```
+
+Check for 401 without authentication, consent, validated 200, manual recovery on 429, review, persistence, isolated contexts and deletion including a seeded recovery copy. Inspect app, build and request logs for fixture markers without exporting raw logs. To stop inference, set FIELDBOOK_SYNTHETIC_AI to disabled in Render, redeploy and repeat with false for two 503 responses. Keep FIELDBOOK_STAGE=synthetic and the password guard in place.
