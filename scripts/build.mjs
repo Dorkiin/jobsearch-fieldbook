@@ -36,10 +36,19 @@ const imports = {
   'fieldbook-domain': moduleUrl(domain), 'fieldbook-listings': moduleUrl(listings),
   'fieldbook-demo': inlineModule(demo), 'fieldbook-live': inlineModule(live), 'fieldbook-app': inlineModule(app),
 };
+// Inline the same local artwork and fonts for the offline build.
+const embedded = new Map();
+for (const [path] of (page + styles).matchAll(/\/assets\/[\w.-]+/g)) {
+  const bytes = await readFile(new URL('web' + path, source));
+  const mime = path.endsWith('.woff2') ? 'font/woff2' : 'image/svg+xml';
+  embedded.set(path, `data:${mime};base64,${bytes.toString('base64')}`);
+}
 const standalone = page
   .replace('<link rel="stylesheet" href="/styles.css">', () => `<style>\n${styles}\n</style>`)
   .replace('<script type="module" src="/app.mjs"></script>', () =>
-    `<script type="importmap">${JSON.stringify({ imports })}</script>\n    <script type="module">import 'fieldbook-app';</script>`);
+    `<script type="importmap">${JSON.stringify({ imports })}</script>\n    <script type="module">import 'fieldbook-app';</script>`)
+  .replace(/\/assets\/[\w.-]+/g, path => embedded.get(path) ?? path);
+if (standalone.includes('/assets/')) throw new Error('Unembedded asset in standalone file');
 
 await writeFile(new URL('Fieldbook.html', destination), standalone);
 console.log('Built Fieldbook in dist/. Open dist/Fieldbook.html without a server.');

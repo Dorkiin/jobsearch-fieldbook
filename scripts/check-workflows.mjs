@@ -1,9 +1,34 @@
-import { readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
+  const server = spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '0' } });
+  try {
+    const [line] = await once(server.stdout, 'data');
+    const base = String(line).trim().split(' ').pop();
+    for (const name of await readdir('src/web/assets')) {
+      const response = await fetch(base + '/assets/' + name);
+      assert.equal(response.status, 200);
+      const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.woff2') ? 'font/woff2' : 'text/plain';
+      assert.equal(response.headers.get('content-type').split(';')[0], type);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile('src/web/assets/' + name));
+    }
+  } finally {
+    server.kill();
+  }
+  const offline = await browser.newPage();
+  const external = [];
+  offline.on('request', request => {
+    if (!request.isNavigationRequest() && !request.url().startsWith('data:')) external.push(request.url());
+  });
+  await offline.goto(new URL('../dist/Fieldbook.html', import.meta.url).href);
+  await offline.evaluate(() => document.fonts.ready);
+  assert.deepEqual(external, []);
+  await offline.close();
   const page = await browser.newPage();
   page.setDefaultTimeout(4500);
   const errors = [];
@@ -44,7 +69,7 @@ try {
   await page.locator('[data-new-proof]').fill('Reduced delays');
   await page.locator('[data-action=add-proof]').click();
   assert.equal(await page.locator('select[name=proof] option:checked').innerText(), 'Reduced delays');
-  await button('Interview prep').click();
+  await page.locator('.job-steps [data-panel=interview]').click();
   await page.locator('#interview-round').selectOption('Technical');
   const matched = await page.getByText('2 reports matched from the saved index').count();
   await page.locator('[data-action=review-practice-brief]').click();
