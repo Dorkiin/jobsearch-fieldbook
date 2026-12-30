@@ -18,6 +18,7 @@ let dirty = false;
 let saveTimer;
 
 function read(key, fallback) {
+  originals.delete(key);
   try {
     const raw = localStorage.getItem(keyFor(key));
     originals.set(key, raw);
@@ -130,6 +131,32 @@ export function persist(message = '') {
   dirty = saveFailed = false;
   notify(true, message, recovered);
   return true;
+}
+
+export function originalData() {
+  return originals.get(mode);
+}
+
+export function continueRecovery() {
+  const raw = originalData();
+  if (waiting || !damaged.has(mode) || typeof raw !== 'string') return;
+  try {
+    if (localStorage.getItem(keyFor(mode)) !== raw) {
+      return 'The saved workspace changed. Copy your edits and reload before recovering.';
+    }
+    const suffix = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const backup = keyFor(mode) + '.backup.' + suffix;
+    if (localStorage.getItem(backup) !== null) return 'Backup already exists. Try again.';
+    localStorage.setItem(backup, raw);
+    if (localStorage.getItem(backup) !== raw) return 'Could not verify the backup. Saving remains paused.';
+  } catch {
+    return 'Could not back up the original data. Saving remains paused.';
+  }
+  damaged.delete(mode);
+  if (!persist('Original backed up. Recovered records saved.')) {
+    damaged.add(mode);
+    return 'Backup created, but recovery could not be saved. Saving remains paused.';
+  }
 }
 
 export function flushChanges() {

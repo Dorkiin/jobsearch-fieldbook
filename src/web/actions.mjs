@@ -1,6 +1,6 @@
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
 import { coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv } from '../domain/fieldbook.mjs';
-import { waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
+import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds } from './live.mjs';
 import { createViews } from './views.mjs';
 
@@ -10,7 +10,7 @@ const notice = document.querySelector('#notice');
 let noticeTimer;
 const ui = createSession({});
 const narrowScreen = matchMedia('(max-width: 700px)');
-const views = () => createViews(ui, state, mode, damaged.has(mode), saveFailed, waiting, fallback);
+const views = () => createViews(ui, state, mode, damaged.has(mode), saveFailed, waiting, fallback, typeof originalData() === 'string');
 const selectedJob = (id = ui.selected) => state.jobs.find(item => item.id === id);
 
 function writeField(field, value) {
@@ -33,7 +33,7 @@ export function render(selector = '') {
   root.innerHTML = views().render();
   if (waiting) {
     dialog.close();
-    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-tracker-view],[data-action=demo],[data-action=personal],[data-action=back-to-list])')) field.setAttribute('disabled', '');
+    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-tracker-view],[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
   }
   if (selector) focusElement(selector);
 }
@@ -341,6 +341,15 @@ function markStage(stage, message, focus = '.role-title h2') {
 }
 
 const commands = {
+  'download-original'() {
+    const raw = originalData();
+    if (typeof raw === 'string') download(raw, 'application/json', 'fieldbook-' + mode + '-original.json');
+  },
+  'continue-recovery'() {
+    const error = continueRecovery();
+    if (error) root.querySelector('#recovery-error').textContent = error;
+    else render();
+  },
   'refresh-live': updateLiveFeeds,
   'save-search': saveSearch,
   'print-cv': () => printCv(),

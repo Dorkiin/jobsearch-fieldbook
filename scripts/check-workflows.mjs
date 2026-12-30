@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -216,6 +217,8 @@ try {
     Storage.prototype.getItem = () => { throw new Error('blocked read'); };
   });
   await blocked.goto(page.url());
+  await blocked.getByRole('alert').filter({ hasText: /could not read the original data/ }).waitFor();
+  assert.equal(await blocked.getByRole('alert').locator('button').count(), 0);
   await blocked.locator('[data-cv-profile=name]').fill('No replacement');
   await blocked.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   assert.equal(await blocked.evaluate(() => localStorage['jobsearch-fieldbook.v1.personal']), 'original');
@@ -230,6 +233,59 @@ try {
     document.dispatchEvent(new Event('visibilitychange'));
     Reflect.deleteProperty(document, 'hidden');
   });
+  const key = 'jobsearch-fieldbook.v1.personal';
+  const damagedContact = JSON.stringify({
+    profile: { achievements: [] }, jobs: [],
+    people: [{ name: 'Good', company: 'Berlin' }, { name: 'Bad', company: 42 }],
+  }, null, 2) + '\r\n';
+  for (const raw of [damagedContact, '{broken JSON\n']) {
+    const tab = await browser.newPage();
+    tab.setDefaultTimeout(4500);
+    await tab.goto(page.url());
+    await nameInput(tab).waitFor();
+    await tab.evaluate(({ key, raw }) => {
+      localStorage.setItem(key, raw);
+      localStorage.setItem(key + '.backup.previous', 'Earlier backup');
+    }, { key, raw });
+    await tab.reload();
+    const alert = tab.getByRole('alert');
+    const pending = tab.waitForEvent('download');
+    await alert.getByText('Download the original data').click();
+    assert.deepEqual(await readFile(await (await pending).path()), Buffer.from(raw));
+    await nameInput(tab).fill('Before recovery');
+    await flush(tab);
+    assert.equal(await tab.evaluate(key => localStorage.getItem(key), key), raw);
+    const resume = alert.getByText('Continue with the recovered records');
+    await tab.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key.includes('.backup.')) {
+          Storage.prototype.setItem = set;
+          throw new DOMException('Full', 'QuotaExceededError');
+        }
+        set.call(this, key, value);
+      };
+    });
+    await resume.click();
+    await alert.getByText(/Could not back up/).waitFor();
+    await nameInput(tab).fill('Retry edit');
+    await flush(tab);
+    assert.equal(await tab.evaluate(key => localStorage.getItem(key), key), raw);
+    await resume.click();
+    await alert.waitFor({ state: 'detached' });
+    const data = await tab.evaluate(() => ({ ...localStorage }));
+    assert.equal(data[key + '.backup.previous'], 'Earlier backup');
+    assert.ok(Object.keys(data).some(k => k.startsWith(key + '.backup.') && data[k] === raw));
+    assert.equal(JSON.parse(data[key]).profile.cv.name, 'Retry edit');
+    if (raw === damagedContact) assert.deepEqual(JSON.parse(data[key]).people, [{ name: 'Good', company: 'Berlin' }]);
+    await nameInput(tab).fill('After recovery');
+    await flush(tab);
+    await tab.reload();
+    assert.equal(await nameInput(tab).inputValue(), 'After recovery');
+    assert.equal(await alert.count(), 0);
+    await tab.close();
+  }
+
   await first.goto(page.url());
   await nameInput(first).fill('First writer');
   await flush(first);

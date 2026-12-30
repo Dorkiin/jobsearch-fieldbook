@@ -15,7 +15,7 @@ const pill = (text, tone = 'neutral') => `<span class="pill ${tone}">${escape(te
 
 const postedDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Berlin' });
 
-export function createViews(ui, state, mode, damaged, saveFailed, waiting = false, fallback = false) {
+export function createViews(ui, state, mode, damaged, saveFailed, waiting = false, fallback = false, readable = true) {
   function navButton(id, label) {
     return `<button class="nav-button ${ui.view === id ? 'current' : ''}" data-view="${id}"${ui.view === id ? ' aria-current="page"' : ''}>${label}</button>`;
   }
@@ -23,7 +23,13 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function render() {
     return `
       ${waiting ? '<p role="status">Read-only. Another tab is editing this workspace. Editing resumes here when it closes.</p>' : fallback ? '<p role="status">Tab locking is unavailable. Use one tab to avoid simultaneous saves.</p>' : ''}
-      ${damaged ? '<p role="alert">Some saved records could not be loaded. Saving is paused to protect the original data.</p>' : ''}
+      ${damaged ? `<div role="alert">
+        ${readable ? `Some records could not be loaded. Saving is paused to protect the original data.
+          <button data-action="download-original">Download the original data</button>
+          <button data-action="continue-recovery">Continue with the recovered records</button>
+          <span id="recovery-error"></span>`
+          : 'Saving is paused because Fieldbook could not read the original data from browser storage. Check storage access and reload.'}
+      </div>` : ''}
       <div class="layout">
         <a class="skip-link" href="#main-content">Skip to content</a>
         <header class="masthead"><div class="masthead-inner">
