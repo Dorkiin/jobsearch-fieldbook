@@ -66,7 +66,7 @@ try {
         assert.deepEqual(employers, ['Example GmbH', 'Other AG']);
         assert.equal(await dialog.locator('[data-cv-profile=location]').inputValue(), 'London, UK');
       } else {
-        assert.deepEqual(employers, ['Example GmbH — Berlin, Germany', 'Example GmbH — Berlin, Germany', 'Other AG — London, UK']);
+        assert.deepEqual(employers, ['Example GmbH', 'Example GmbH', 'Other AG']);
       }
       await dialog.locator('[data-cancel]').click();
     }
