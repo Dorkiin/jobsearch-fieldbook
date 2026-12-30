@@ -17,6 +17,8 @@ const icons = {
   'sort-up': '<path d="M8 14V2.5M3.5 7L8 2.5 12.5 7"/>',
   'sort-down': '<path d="M8 2v11.5M3.5 9L8 13.5 12.5 9"/>',
   'chevron-right': '<path d="M6 3.5L10.5 8 6 12.5"/>',
+  'search': '<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3 3"/>',
+  'filters': '<path d="M2 4h12M2 8h12M2 12h12M6 2.5v3M10 6.5v3M6 10.5v3"/>',
 };
 
 const escape = (value = '') => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -76,8 +78,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const role = ui.searchRole || state.profile.roles.split(',')[0].trim();
     const city = ui.searchCity || state.profile.location || 'Berlin';
     return `<header class="page-heading"><h1>Find jobs</h1>
-      <div class="form-actions"><button class="button text-button" data-action="refresh-live" aria-disabled="${ui.liveLoading}">${ui.liveLoading ? 'Checking employers…' : 'Refresh listings'}</button>
-      <button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></div></header>
+      <button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></header>
       <section class="live-panel" aria-label="Full-time Berlin jobs from ${feeds.length} employers, screened for English">
         ${searchControls(roles.length)}
         <div id="live-list">${liveList(roles)}</div>
@@ -98,14 +99,14 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const saved = state.savedSearches ?? [];
     return `<form id="live-filter-form">
       <div class="search-strip">
-        <input id="live-query" type="search" aria-label="Job title or company" value="${escape(ui.liveQuery)}" placeholder="Search jobs">
+        <label class="live-search-box">${icon('search')}<span class="sr-only">Job title or company</span><input id="live-query" type="search" value="${escape(ui.liveQuery)}" placeholder="Search by job title or company"></label>
       <div class="quick-filters">
         ${field('sort', 'Sort', [['newest', 'Newest first'], ['highest', 'Highest salary first'], ['lowest', 'Lowest salary first']])}
         ${field('days', 'Date posted', [['', 'Any date'], ['1', 'Past day'], ['7', 'Past week'], ['14', 'Past two weeks'], ['30', 'Past month']])}
-        <label class="field"><span>Salary range reaches (€ / year)</span><input name="salary" type="number" min="0" step="1000" value="${escape(ui.liveFilters.salary)}" placeholder="Pay reaches (€)"></label>
+        <label class="field"><span>Salary range reaches (€ / year)</span><input name="salary" type="number" min="0" step="1000" value="${escape(ui.liveFilters.salary)}" placeholder="e.g. 85000"></label>
       </div>
         <button type="button" data-action="filters" aria-expanded="${ui.filtersOpen}" aria-controls="extra-filters">
-          <span class="desktop-label">All filters</span><span class="phone-only">Sort and filter</span>
+          ${icon('filters')}<span class="desktop-label">All filters</span><span class="phone-only">Sort and filter</span>
         </button>
       </div>
       <div class="advanced-filters" id="extra-filters">
@@ -123,6 +124,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     </form>
     <div class="search-tools">
       <div id="live-status" role="status" aria-live="polite">${liveStatus(count)}</div>
+      <button class="button text-button" data-action="refresh-live" aria-disabled="${ui.liveLoading}">${ui.liveLoading ? 'Checking employers…' : 'Refresh listings'}</button>
       <button class="button text-button" data-action="clear-live-filters">Clear filters</button>
       <button class="button text-button" data-action="save-search">Save this search</button>
       ${saved.length ? `<label class="field select-saved"><span class="sr-only">Saved searches</span><select id="saved-search"><option value="">Choose a search</option>${saved.map(item => `<option value="${escape(item.id)}">${escape(item.name)}</option>`).join('')}</select></label>` : ''}
@@ -153,10 +155,11 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     }
     const active = roles.find(job => job.feedId === ui.liveSelected) ?? roles[0];
     return `<div class="live-workbench${ui.liveDetailOpen ? ' show-live-detail' : ''}">
-      <div class="live-results-list" aria-label="Job results">${roles.map(job => {
+      <div class="live-results-list" role="region" aria-label="Job results"><ul role="list">${roles.map(job => {
       const posted = formatPosted(job.published);
-      return `<button class="live-result-button" data-live-option="${escape(job.feedId)}" aria-pressed="${job === active}"><strong>${escape(job.role)}</strong><span>${escape(job.company)}, ${escape(job.arrangement === 'Unspecified' ? 'Berlin' : job.arrangement)}</span><small>${posted ? `Posted ${escape(posted)}` : 'Posting date unavailable'}</small></button>`;
-    }).join('')}</div>
+      const location = [job.location, job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
+      return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" aria-pressed="${job === active}"><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small>${icon('chevron-right')}</button></li>`;
+    }).join('')}</ul></div>
       ${livePreview(active)}
     </div>`;
   }
@@ -172,17 +175,18 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<article class="live-detail" data-result="${escape(job.feedId)}">
       <button class="button text-button live-back" data-action="back-to-live-list">${icon('arrow-left')} Back to results</button>
       <h2 tabindex="-1">${escape(job.role)}</h2>
-      <p class="result-company">${escape(job.company)}, ${escape(job.location || 'Berlin')}</p>
+      <p class="result-company">${escape([job.company, job.location].filter(Boolean).join(' · '))}</p>
       <div class="form-actions">${alreadySaved ? `<button class="button secondary" data-open-saved="${escape(alreadySaved.id)}">Open saved job</button>` : `<button class="button primary" data-save-live="${escape(job.feedId)}">Save and review</button>`}
         <a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('external-link')}</a></div>
-      <div class="listing-body"><div>
-        ${job.mustHaves ? `<section><h3>Requirements</h3><p class="paragraph">${escape(job.mustHaves)}</p></section>` : ''}
-        ${description ? `<details open><summary>Job description</summary><p class="paragraph">${escape(description)}</p></details>` : ''}
-      </div>
+      <div class="listing-body">
       <dl>${[
         ['Pay', job.salaryMax && salaryLabel(job)], ['Working language', languageLabels[job.languageEvidence] || job.language],
         ['Workplace', job.arrangement], ['Hours', job.employment], ['Posted', formatPosted(job.published)],
-      ].map(([label, fact]) => `<dt>${label}</dt><dd>${fact && fact !== 'Unspecified' ? escape(fact) : 'Not listed'}</dd>`).join('')}</dl></div>
+      ].map(([label, fact]) => `<div><dt>${label}</dt><dd>${fact && fact !== 'Unspecified' ? escape(fact) : 'Not listed'}</dd></div>`).join('')}</dl>
+      <div>
+        ${job.mustHaves ? `<section><h3>Requirements</h3><p class="paragraph">${escape(job.mustHaves)}</p></section>` : ''}
+        ${description ? `<details open><summary>Job description</summary><p class="paragraph">${escape(description)}</p></details>` : ''}
+      </div></div>
     </article>`;
   }
 
