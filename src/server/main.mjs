@@ -8,6 +8,7 @@ const files = new Map([
   ['/domain/fieldbook.mjs', ['../domain/fieldbook.mjs', 'text/javascript']],
   ['/domain/listings.mjs', ['../domain/listings.mjs', 'text/javascript']],
   ['/demo.mjs', ['../web/demo.mjs', 'text/javascript']],
+  ['/workspace.mjs', ['../web/workspace.mjs', 'text/javascript']],
   ['/live.mjs', ['../web/live.mjs', 'text/javascript']],
 ]);
 

@@ -1,5 +1,5 @@
-import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, defaultProfile, findDuplicate, interviewBrief, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
-import { examples } from './demo.mjs';
+import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { mode, state, damaged, saveFailed, onSave, loadWorkspace, loadFeeds, storeFeeds, persist, flushChanges, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { filterLiveJobs, languageLabels, liveCandidates } from '../domain/listings.mjs';
 import { feeds, refreshLiveFeeds } from './live.mjs';
 
@@ -9,29 +9,11 @@ const practiceDialog = document.createElement('dialog');
 practiceDialog.setAttribute('aria-labelledby', 'practice-title');
 document.body.append(practiceDialog);
 const notice = document.querySelector('#notice');
-const storage = 'jobsearch-fieldbook.v1';
 const icons = {
   book: '▤', jobs: '▦', profile: '◉', export: '⇩', plus: '+', arrow: '↗', search: '⌕', check: '✓', close: '×', pin: '◈',
 };
 
-const damaged = new Set();
-let saveFailed = false;
 let noticeTimer;
-let dirty = false;
-let saveTimer;
-
-function read(key, fallback) {
-  try {
-    const raw = localStorage.getItem(`${storage}.${key}`);
-    return raw === null ? fallback : JSON.parse(raw);
-  } catch {
-    damaged.add(key);
-    return fallback;
-  }
-}
-
-let mode = 'personal';
-let state = loadWorkspace();
 let selected = state.jobs[0]?.id;
 let view = 'profile';
 let panel = 'overview';
@@ -69,73 +51,6 @@ const narrowScreen = matchMedia('(max-width: 700px)');
 const freshnessMs = 60 * 60 * 1000;
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
 
-function validJob(job) {
-  return typeof job?.role === 'string' && typeof job.company === 'string';
-}
-
-function usableRows(key, rows, valid) {
-  const clean = Array.isArray(rows) ? rows.filter(valid) : [];
-  if (!Array.isArray(rows) || clean.length !== rows.length) damaged.add(key);
-  return clean;
-}
-
-function loadFeeds() {
-  const cache = read('live-feeds', {});
-  const feeds = {};
-  for (const [key, entry] of Object.entries(cache ?? {})) {
-    if (entry?.error) feeds[key] = entry;
-    else if (Array.isArray(entry?.jobs)) {
-      feeds[key] = { ...entry, jobs: usableRows('live-feeds', entry.jobs, job => validJob(job) && job.feedId) };
-    } else damaged.add('live-feeds');
-  }
-  return feeds;
-}
-
-function loadWorkspace(workspace = mode) {
-  const fallback = workspace === 'demo' ? structuredClone(examples) : { profile: { ...defaultProfile, roles: '', floor: 0 }, jobs: [] };
-  damaged.delete(workspace);
-  const data = read(workspace, fallback);
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    damaged.add(workspace);
-    return fallback;
-  }
-  const clean = (rows, valid) => usableRows(workspace, rows, valid);
-  const optionalText = value => value == null || typeof value === 'string';
-  const hasId = row => typeof row?.id === 'string' && row.id.length > 0;
-  const record = value => value && typeof value === 'object' && !Array.isArray(value);
-  const jobText = ['application', 'submitted', 'posting', 'mustHaves', 'companyReports', 'requirement', 'letterWhy', 'letterProof', 'coverLetter'];
-  data.jobs = clean(data.jobs, job => validJob(job) && hasId(job) && jobText.every(key => optionalText(job[key])));
-  if (!record(data.profile)) damaged.add(workspace);
-  const profile = data.profile = { ...fallback.profile, ...(record(data.profile) ? data.profile : {}) };
-  profile.achievements = clean(profile.achievements, item => hasId(item) && typeof item.text === 'string');
-  for (const key of ['roles', 'location', 'language', 'basis', 'masterCv', 'cv', 'cvStyle']) {
-    const value = profile[key];
-    if (key === 'cv' || key === 'cvStyle' ? value == null || record(value) : typeof value === 'string' || value === undefined) continue;
-    damaged.add(workspace);
-    profile[key] = fallback.profile[key];
-  }
-  const cv = profile.cv;
-  if (cv) {
-    for (const { key } of cvSections) {
-      if (key in cv) cv[key] = clean(cv[key], entry => hasId(entry) && cvEntryFields.every(field => optionalText(entry[field])));
-    }
-    for (const key of ['name', 'email', 'phone', 'location', 'link', 'target', 'summary']) {
-      if (!optionalText(cv[key])) {
-        damaged.add(workspace);
-        delete cv[key];
-      }
-    }
-  }
-  if ('savedSearches' in data) data.savedSearches = clean(data.savedSearches, search =>
-    hasId(search) && typeof search.name === 'string' && typeof search.query === 'string'
-    && record(search.filters)
-    && (search.filters.arrangements == null || Array.isArray(search.filters.arrangements)));
-  for (const key of ['people', 'companies']) {
-    if (key in data) data[key] = clean(data[key], item => typeof item?.name === 'string' && optionalText(item.company));
-  }
-  return data;
-}
-
 function toast(message) {
   if (saveFailed) return;
   notice.textContent = message;
@@ -144,39 +59,21 @@ function toast(message) {
   noticeTimer = setTimeout(() => notice.classList.remove('visible'), 3200);
 }
 
-function persist(message = '') {
-  clearTimeout(saveTimer);
-  saveTimer = undefined;
-  try {
-    if (damaged.has(mode)) throw new Error('Incomplete workspace');
-    localStorage.setItem(`${storage}.${mode}`, JSON.stringify(state));
-  } catch {
-    dirty = saveFailed = true;
+onSave((ok, message, recovered) => {
+  if (!ok) {
     clearTimeout(noticeTimer);
     notice.textContent = 'Changes could not be saved. Keep this tab open and copy your work.';
     notice.classList.add('visible');
-    return false;
+    return;
   }
-  dirty = false;
-  if (saveFailed) {
+  if (recovered) {
     notice.classList.remove('visible');
     const status = root.querySelector('#master-cv-status');
     if (masterCvInput === state.profile.masterCv) masterCvInput = undefined;
     if (status && masterCvInput === undefined) status.textContent = 'Stored in this browser as plain text';
   }
-  saveFailed = false;
   if (message) toast(message);
-  return true;
-}
-
-function flushChanges() {
-  return !dirty || persist();
-}
-
-function scheduleSave() {
-  dirty = true;
-  saveTimer ??= setTimeout(flushChanges, 200);
-}
+});
 
 window.addEventListener('pagehide', flushChanges);
 document.addEventListener('visibilitychange', () => {
@@ -343,7 +240,7 @@ async function updateLiveFeeds() {
   root.querySelector('#live-status').innerHTML = liveStatus();
   const results = await refreshLiveFeeds();
   liveCache = Object.fromEntries(results.map(result => [result.key, result]));
-  try { localStorage.setItem(`${storage}.live-feeds`, JSON.stringify(liveCache)); }
+  try { storeFeeds(liveCache); }
   catch { toast('This browser couldn’t keep a copy of the listings.'); }
   liveLoading = false;
   if (view === 'discover') {
@@ -1279,16 +1176,8 @@ document.addEventListener('click', async event => {
   }
 });
 
-function enterWorkspace(workspace, data = loadWorkspace(workspace)) {
-  if (dirty && damaged.has(mode)) {
-    if (!window.confirm('Saving is paused. Discard unsaved edits and switch workspace?')) return false;
-    clearTimeout(saveTimer);
-    saveTimer = undefined;
-    dirty = saveFailed = false;
-    notice.classList.remove('visible');
-  } else if (!flushChanges()) return false;
-  mode = workspace;
-  state = data;
+function enterWorkspace(workspace, data) {
+  if (!switchWorkspace(workspace, data, () => window.confirm('Saving is paused. Discard unsaved edits and switch workspace?'))) return false;
   selected = state.jobs[0]?.id;
   filter = 'All jobs';
   query = '';
