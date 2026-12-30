@@ -8,12 +8,12 @@ const remote = process.env.FIELDBOOK_STAGING_URL;
 const server = remote ? null : spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '0' } });
 try {
   const base = remote || String((await once(server.stdout, 'data'))[0]).trim().split(' ').pop();
-  const response = await fetch(base + '/api/listings');
-  assert.equal(response.status, 200, 'Run npm run ingest first');
-  const entries = await response.json();
-  assert.equal(entries.length, feeds.length);
-  const jobs = entries.flatMap(entry => entry.jobs);
-  assert.ok(jobs.length, 'Expected populated pilot database');
+  async function snapshot(response) {
+    assert.equal(response.status(), 200, 'Expected shared listings');
+    const entries = await response.json();
+    assert.equal(entries.length, feeds.length);
+    return entries.flatMap(entry => entry.jobs.map(job => ({ ...job, stale: entry.stale })));
+  }
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
     const page = await browser.newPage();
@@ -27,7 +27,8 @@ try {
     await page.goto(base);
     const loaded = page.waitForResponse(base + '/api/listings');
     await page.locator('nav [data-view=discover]').first().click();
-    await loaded;
+    const jobs = await snapshot(await loaded);
+    assert.ok(jobs.length, 'Expected populated pilot database');
     await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
     const results = page.locator('[data-live-option]');
     assert.equal(await results.count(), jobs.filter(job => job.languageEvidence === 'confirmed').length);
@@ -38,20 +39,24 @@ try {
     const refresh = page.locator('[data-action=refresh-live]');
     const repeat = page.waitForResponse(base + '/api/listings');
     await refresh.click();
-    assert.equal((await repeat).status(), 200);
+    const refreshed = await snapshot(await repeat);
     await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
-    assert.equal(await results.count(), jobs.length);
+    assert.equal(await results.count(), refreshed.length);
     for (const status of [503, 404]) {
       await page.route('**/api/listings', route => route.fulfill({ status }), { times: 1 });
       await refresh.click();
       await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
       await page.locator('.live-detail').getByText(/Last seen/).waitFor();
-      assert.equal(await results.count(), jobs.length);
+      assert.equal(await results.count(), refreshed.length);
       assert.match(await results.first().innerText(), /Stale/);
     }
+    const restored = page.waitForResponse(base + '/api/listings');
     await refresh.click();
-    await page.locator('.live-detail').getByText(/Last seen/).waitFor({ state: 'hidden' });
-    assert.equal(await results.count(), jobs.length);
+    const latest = await snapshot(await restored);
+    await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
+    assert.equal(await results.count(), latest.length);
+    assert.equal(await results.getByText(/Stale/).count(), latest.filter(job =>
+      job.stale).length);
     assert.deepEqual(external, []);
     console.log('Retained all results during outage. No browser requests to employers.');
   } finally { await browser.close(); }

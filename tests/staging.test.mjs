@@ -51,3 +51,20 @@ test('restart fences concurrent workers and retains Retry-After and published da
   assert.equal(stats().completed, 2);
   assert.ok(Number.isFinite(stats().maxRecoveryMs));
 });
+
+test('a complete change of eligibility differs from an empty authoritative board', async t => {
+  const db = openStore(':memory:');
+  t.after(() => db.close());
+  const feed = feeds[0];
+  const posting = { id: 1, title: 'Analyst', location: { name: 'Berlin' }, absolute_url: 'https://example.org/a',
+    content: 'This is a full-time role. Fluent English.' };
+  const scan = jobs => refresh(db, feed, { force: true, request: async () => Response.json({ jobs, meta: { total: jobs.length } }) });
+  await scan([posting]);
+  const changed = await scan([{ ...posting, title: 'Part-time Analyst' }]);
+  assert.deepEqual([changed.vacancies, changed.relevant], [1, 0]);
+  assert.equal(db.prepare('SELECT closed FROM vacancies').get().closed, null);
+  assert.equal(snapshots(db).flatMap(entry => entry.jobs).length, 0);
+  await scan([]);
+  assert.ok(db.prepare('SELECT closed FROM vacancies').get().closed);
+  assert.deepEqual(db.prepare('SELECT state FROM history ORDER BY run').all().map(row => row.state), ['active', 'active', 'closed']);
+});
