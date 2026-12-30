@@ -1,3 +1,4 @@
+import { assist } from './cv-assist.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
@@ -7,7 +8,7 @@ const files = new Map([
   ['/', ['../web/index.html', 'text/html']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);
-for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/import-cv', 'import-dialog', 'read-cv']) {
+for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/import-cv', 'domain/answers', 'import-dialog', 'read-cv']) {
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
@@ -32,8 +33,10 @@ for (const name of [
 
 const feedOrigins = 'https://boards-api.greenhouse.io https://api.smartrecruiters.com https://light-art-space-ggmbh.jobs.personio.de https://1komma5grad.jobs.personio.de';
 
+const localModel = process.env.FIELDBOOK_LOCAL_MODEL;
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
+  if (path === '/api/cv-assist' && localModel) return assist(request, response, localModel);
   const file = files.get(path);
   if (!file || !['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(404).end();
@@ -41,7 +44,8 @@ const server = createServer(async (request, response) => {
   }
 
   try {
-    const body = await readFile(new URL(file[0], import.meta.url));
+    let body = await readFile(new URL(file[0], import.meta.url));
+    if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
     response.writeHead(200, {
       'Content-Type': `${file[1]}; charset=utf-8`,
       'X-Content-Type-Options': 'nosniff',

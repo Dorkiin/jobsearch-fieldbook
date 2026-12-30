@@ -96,6 +96,10 @@ svg { flex: none; vertical-align: middle; }
   .text-button:hover { text-decoration: underline; }
 }
 .icon-button { justify-content: center; width: 44px; }
+.answer-row { min-width: 0; border: 0; border-bottom: 1px solid var(--border); padding: 12px 0; margin: 0 0 12px; }
+.answer-row label { cursor: pointer; }
+.answer-row :is(input,select), #add-answer select { min-width: 0; max-width: 100%; }
+.answer-row button { margin-left: 12px; }
 .tabs { display: flex; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); margin-bottom: 20px; }
 .tab { border-radius: 5px; padding-inline: 12px; text-align: center; min-height: 44px; color: var(--ink-muted); font: 400 17px/22px var(--font-sans); white-space: nowrap; }
 /* Keep WebKit's intrinsic option width inside the field, with space for focus. */
@@ -759,3 +763,16 @@ input::file-selector-button:hover { background: var(--rule); }
   .cv-import .dialog-footer { padding: 8px; gap: 4px; }
   .cv-import .dialog-footer button { padding-inline: 8px; font-size: 15px; }
 }
+
+.cv-employer { margin: 16px 0 6px; overflow-wrap: anywhere; }
+.cv-paper .cv-employer { display: block; margin-top: .65em; break-after: avoid; }
+.cv-choice-line textarea { width: 100%; min-height: 4.5em; field-sizing: content; resize: vertical; }
+.cv-choice-line details { font-size: .9em; overflow-wrap: anywhere; }
+.cv-tabs { flex-wrap: wrap; row-gap: 0; }
+.answer-summary dd { margin: 2px 0 12px; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .cv-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; }
+  .cv-tabs .tab { white-space: normal; }
+}
+.cv-builder > .profile-panel { min-width: 0; overflow-wrap: anywhere; }
+#add-answer select, .answer-row select { width: 100%; text-overflow: ellipsis; }

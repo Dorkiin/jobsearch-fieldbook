@@ -113,7 +113,10 @@ export function cvDocument(profile, selection) {
     .map(entry => {
       const lines = cvDetailLines(entry, section.key);
       if (!selection?.lines || !lines.length) return entry;
-      return { ...entry, details: lines.filter((_, index) => selection.lines.has(`${entry.id}:${index}`)).join('\n') };
+      return { ...entry, details: lines.flatMap((line, index) => {
+        const key = `${entry.id}:${index}`;
+        return selection.lines.has(key) ? [selection.edits?.get(key) ?? line] : [];
+      }).join('\n') };
     });
   return {
     name: content.name?.trim() ?? '',
