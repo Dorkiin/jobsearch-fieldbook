@@ -11,6 +11,44 @@ export const defaultProfile = {
   achievements: [],
 };
 
+const skillTerms = [
+  ['SQL', 'sql'], ['Python', 'python'], ['R', 'R programming|R language'],
+  ['Excel', 'excel'], ['Power BI', 'power bi|powerbi'], ['Tableau', 'tableau'],
+  ['Looker', 'looker'], ['dbt', 'dbt'], ['Airflow', 'airflow'],
+  ['Data modelling', 'data modelling|data modeling|dimensional modelling|dimensional modeling'],
+  ['Data pipelines', 'data pipelines?|datenpipelines?'],
+  ['ETL / ELT', 'etl|elt'], ['Data quality', 'data quality|datenqualität'],
+  ['Snowflake', 'snowflake'], ['BigQuery', 'bigquery|big query'],
+  ['Redshift', 'redshift'], ['Databricks', 'databricks'], ['Spark', 'spark|pyspark'],
+  ['Kafka', 'kafka'], ['PostgreSQL', 'postgresql|postgres'],
+  ['AWS', 'aws|amazon web services'], ['Azure', 'azure'],
+  ['Google Cloud', 'google cloud|gcp'], ['Git', 'git'],
+  ['Docker', 'docker'], ['Kubernetes', 'kubernetes|k8s'],
+  ['Terraform', 'terraform'], ['JavaScript', 'javascript'], ['TypeScript', 'typescript'],
+  ['A/B testing', 'a/b test(?:ing|s)?|ab tests?'],
+  ['Stakeholder management', 'stakeholder management|stakeholder-management'],
+].map(([label, aliases]) => [label, new RegExp(`(?<![\\p{L}\\p{N}])(?:${aliases})(?![\\p{L}\\p{N}])`, 'iu')]);
+
+function skillExcerpt(text, term) {
+  const hit = term.exec(text);
+  if (!hit) return '';
+  const before = text.lastIndexOf('\n', hit.index) + 1;
+  const next = text.indexOf('\n', hit.index);
+  const after = next === -1 ? text.length : next;
+  const start = Math.max(before, hit.index - 65);
+  const end = Math.min(after, hit.index + hit[0].length + 95);
+  return `${start > before ? '…' : ''}${text.slice(start, end).trim()}${end < after ? '…' : ''}`;
+}
+
+export function compareCvSkills(posting, cv) {
+  const listingText = posting.normalize('NFKC');
+  const cvText = cv.normalize('NFKC');
+  return skillTerms.flatMap(([label, term]) => {
+    const listing = skillExcerpt(listingText, term);
+    return listing ? [{ label, listing, cv: skillExcerpt(cvText, term) }] : [];
+  });
+}
+
 export function sourceUrl(raw) {
   try {
     const url = new URL(raw);

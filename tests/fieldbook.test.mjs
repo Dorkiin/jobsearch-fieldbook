@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalUrl, defaultProfile, draftFromEvidence, findDuplicate, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+import { canonicalUrl, compareCvSkills, defaultProfile, draftFromEvidence, findDuplicate, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+
+test('CV comparison includes posting evidence and uses aliases without substring matches', () => {
+  const matches = compareCvSkills('Required: SQL, Python, data modelling and PostgreSQL. Azure optional.', 'Built reporting in SQL and used Postgres for data modeling. Studied Micropython.');
+  assert.deepEqual(matches.map(({ label, cv }) => [label, Boolean(cv)]), [
+    ['SQL', true], ['Python', false], ['Data modelling', true], ['PostgreSQL', true], ['Azure', false],
+  ]);
+  assert.match(matches[0].listing, /Required: SQL/);
+  assert.deepEqual(compareCvSkills('Deliver great products.', 'SQL, Python'), []);
+});
 
 test('only comparable employer-posted pay can pass or fail the salary floor', () => {
   const job = { salaryType: 'Employer-posted', salaryBasis: 'Base salary', salaryMin: 60000, salaryMax: 70000 };

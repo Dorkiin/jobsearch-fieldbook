@@ -261,6 +261,25 @@ dialog::backdrop { background: #2e2e267d; }
 .cv-preferences { max-width: 680px; margin-top: 20px; }
 .cv-preferences summary { min-height: 24px; }
 .start-cv { margin-top: 10px; }
+.cv-tabs { gap: 7px; padding: 0 0 8px; margin-bottom: 18px; }
+.cv-tabs .tab { padding: 10px 13px; border-bottom: 0; border-radius: 4px; min-height: 44px; }
+.cv-tabs .tab.active { background: #e7eee2; }
+.match-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.match-options { border-block: 1px solid var(--rule); }
+.match-options > p { padding: 6px 0 9px; }
+.match-option { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; width: 100%; padding: 9px; min-height: 44px; border: 0; border-bottom: 1px solid var(--rule); text-align: left; color: var(--ink); background: transparent; overflow-wrap: anywhere; }
+.match-option:last-child { border-bottom: 0; }
+.match-option span { color: var(--muted); font-size: .86rem; }
+.match-option:hover, .match-option[aria-pressed="true"] { background: #edf1e8; }
+.match-evidence { min-width: 0; border-top: 3px solid #aeb9a3; padding: 18px 19px; background: #eeeee5; border-radius: 0 0 5px 5px; overflow-wrap: anywhere; }
+.match-evidence:focus-visible { outline: 2px solid #2e674a; outline-offset: 3px; }
+.match-summary { margin: 15px 0 12px; }
+.match-note { margin: 10px 0 14px; }
+.match-skills { list-style: none; margin: 16px 0 0; padding: 0; }
+.match-skills li { border-top: 1px solid #d5dacd; padding: 11px 0; }
+.match-skills dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 10px; margin: 6px 0 0; font-size: .86rem; line-height: 1.4; }
+.match-skills dt { font-weight: 650; }
+.match-skills dd { margin: 0; color: var(--muted); }
 
 @media (min-width: 1100px) {
   .layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); min-height: 100vh; }
@@ -284,6 +303,7 @@ dialog::backdrop { background: #2e2e267d; }
   #job-stage { min-height: 44px; }
   .step-actions { justify-content: start; }
   .cv-workspace { grid-template-columns: 1fr; gap: 16px; }
+  .match-workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .master-cv textarea { min-height: 230px; }
   .cv-page-heading { flex-wrap: wrap; }
 }

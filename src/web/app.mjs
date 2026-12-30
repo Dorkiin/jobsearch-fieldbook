@@ -1,4 +1,4 @@
-import { defaultProfile, findDuplicate, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { compareCvSkills, defaultProfile, findDuplicate, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { examples } from './demo.mjs';
 import { languageLabels, liveCandidates } from '../domain/listings.mjs';
 import { feeds, refreshLiveFeeds } from './live.mjs';
@@ -35,6 +35,12 @@ let searchOrigin = null;
 let openSearchSites = false;
 let returnToJobCv = false;
 let masterCvInput;
+let cvSection = 'master';
+let matchQuery = '';
+let matchInput = {};
+let matchingJobId = '';
+let comparedPosting;
+let matchOrigin = false;
 const narrowScreen = matchMedia('(max-width: 700px)');
 const freshnessMs = 60 * 60 * 1000;
 
@@ -87,7 +93,7 @@ function render() {
           ${navButton('discover', 'Find jobs')}
         </nav>
       </div></header>
-      <main class="main ${view === 'discover' ? 'find-main' : ''}${view === 'jobs' && mobileDetail ? ' tracker-detail' : ''}${view === 'jobs' && searchOrigin ? ' search-job-main' : ''}" id="main-content" tabindex="-1">
+      <main class="main ${view === 'discover' ? 'find-main' : ''}${view === 'jobs' && mobileDetail ? ' tracker-detail' : ''}${view === 'jobs' && (searchOrigin || matchOrigin) ? ' search-job-main' : ''}" id="main-content" tabindex="-1">
         ${mode === 'demo' ? '<div class="workspace-note"><span>Example workspace</span><button class="button text-button" data-action="personal">Exit example</button></div>' : ''}
         ${view === 'jobs' ? jobsView() : view === 'discover' ? discoveryView() : profileView()}
         ${mode === 'personal' && view === 'jobs' ? '<footer class="workspace-footer">Your tracker is stored in this browser.</footer>' : ''}
@@ -201,8 +207,8 @@ function saveLiveRole(feedId) {
 }
 
 function jobsView() {
-  if (searchOrigin) {
-    return `<div class="job-return"><button class="button text-button" data-action="back-to-results">← Back to search results</button><button class="button text-button" data-view="jobs">Open tracker</button></div>
+  if (searchOrigin || matchOrigin) {
+    return `<div class="job-return">${matchOrigin ? '<button class="button text-button" data-action="back-to-match">← Back to job match</button>' : '<button class="button text-button" data-action="back-to-results">← Back to search results</button>'}<button class="button text-button" data-view="jobs">Open tracker</button></div>
       <section id="job-detail" class="detail-panel" aria-label="Job details"><div id="role-detail">${detailView()}</div></section>`;
   }
   const searchFocus = [state.profile.roles, state.profile.location].filter(Boolean).join(' · ');
@@ -360,11 +366,14 @@ function roundPrompt(round) {
 }
 
 function profileView() {
+  const tabs = `<nav class="tabs cv-tabs" aria-label="CV workspace"><button class="tab${cvSection === 'master' ? ' active' : ''}" data-cv-section="master"${cvSection === 'master' ? ' aria-current="page"' : ''}>Master CV</button><button class="tab${cvSection === 'match' ? ' active' : ''}" data-cv-section="match"${cvSection === 'match' ? ' aria-current="page"' : ''}>Job match</button></nav>`;
+  if (cvSection === 'match') return `<header class="page-heading cv-page-heading"><div><h1>My CV</h1></div></header>${tabs}${jobMatchView()}`;
   const profile = state.profile;
   return `${returnToJobCv ? '<button class="button text-button" data-action="back-to-job-cv">← Back to job CV</button>' : ''}
   <header class="page-heading cv-page-heading"><div><h1>My CV</h1><p>Keep one master CV and tailor a separate copy for each job.</p></div>
     ${returnToJobCv ? '' : '<button class="button secondary" data-view="jobs">Open tracker →</button>'}
   </header>
+  ${tabs}
   <div class="cv-workspace">
     <section class="profile-panel master-cv"><h2>Master CV</h2><form id="master-cv-form">
       <div class="field"><label for="master-cv-text">CV text</label><textarea id="master-cv-text" name="masterCv" rows="15" maxlength="40000" placeholder="Paste your experience, education, and skills.">${escape(masterCvInput ?? profile.masterCv)}</textarea></div>
@@ -382,9 +391,56 @@ function profileView() {
     <button class="button secondary" type="submit">Save preferences</button></form></details>`;
 }
 
-function showJobForm(job = {}) {
+function trackedMatchResults() {
+  const query = matchQuery.trim().toLowerCase();
+  const jobs = state.jobs.filter(job => `${job.role} ${job.company}`.toLowerCase().includes(query));
+  if (!state.jobs.length) return '<p class="muted">No tracked jobs yet.</p>';
+  if (!jobs.length) return '<p class="muted">No tracked jobs match this search.</p>';
+  return jobs.slice(0, 5).map(job => `<button class="match-option" type="button" data-match-job="${escape(job.id)}" aria-pressed="${job.id === matchingJobId}"><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span></button>`).join('')
+    + (jobs.length > 5 ? '<p class="muted">Showing the first five. Search by title or company to narrow the list.</p>' : '');
+}
+
+function jobMatchView() {
+  return `<div class="match-workspace">
+    <section class="profile-panel match-inputs" aria-labelledby="job-match-title">
+      <h2 id="job-match-title">Choose a job to compare</h2>
+      <label class="field">Search tracked jobs<input id="match-search" type="search" value="${escape(matchQuery)}" placeholder="Job title or company"></label>
+      <div class="match-options" id="match-options">${trackedMatchResults()}</div>
+      <form id="match-form" class="subsection"><h3>Paste a job posting</h3>
+        <div class="two"><label class="field">Job title<input name="role" required maxlength="120" value="${escape(matchInput.role)}"></label><label class="field">Company<input name="company" required maxlength="100" value="${escape(matchInput.company)}"></label></div>
+        <label class="field">Job description<textarea name="posting" required rows="10" maxlength="40000">${escape(matchInput.posting)}</textarea></label>
+        <button class="button primary" type="submit">Compare with my CV</button>
+      </form>
+    </section>
+    <section class="match-evidence" aria-label="Match results" tabindex="-1" id="match-evidence">${matchEvidence()}</section>
+  </div>`;
+}
+
+function matchEvidence() {
+  const job = matchingJobId ? state.jobs.find(item => item.id === matchingJobId) : comparedPosting;
+  if (!job) return '<h2>CV evidence</h2><p class="muted">Choose a tracked job or paste a posting to see which skills it shares with your CV.</p>';
+  const posting = job.posting?.trim() || job.mustHaves?.trim();
+  const draft = job.application?.trim();
+  const cv = draft || state.profile.masterCv?.trim();
+  const title = `<h2>${escape(job.role)}</h2><p class="muted">${escape(job.company)}</p>`;
+  const tailor = job.id
+    ? `<button class="button primary" data-tailor-job="${escape(job.id)}">${draft ? 'Continue tailoring' : 'Tailor CV for this job'}</button>`
+    : '<button class="button primary" data-action="save-match-job">Save job and tailor CV</button>';
+  if (!cv) return `${title}<p class="muted match-note">Add your master CV to compare it with this posting.</p><button class="button primary" data-cv-section="master">Open master CV</button>`;
+  if (!posting) return `${title}<p class="muted match-note">This job has no saved description. Add one in the tracker to compare skills.</p>${tailor}`;
+  const matches = compareCvSkills(posting, cv);
+  const count = matches.filter(skill => skill.cv).length;
+  const basis = draft ? 'Using your draft for this job' : 'Using your master CV';
+  return `${title}
+    <div class="match-summary"><strong>${matches.length ? `${count} of ${matches.length} detected skills mentioned` : 'No skills detected in the posting'}</strong><p class="muted">${basis}. This comparison covers a set of common skills and tools.</p></div>
+    <div class="form-actions">${tailor}</div>
+    ${matches.length ? `<ul class="match-skills">${matches.map(skill => `<li><div class="section-line"><strong>${escape(skill.label)}</strong>${pill(skill.cv ? 'In CV text' : 'No CV mention found', skill.cv ? 'green' : 'amber')}</div>
+      <dl><dt>Posting</dt><dd>${escape(skill.listing)}</dd>${skill.cv ? `<dt>CV</dt><dd>${escape(skill.cv)}</dd>` : ''}</dl></li>`).join('')}</ul>` : ''}`;
+}
+
+function showJobForm(job = {}, tailor = false) {
   const input = (name, label, type = 'text', attrs = '') => `<label class="field">${label}<input name="${name}" type="${type}" value="${escape(job[name])}" ${attrs}></label>`;
-  dialog.innerHTML = `<form id="job-form"><div class="dialog-header"><h2 id="dialog-title">${job.id ? 'Edit job' : 'Add a posting'}</h2><button class="button icon-button" type="button" data-action="cancel" aria-label="Close">${icon('close')}</button></div>
+  dialog.innerHTML = `<form id="job-form"${tailor ? ' data-tailor="true"' : ''}><div class="dialog-header"><h2 id="dialog-title">${job.id ? 'Edit job' : 'Add a posting'}</h2><button class="button icon-button" type="button" data-action="cancel" aria-label="Close">${icon('close')}</button></div>
     <input type="hidden" name="id" value="${escape(job.id)}">
     <div class="dialog-body">
       <div class="two">${input('role', 'Job title', 'text', 'required maxlength="120"')}${input('company', 'Company', 'text', 'required maxlength="100"')}</div>
@@ -429,9 +485,13 @@ function saveJob(form) {
   selected = job.id;
   view = 'jobs';
   mobileDetail = true;
-  if (!current) panel = 'overview';
+  if (!current) panel = form.dataset.tailor ? 'application' : 'overview';
   filter = 'All jobs';
   query = '';
+  if (form.dataset.tailor) {
+    matchOrigin = true;
+    matchingJobId = job.id;
+  }
   dialog.close();
   persist('Job saved');
   render();
@@ -439,7 +499,7 @@ function saveJob(form) {
 }
 
 function focusSelectedJob() {
-  const focusDetail = searchOrigin || narrowScreen.matches;
+  const focusDetail = searchOrigin || matchOrigin || narrowScreen.matches;
   const target = focusDetail ? root.querySelector('.role-title h2') : root.querySelector(`[data-job="${CSS.escape(selected ?? '')}"]`);
   target?.focus({ preventScroll: !focusDetail });
 }
@@ -455,6 +515,7 @@ function searchPosition(button) {
 
 function openSearchJob(job, button) {
   searchOrigin = searchPosition(button);
+  matchOrigin = false;
   view = 'jobs';
   selected = job.id;
   filter = 'All jobs';
@@ -487,6 +548,12 @@ function showJobCv() {
   root.querySelector('.tab[data-panel="application"]')?.focus();
 }
 
+function updateMatchEvidence() {
+  const results = root.querySelector('#match-evidence');
+  results.innerHTML = matchEvidence();
+  results.focus();
+}
+
 function exportCsv() {
   const url = URL.createObjectURL(new Blob([jobsCsv(state.jobs)], { type: 'text/csv;charset=utf-8' }));
   const anchor = document.createElement('a');
@@ -500,17 +567,45 @@ function exportCsv() {
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved } = button.dataset;
+  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob } = button.dataset;
   if (nextView) {
     if (nextView === 'discover' && mode === 'demo') enterWorkspace('personal');
     view = nextView;
     returnToJobCv = false;
     searchOrigin = null;
+    matchOrigin = false;
+    if (view === 'profile') cvSection = 'master';
     mobileDetail = false;
     render();
     window.scrollTo(0, 0);
     root.querySelector('#main-content').focus({ preventScroll: true });
     if (view === 'discover' && !Object.values(liveCache).some(currentFeed)) updateLiveFeeds();
+    return;
+  }
+  if (nextCvSection) {
+    cvSection = nextCvSection;
+    render();
+    root.querySelector(`.cv-tabs [data-cv-section="${nextCvSection}"]`)?.focus();
+    return;
+  }
+  if (matchJob) {
+    matchingJobId = matchJob;
+    root.querySelector('#match-options').innerHTML = trackedMatchResults();
+    updateMatchEvidence();
+    return;
+  }
+  if (tailorJob) {
+    selected = tailorJob;
+    view = 'jobs';
+    panel = 'application';
+    filter = 'All jobs';
+    query = '';
+    searchOrigin = null;
+    matchOrigin = true;
+    mobileDetail = true;
+    render();
+    window.scrollTo(0, 0);
+    focusSelectedJob();
     return;
   }
   if (saveLive) {
@@ -580,8 +675,21 @@ document.addEventListener('click', async event => {
     root.querySelector(`[data-job="${CSS.escape(selected ?? '')}"]`)?.focus();
   }
   if (action === 'back-to-results') { backToSearch(); return; }
+  if (action === 'back-to-match') {
+    matchOrigin = false;
+    view = 'profile';
+    cvSection = 'match';
+    render();
+    root.querySelector('.cv-tabs [data-cv-section="match"]').focus();
+    return;
+  }
+  if (action === 'save-match-job' && comparedPosting) {
+    showJobForm({ ...comparedPosting, location: state.profile.location || '' }, true);
+    return;
+  }
   if (action === 'open-master-cv') {
     view = 'profile';
+    cvSection = 'master';
     returnToJobCv = true;
     render();
     root.querySelector('#master-cv-form textarea')?.focus();
@@ -631,6 +739,11 @@ function enterWorkspace(workspace) {
   panel = 'overview';
   searchOrigin = null;
   returnToJobCv = false;
+  matchOrigin = false;
+  matchQuery = '';
+  matchInput = {};
+  matchingJobId = '';
+  comparedPosting = undefined;
   masterCvInput = undefined;
   mobileDetail = false;
 }
@@ -649,6 +762,13 @@ document.addEventListener('submit', event => {
       root.querySelector('.source-list a')?.focus();
       break;
     case 'job-form': saveJob(form); break;
+    case 'match-form':
+      if (!value('role') || !value('company') || !value('posting')) return toast('Enter a job title, company, and description.');
+      comparedPosting = { role: value('role'), company: value('company'), posting: value('posting') };
+      matchingJobId = '';
+      root.querySelector('#match-options').innerHTML = trackedMatchResults();
+      updateMatchEvidence();
+      break;
     case 'master-cv-form':
       state.profile.masterCv = value('masterCv');
       masterCvInput = undefined;
@@ -680,6 +800,15 @@ root.addEventListener('input', event => {
   if (event.target.id === 'job-search') { query = event.target.value; updateList(); }
   if (event.target.id === 'live-query') { liveQuery = event.target.value; showLiveFilterResults(); }
   const field = event.target;
+  if (field.id === 'match-search') {
+    matchQuery = field.value;
+    root.querySelector('#match-options').innerHTML = trackedMatchResults();
+    return;
+  }
+  if (field.form?.id === 'match-form') {
+    matchInput[field.name] = field.value;
+    return;
+  }
   if (field.name === 'masterCv') {
     masterCvInput = field.value === (state.profile.masterCv ?? '') ? undefined : field.value;
     root.querySelector('#master-cv-status').textContent = masterCvInput === undefined ? 'Stored in this browser as plain text' : 'Unsaved changes';
