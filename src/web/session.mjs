@@ -38,7 +38,6 @@ export function createSession(liveCache) {
     liveSelected: '',
     liveDetailOpen: false,
     filtersOpen: false,
-    advancedFiltersOpen: false,
     openSearchSites: false,
     cvSection: 'master',
     trackerView: 'table',

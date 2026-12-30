@@ -305,7 +305,7 @@ export async function click(event) {
     ui.liveDetailOpen = Boolean(liveOption);
     showLiveFilterResults();
     const active = narrowScreen.matches && ui.liveDetailOpen
-      ? root.querySelector('.live-detail > h3') : root.querySelector('[data-live-option][aria-pressed="true"]');
+      ? root.querySelector('.live-detail > h2') : root.querySelector('[data-live-option][aria-pressed="true"]');
     if (narrowScreen.matches && ui.liveDetailOpen) {
       window.scrollTo(0, 0);
       return focusElement(active, { preventScroll: true });
@@ -387,7 +387,6 @@ const commands = {
     const button = root.querySelector('[data-action=filters]');
     ui.filtersOpen = !ui.filtersOpen;
     button.setAttribute('aria-expanded', String(ui.filtersOpen));
-    button.textContent = ui.filtersOpen ? 'Hide filters' : 'Sort and filter';
     if (!ui.filtersOpen) {
       focusElement(button, { preventScroll: true });
       button.scrollIntoView({ block: 'nearest' });
@@ -691,10 +690,9 @@ export function change(event) {
     ui.letterJobId = field.value;
     render('#letter-job');
   }
-  if (field.form?.id === 'live-filter-form') {
+  if (field.form?.id === 'live-filter-form' && field.id !== 'live-query') {
     ui.liveFilters = readLiveFilters(field.form);
     ui.includeUnconfirmed = field.form.querySelector('#live-unconfirmed:checked') !== null;
-    ui.advancedFiltersOpen = field.form.querySelector('.advanced-filters').hasAttribute('open');
     ui.liveDetailOpen = false;
     showLiveFilterResults();
   }

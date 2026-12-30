@@ -48,7 +48,7 @@ try {
   await page.locator('nav [data-view="discover"]').first().click();
   await page.locator('#live-query').fill('analyst');
   assert.equal(await page.locator('[data-live-option]').count(), 1);
-  assert.match(await page.locator('#live-status').innerText(), /1 job /);
+  assert.match(await page.locator('#live-status').innerText(), /1 job, /);
   await button('Tracker').click();
   const addDate = page.locator('[data-owner="two"][data-date="followUp"]');
   await addDate.click();
@@ -199,7 +199,7 @@ try {
   await recovery.getByRole('button', { name: 'Developer' }).waitFor();
   await recovery.locator('[data-view=discover]').first().click();
   assert.equal(await recovery.locator('#saved-search option').count(), 2);
-  await recovery.locator('.advanced-filters summary').click();
+  await recovery.locator('[data-action=filters]').click();
   const terms = recovery.locator('[name=include]');
   await terms.fill('unfinished');
   await recovery.evaluate(() => document.dispatchEvent(new Event('release')));
