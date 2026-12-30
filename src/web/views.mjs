@@ -368,6 +368,18 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     </dl>`;
   }
 
+  function impactDialog(question) {
+    return `<header class="dialog-header"><h2 id="dialog-title">Describe the impact</h2>
+      <button type="button" class="button text-button" data-impact-cancel>Cancel</button></header>
+      <div class="dialog-body">
+        <h3>Original bullet</h3><p class="paragraph" data-impact-original></p>
+        <label class="field">${escape(question)}<textarea data-impact-answer rows="3" maxlength="400" aria-describedby="impact-hint"></textarea></label>
+        <p id="impact-hint" class="muted">Describe a result you measured. Include the number and what it measures. Leave this blank if you have no figure you can back up.</p>
+        <h3>Revised bullet</h3><p class="paragraph" data-impact-preview aria-live="polite">Add a measured result to preview the revision.</p>
+      </div>
+      <footer class="dialog-footer"><button type="button" class="button primary" data-impact-use disabled>Use revised bullet</button></footer>`;
+  }
+
   function application(job) {
     const evidence = state.profile.achievements;
     const master = cvDocument(state.profile);
@@ -395,6 +407,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
             ${masterCv ? '<button type="button" class="button secondary" data-action="use-master-cv">Start with my CV</button>' : '<button type="button" class="button text-button" data-action="open-master-cv">Add a master CV</button>'}
           </div>
           <label class="field">CV draft<textarea name="application" rows="10" placeholder="Paste or write a CV for this job.">${escape(job.application)}</textarea></label>
+          <div class="form-actions"><button type="button" class="button secondary" data-action="ask-impact">Improve bullet impact</button><small class="muted">Place your cursor in the bullet you want to improve.</small></div>
           <details><summary>See a worked example</summary><p class="paragraph"><strong>Requirement</strong> Build reliable SQL models.<br><strong>Experience</strong> Used SQL models and data checks to automate weekly sales reporting. Reconciliation went from two hours to 30 minutes.<br><strong>CV bullet</strong> Built SQL models and data checks for weekly sales reports, cutting reconciliation from two hours to 30 minutes.</p></details>
           <p class="muted" id="claim-status" role="status">${claimStatus(job)}</p>
           <label class="practice-check"><input type="checkbox" name="claimChecked" aria-describedby="claim-status"${job.claimChecked === true ? ' checked' : ''}> I can back up every claim.</label>
@@ -674,5 +687,5 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       </div><div class="dialog-footer"><button class="button secondary" type="button" data-action="cancel">Cancel</button><button class="button primary" type="submit">Save job</button></div></form>`;
   }
 
-  return { render, liveStatus, liveList, feedChecks, trackerTable, listItems, detailView, reportMatches, reviewPracticeBrief, roundPrompt, cvFields, cvEditorSection, cvPaper, trackedMatchResults, matchEvidence, showJobForm };
+  return { render, liveStatus, liveList, feedChecks, trackerTable, listItems, detailView, reportMatches, reviewPracticeBrief, roundPrompt, cvFields, cvEditorSection, cvPaper, trackedMatchResults, matchEvidence, showJobForm, impactDialog };
 }

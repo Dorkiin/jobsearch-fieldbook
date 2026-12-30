@@ -1,5 +1,5 @@
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
-import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv } from '../domain/fieldbook.mjs';
+import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
 import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds } from './live.mjs';
 import { claimStatus, createViews } from './views.mjs';
@@ -392,7 +392,47 @@ function markStage(stage, message, focus = '.role-title h2') {
   focusElement(focus, { preventScroll: true });
 }
 
+function askImpact() {
+  const field = textArea('#application-form [name=application]');
+  if (!field || waiting) return;
+  const draft = field.value;
+  const start = field.selectionStart === 0 ? 0 : draft.lastIndexOf('\n', field.selectionStart - 1) + 1;
+  const nextLine = draft.indexOf('\n', start);
+  const end = nextLine < 0 ? draft.length : nextLine;
+  const bullet = draft.slice(start, end).trimEnd();
+  if (field.selectionEnd > end || bullet.trim().split(/\s+/).length < 4) {
+    field.focus();
+    return toast('Place your cursor in one achievement in the CV draft.');
+  }
+  const question = impactQuestion(bullet);
+  if (!question) return toast('This bullet already includes a measurable result.');
+  const job = selectedJob();
+  showDialog(views().impactDialog(question));
+  const answer = dialog.querySelector('[data-impact-answer]');
+  const use = dialog.querySelector('[data-impact-use]');
+  const preview = dialog.querySelector('[data-impact-preview]');
+  if (!(answer instanceof HTMLTextAreaElement) || !(use instanceof HTMLButtonElement)) return;
+  dialog.querySelector('[data-impact-original]').textContent = bullet;
+  dialog.querySelector('[data-impact-cancel]').addEventListener('click', () => dialog.close(), { once: true });
+  let revision = '';
+  answer.addEventListener('input', () => {
+    revision = draftImpactRevision(bullet, answer.value);
+    preview.textContent = revision || 'Add a measured result to preview the revision.';
+    use.disabled = !revision;
+  });
+  use.addEventListener('click', () => {
+    dialog.close();
+    if (!revision || waiting || !field.isConnected || selectedJob() !== job || field.value !== draft) {
+      return toast('The draft changed. Reopen the impact question to try again.');
+    }
+    writeField(field, draft.slice(0, start) + revision + draft.slice(end));
+    field.setSelectionRange(start, start + revision.length);
+  });
+  answer.focus();
+}
+
 const commands = {
+  'ask-impact': askImpact,
   'paste-cv'() {
     const field = textArea('#master-cv-text');
     field.closest('details').open = true;
