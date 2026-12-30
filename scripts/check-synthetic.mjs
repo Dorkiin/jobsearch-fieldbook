@@ -34,7 +34,12 @@ export async function check(site,password,live) {
   }
   try{
     const first=await session();
+    await first.getByRole('button',{name:'Application answers',exact:true}).click();
+    await first.getByRole('button',{name:'Content',exact:true}).click();
     const second=await session();
+    await second.setViewportSize({width:390,height:844});
+    await second.locator('[data-action=import-cv]').waitFor();
+    assert.ok(await second.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const empty=tab=>tab.evaluate(()=>!localStorage.length&&!sessionStorage.length&&!document.cookie);
     const start = tab=>tab.locator('[data-action=import-cv]').click();
     await start(first);

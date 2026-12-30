@@ -9,7 +9,7 @@ const files = new Map([
   ['/', ['../web/index.html', 'text/html']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);
-for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/import-cv', 'import-dialog', 'read-cv']) {
+for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/import-cv', 'domain/answers', 'import-dialog', 'read-cv']) {
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
@@ -37,7 +37,7 @@ const feedOrigins = 'https://boards-api.greenhouse.io https://api.smartrecruiter
 const stage = process.env.FIELDBOOK_STAGE === 'synthetic';
 const localModel = !stage && process.env.FIELDBOOK_LOCAL_MODEL;
 if(stage){
-  files.set('/', ['../web/stage.html','text/html']);
+  files.set('/stage.css', ['../web/stage.css','text/css']);
   files.set('/stage.mjs',['../web/stage.mjs','text/javascript']);
 }
 const server = createServer(async (request, response) => {
@@ -67,7 +67,13 @@ const server = createServer(async (request, response) => {
 
   try {
     let body = await readFile(new URL(file[0], import.meta.url));
-    if(stage && path==='/') body=Buffer.from(body.toString().replace('FIXTURE_TEXT',JSON.stringify(samples)));
+    if(stage && path==='/') {
+      const notice = await readFile(new URL('../web/stage.html', import.meta.url),'utf8');
+      body=Buffer.from(body.toString()
+        .replace('</head>', '<link rel="stylesheet" href="/stage.css"></head>')
+        .replace('src="/app.mjs"', 'src="/stage.mjs"')
+        .replace('<body>', () => '<body>' + notice.replace('FIXTURE_TEXT', JSON.stringify(samples))));
+    }
     if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
     response.writeHead(200, {
       'Content-Type': `${file[1]}; charset=utf-8`,

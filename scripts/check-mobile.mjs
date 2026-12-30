@@ -45,7 +45,7 @@ try {
     assert.ok(await input.isVisible());
     assert.equal(await input.inputValue(), '');
     assert.ok(await input.evaluate(el => el === document.activeElement));
-    for (const section of ['preview', 'checks', 'match', 'letter', 'master']) {
+    for (const section of ['preview', 'checks', 'match', 'letter', 'answers', 'master']) {
       await tap('.cv-tabs [data-cv-section=' + section + ']');
       await check(section);
     }
@@ -56,15 +56,36 @@ try {
     await page.locator('#live-filter-form [name=sort]').selectOption('highest');
     await tap('.mobile-results');
     assert.equal(await page.locator('.advanced-filters').isVisible(), false);
+    const result = page.locator('[data-live-option]').first();
+    assert.equal(await result.getAttribute('aria-current'), null);
+    const fill = el => getComputedStyle(el).backgroundColor;
+    const selectedFill = await page.locator('.nav-button.current').evaluate(fill);
+    assert.notEqual(await result.evaluate(fill), selectedFill);
     await tap('[data-live-option]');
     await check('listing');
     await action('back-to-live-list');
+    assert.equal(await result.getAttribute('aria-current'), 'true');
+    assert.ok(await result.evaluate(el => el === document.activeElement));
+    assert.equal(await result.evaluate(fill), selectedFill);
     await tap('[data-live-option]');
     await tap('[data-save-live]');
     await check('saved');
     await action('back-to-results');
     await tap('nav [data-view=jobs]');
+    const trackerFilter = page.locator('[data-action=tracker-filters]');
+    assert.equal(await trackerFilter.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('#tracker-filters').isVisible(), false);
+    assert.ok((await page.locator('.table-job').boundingBox())?.y < 300, width + ' first saved job');
+    await trackerFilter.tap();
+    assert.equal(await trackerFilter.getAttribute('aria-expanded'), 'true');
+    await check('tracker filters');
     await page.locator('#mobile-sort').selectOption('company:true');
+    await tap('[data-stage-filter=Saved]');
+    assert.equal(await page.locator('[data-stage-filter=Saved]').getAttribute('aria-pressed'), 'true');
+    await trackerFilter.tap();
+    assert.equal(await page.locator('#tracker-filters').isVisible(), false);
+    assert.match(await trackerFilter.innerText(), /Filter \(1\)/);
+    assert.equal(await page.locator('.table-job').count(), 1);
     await check('tracker');
     assert.equal(await page.locator('.table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
     for (const section of ['people', 'companies']) {
@@ -80,6 +101,7 @@ try {
     await tap('[data-job]');
     for (const panel of ['overview', 'application', 'apply', 'interview']) {
       await tap('.job-steps [data-panel=' + panel + ']');
+      assert.equal(await page.locator('.job-steps [aria-current=step]').evaluate(fill), selectedFill);
       await check(panel);
       if (panel === 'application') {
         const draft = page.getByLabel('CV draft');

@@ -1,5 +1,6 @@
+import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
-import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv } from '../domain/fieldbook.mjs';
+import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
 import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds } from './live.mjs';
 import { claimStatus, refreshEmployers, createViews } from './views.mjs';
@@ -35,7 +36,7 @@ export function render(selector = '') {
   root.innerHTML = views().render();
   if (waiting) {
     dialog.close();
-    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
+    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-action=tracker-filters],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
   }
   if (selector) focusElement(selector);
 }
@@ -275,12 +276,18 @@ export async function click(event) {
   const button = event.target.closest('button');
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
+  if (action === 'tracker-filters') {
+    ui.trackerFiltersOpen = !ui.trackerFiltersOpen;
+    button.setAttribute('aria-expanded', String(ui.trackerFiltersOpen));
+    return;
+  }
   if (action === 'import-cv') {
     const profile = state.profile;
     const replacing = Boolean(ui.masterCvInput || profile.masterCv || profile.cv?.importSource || cvText(cvDocument(profile)));
     return importDialog(profile, replacing, ({ cv, masterCv }) => {
       if (waiting || damaged.has(mode) || state.profile !== profile) return false;
       state.profile = { ...profile, cv, masterCv };
+      if (profile.answers) state.profile.answers = profile.answers.map(row => ({ ...row, confirmed: false }));
       if (!persist('CV imported')) {
         state.profile = profile;
         return false;
@@ -303,6 +310,12 @@ export async function click(event) {
     if (ui.view === 'discover' && !Object.values(ui.liveCache).some(currentFeed)) updateLiveFeeds();
     return;
   }
+  if (action === 'remove-answer' && !waiting && !damaged.has(mode)) {
+    const { key, url } = button.closest('.answer-row').dataset;
+    state.profile.answers = state.profile.answers.filter(row => row.key !== key || row.url !== url);
+    persist('Answer removed');
+    return render('#add-answer input');
+  }
   if (nextCvSection) {
     ui.cvSection = nextCvSection;
     return render(`.cv-tabs [data-cv-section="${nextCvSection}"]`);
@@ -322,7 +335,7 @@ export async function click(event) {
     ui.liveDetailOpen = Boolean(liveOption);
     showLiveFilterResults();
     const active = narrowScreen.matches && ui.liveDetailOpen
-      ? root.querySelector('.live-detail > h2') : root.querySelector('[data-live-option][aria-pressed="true"]');
+      ? root.querySelector('.live-detail > h2') : root.querySelector('[data-live-option][aria-current="true"]');
     if (narrowScreen.matches && ui.liveDetailOpen) {
       window.scrollTo(0, 0);
       return focusElement(active, { preventScroll: true });
@@ -393,7 +406,54 @@ function markStage(stage, message, focus = '.role-title h2') {
   focusElement(focus, { preventScroll: true });
 }
 
+function askImpact() {
+  const field = textArea('#application-form [name=application]');
+  if (!field || waiting) return;
+  const draft = field.value;
+  const start = field.selectionStart === 0 ? 0 : draft.lastIndexOf('\n', field.selectionStart - 1) + 1;
+  const nextLine = draft.indexOf('\n', start);
+  const end = nextLine < 0 ? draft.length : nextLine;
+  const bullet = draft.slice(start, end).trimEnd();
+  if (field.selectionEnd > end || bullet.trim().split(/\s+/).length < 4) {
+    field.focus();
+    return toast('Place your cursor in one achievement in the CV draft.');
+  }
+  const question = impactQuestion(bullet);
+  if (!question) return toast('This bullet already includes a measurable result.');
+  const job = selectedJob();
+  showDialog(views().impactDialog(question));
+  const answer = dialog.querySelector('[data-impact-answer]');
+  const use = dialog.querySelector('[data-impact-use]');
+  const preview = dialog.querySelector('[data-impact-preview]');
+  if (!(answer instanceof HTMLTextAreaElement) || !(use instanceof HTMLButtonElement)) return;
+  dialog.querySelector('[data-impact-original]').textContent = bullet;
+  dialog.querySelector('[data-impact-cancel]').addEventListener('click', () => dialog.close(), { once: true });
+  let revision = '';
+  answer.addEventListener('input', () => {
+    revision = draftImpactRevision(bullet, answer.value);
+    if (revision) {
+      const addition = document.createElement('mark');
+      const startOfAnswer = revision.indexOf(' ', bullet.length) + 1;
+      addition.textContent = revision.slice(startOfAnswer);
+      preview.replaceChildren(revision.slice(0, startOfAnswer), addition);
+    } else {
+      preview.textContent = 'Add a measured result to preview the revision.';
+    }
+    use.disabled = !revision;
+  });
+  use.addEventListener('click', () => {
+    dialog.close();
+    if (!revision || waiting || !field.isConnected || selectedJob() !== job || field.value !== draft) {
+      return toast('The draft changed. Reopen the impact question to try again.');
+    }
+    writeField(field, draft.slice(0, start) + revision + draft.slice(end));
+    field.setSelectionRange(start, start + revision.length);
+  });
+  answer.focus();
+}
+
 const commands = {
+  'ask-impact': askImpact,
   'paste-cv'() {
     const field = textArea('#master-cv-text');
     field.closest('details').open = true;
@@ -566,6 +626,19 @@ export function submit(event) {
   const data = new FormData(form);
   const value = name => String(data.get(name) ?? '').trim();
   switch (form.getAttribute('id')) {
+    case 'add-answer': {
+      if (damaged.has(mode)) return;
+      const key = value('key'), url = value('url');
+      const row = { key, url, value: '', confirmed: false };
+      const spec = scopedAnswers.find(s => s.key === key);
+      if (!spec || !validAnswer(row)) return toast('Use the matching employer’s Greenhouse job link without tracking parameters.');
+      const rows = state.profile.answers ??= [];
+      if (rows.some(r => r.key === key && (r.url === url ||
+        (spec.scope === 'employer' && posting(r.url).employer === posting(url).employer)))) return toast('This question is already in your library.');
+      rows.unshift(row);
+      persist();
+      return render('.answer-row[data-key="' + key + '"] [data-answer]');
+    }
     case 'search-form':
       Object.assign(ui, { searchRole: value('role'), searchCity: value('city'), openSearchSites: true });
       render('.source-list a');
@@ -624,6 +697,24 @@ function updateList() {
 export function input(event) {
   const field = event.target;
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
+  const entry = field.closest('.answer-row');
+  if (entry instanceof HTMLElement) {
+    if (waiting || damaged.has(mode)) return;
+    const control = entry.querySelector('[data-answer]');
+    const confirm = entry.querySelector('[data-confirm-answer]');
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement) || !(confirm instanceof HTMLInputElement)) return;
+    const { key, url } = entry.dataset;
+    const value = control.value.trim();
+    confirm.disabled = !value || !control.validity.valid;
+    if (field !== confirm || confirm.disabled) confirm.checked = false;
+    const rows = state.profile.answers ??= [];
+    const index = rows.findIndex(r => r.key === key && r.url === url);
+    const row = {key, url, value, confirmed: confirm.checked};
+    if (index >= 0) rows.splice(index, 1, ...(url || value ? [row] : []));
+    else if (url || value) rows.push(row);
+    scheduleSave();
+    return;
+  }
   if (field.id === 'job-search') { ui.query = field.value; return updateList(); }
   if (field.id === 'live-query') { ui.liveQuery = field.value; ui.liveDetailOpen = false; return showLiveFilterResults(); }
   const checked = field instanceof HTMLInputElement && field.checked;

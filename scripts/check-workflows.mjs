@@ -436,6 +436,44 @@ try {
   await flush(b);
   assert.equal(await saved(a), undefined);
   await unlocked.close();
+  const cvReview = await browser.newPage();
+  try {
+    await cvReview.addInitScript(() => {
+      if (!localStorage.getItem('jobsearch-fieldbook.v1.personal')) localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
+        profile: { achievements: [] },
+        jobs: [{ id: 'impact', role: 'Analytics Engineer', company: 'Example', stage: 'Saved',
+          application: 'Built dashboards to track enrolment.\nKept the source data.', claimChecked: true }],
+      }));
+    });
+    await cvReview.goto(page.url());
+    await cvReview.getByRole('button', { name: 'Tracker', exact: true }).click();
+    await cvReview.getByRole('button', { name: 'Analytics Engineer', exact: true }).click();
+    await cvReview.getByRole('button', { name: 'Tailor CV', exact: true }).click();
+    const draft = cvReview.getByLabel('CV draft');
+    await draft.press('Control+Home');
+    await cvReview.getByRole('button', { name: 'Improve bullet impact' }).click();
+    const impact = cvReview.getByRole('dialog', { name: 'Describe the impact' });
+    const answer = impact.getByRole('textbox');
+    assert.equal(await answer.count(), 1);
+    await answer.fill('I did not measure it');
+    const use = impact.getByRole('button', { name: 'Use revised bullet' });
+    assert.ok(await use.isDisabled());
+    await answer.fill('Enrolment rose from 12% to 18% over three months');
+    assert.equal(await impact.locator('[data-impact-preview] mark').textContent(), 'Enrolment rose from 12% to 18% over three months.');
+    assert.equal(await draft.inputValue(), 'Built dashboards to track enrolment.\nKept the source data.');
+    await use.click();
+    const revised = 'Built dashboards to track enrolment. Enrolment rose from 12% to 18% over three months.\nKept the source data.';
+    assert.equal(await draft.inputValue(), revised);
+    assert.equal(await cvReview.locator('[name=claimChecked]').isChecked(), false);
+    await cvReview.waitForFunction(text => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).jobs[0].application === text, revised);
+    await cvReview.reload();
+    await cvReview.getByRole('button', { name: 'Tracker', exact: true }).click();
+    await cvReview.getByRole('button', { name: 'Analytics Engineer', exact: true }).click();
+    await cvReview.getByRole('button', { name: 'Tailor CV', exact: true }).click();
+    assert.equal(await draft.inputValue(), revised);
+  } finally {
+    await cvReview.close();
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

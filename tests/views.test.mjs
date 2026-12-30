@@ -26,10 +26,10 @@ test('stage groups run from interview to passed with newest first and dissolve o
   const table = createViews(ui, { jobs }, 'personal', false, false).trackerTable;
   const order = () => [...table().matchAll(/data-job="(\d)"/g)].map(match => match[1]);
   assert.deepEqual(order(), ['5', '3', '4', '2', '1', '0']);
-  assert.match(table(), /class="sr-only">Saved/);
+  assert.match(table(), /class="stage-label repeated">Saved/);
   ui.trackerSort.key = 'company';
   assert.deepEqual(order(), ['0', '1', '2', '3', '4', '5']);
-  assert.doesNotMatch(table(), /class="sr-only">Saved/);
+  assert.doesNotMatch(table(), /class="stage-label repeated">Saved/);
 });
 
 test('review compares the bottom of the posted range with the floor only when met', () => {
