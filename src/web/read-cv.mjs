@@ -1,5 +1,6 @@
 // The build maps these local modules into the standalone HTML as well.
-const reader = name => import('./readers/' + name + '.mjs');
+let modules = {};
+const reader = name => import(modules['fieldbook-reader-' + name + '.mjs'] || './readers/' + name + '.mjs');
 
 // PDF bullets may be drawn shapes. Keep physical lines for comparison and
 // suggest continuations only where a full line flows into a nearby baseline.
@@ -64,20 +65,23 @@ async function pdfText(data) {
 }
 
 function paragraphs(bytes, word) {
-  const xml = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'application/xml');
+  const source = new TextDecoder().decode(bytes);
+  if (/<!DOCTYPE/i.test(source) || source.split('<',30001).length > 30000) throw Error('Complex XML.');
+  const xml = new DOMParser().parseFromString(source, 'application/xml');
   if (xml.querySelector('parsererror') || xml.doctype) throw Error('Invalid document XML.');
   const lines = [];
   for (const p of xml.getElementsByTagNameNS('*', '*')) {
     if (p.localName !== 'p' && (word || p.localName !== 'h')) continue;
     let text = '';
-    function visit(node) {
+    function visit(node, depth = 0) {
+      if (depth > 64) throw Error("Deep XML.");
       if (node.nodeType === 3) {
         if (!word || node.parentElement.localName === 't') text += node.textContent;
       } else if (node.localName === 'tab') text += '\t';
       else if (['br', 'cr', 'line-break'].includes(node.localName)) text += '\n';
       else if (node.localName === 's' && !word) text += ' ';
       else if (node.localName !== 'p' && node.localName !== 'del')
-        for (const child of node.childNodes) visit(child);
+        for (const child of node.childNodes) visit(child, depth + 1);
     }
     for (const child of p.childNodes) visit(child);
     lines.push(text);
@@ -99,7 +103,8 @@ async function officeText(data, word) {
   const names = Object.keys(files);
   const ordered = [...names.filter(n => n.startsWith('word/header')), main,
     ...names.filter(n => n !== main && !n.startsWith('word/header'))];
-  return { wraps: new Set(), text: ordered.map(name => paragraphs(files[name], word)).join('\n\n'),
+  if (ordered.length > 20 || size > 1024 * 1024) throw Error('Too much XML.');
+  return { parts:ordered.map(name=>files[name]), word,
     warning: 'Check tables, headers, footers and any text in images against the original file.' };
 }
 
@@ -117,7 +122,59 @@ export async function readCv(file) {
     if (error.name === 'PasswordException') throw Error('This PDF needs a password. Save an unlocked copy first.');
     throw Error('Could not read this file. Check the format, remove password protection or paste the text below.');
   }
+  return result;
+}
+
+function validateText(result) {
   if (!result.text.trim()) throw Error('No readable text found. For scans, run OCR on your device and paste the result below.');
   if (result.text.length > 100000) throw Error('More than 100,000 characters extracted. Choose a shorter document.');
   return result;
+}
+
+// Only bounded Office XML uses the window's DOMParser. Decompression,
+// PDF layout and the mapping rules all run in a disposable module worker.
+if (typeof document === 'undefined') {
+  globalThis.onmessage = async ({data}) => {
+    try {
+      modules = data.modules;
+      const result = data.file ? await readCv(data.file) : data.result;
+      if (result.parts) return globalThis.postMessage({office:result});
+      validateText(result);
+      globalThis.postMessage({text:result.text});
+      const {mapCv} = await import(modules['fieldbook-parser'] || '../domain/import-cv.mjs');
+      const draft = mapCv(result.text, () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-'), result.wraps);
+      globalThis.postMessage({draft, warning:result.warning});
+    } catch (e) { globalThis.postMessage({error:e.message}); }
+  };
+}
+
+export function parseImport(input, signal, onText) {
+  return new Promise((resolve,reject) => {
+    const worker = new Worker(import.meta.url,{type:'module'});
+    const timer = setTimeout(()=>finish(null,'Reading timed out. Paste or edit your text below.'),89000);
+    const cancel = () => finish(null,'Cancelled');
+    function finish(value,error = '') {
+      clearTimeout(timer);
+      signal.removeEventListener('abort',cancel);
+      worker.terminate();
+      if (error) reject(Error(error));
+      else resolve(value);
+    }
+    signal.addEventListener('abort',cancel,{once:true});
+    worker.onerror = () => finish(null,'Reader unavailable. Paste your CV below.');
+    const imports = document.querySelector('script[type=importmap]');
+    const embedded = imports ? JSON.parse(imports.textContent).imports : {};
+    const modules = Object.fromEntries(Object.entries(embedded).filter(([k])=>k==='fieldbook-parser'||k.startsWith('fieldbook-reader-')));
+    worker.onmessage = ({data}) => {
+      if (data.office) {
+        try {
+          const {parts,word,warning} = data.office;
+          const text = parts.map(bytes=>paragraphs(bytes,word)).join('\n\n');
+          worker.postMessage({result:{text,warning},modules});
+        } catch { finish(null,'Could not read document XML. Paste your text below.'); }
+      } else if (data.text) onText(data.text);
+      else if (data.draft || data.error) finish(data,data.error);
+    };
+    worker.postMessage({...input,modules});
+  });
 }

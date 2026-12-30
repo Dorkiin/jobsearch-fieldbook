@@ -1,3 +1,5 @@
+import { fixture, syntheticRoute } from './synthetic.mjs';
+import { assist } from './cv-assist.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
@@ -32,8 +34,31 @@ for (const name of [
 
 const feedOrigins = 'https://boards-api.greenhouse.io https://api.smartrecruiters.com https://light-art-space-ggmbh.jobs.personio.de https://1komma5grad.jobs.personio.de';
 
+const stage = process.env.FIELDBOOK_STAGE === 'synthetic';
+const localModel = !stage && process.env.FIELDBOOK_LOCAL_MODEL;
+if(stage){
+  files.set('/', ['../web/stage.html','text/html']);
+  files.set('/stage.mjs',['../web/stage.mjs','text/javascript']);
+}
 const server = createServer(async (request, response) => {
+  if(stage){
+    response.setHeader('Cache-Control','no-store');
+    response.setHeader('Referrer-Policy','no-referrer');
+    if(request.url==='/healthz') return response.writeHead(200).end('ok');
+    const password=process.env.STAGE_PASSWORD;
+    if(!password || password.length<32) return response.writeHead(503).end();
+    if(request.headers.authorization!=='Basic '+Buffer.from('tester:'+password).toString('base64'))
+      return response.writeHead(401,{'WWW-Authenticate':'Basic realm="Synthetic tests"'}).end();
+    if(request.url==='/api/cv-assist') {
+      const origin=process.env.RENDER_EXTERNAL_URL || 'http://127.0.0.1:'+request.socket.localPort;
+      try { await syntheticRoute(request,response,origin); }
+      catch {response.destroy();}
+      return;
+    }
+    if(!files.has(request.url)) return response.writeHead(404).end();
+  }
   const path = new URL(request.url, 'http://localhost').pathname;
+  if (path === '/api/cv-assist' && localModel) return assist(request, response, localModel);
   const file = files.get(path);
   if (!file || !['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(404).end();
@@ -41,12 +66,14 @@ const server = createServer(async (request, response) => {
   }
 
   try {
-    const body = await readFile(new URL(file[0], import.meta.url));
+    let body = await readFile(new URL(file[0], import.meta.url));
+    if(stage && path==='/') body=Buffer.from(body.toString().replace('FIXTURE_TEXT',fixture));
+    if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
     response.writeHead(200, {
       'Content-Type': `${file[1]}; charset=utf-8`,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${stage?'':feedOrigins}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     });
     response.end(request.method === 'HEAD' ? undefined : body);
   } catch {
@@ -55,4 +82,4 @@ const server = createServer(async (request, response) => {
 });
 
 const port = Number(process.env.PORT ?? 4319);
-server.listen(port, '127.0.0.1', () => console.log(`Job Search Fieldbook at http://127.0.0.1:${server.address()['port']}`));
+server.listen(port, stage && process.env.RENDER==='true' ? '0.0.0.0' : '127.0.0.1', () => console.log(`Job Search Fieldbook at http://127.0.0.1:${server.address()['port']}`));

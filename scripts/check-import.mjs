@@ -42,6 +42,25 @@ try {
       name: 'CV.' + extension, mimeType: 'application/octet-stream', buffer,
     });
     const name = page.locator('#app [data-cv-profile=name]');
+    if (url === base) {
+      // A stalled worker must be terminated even if its own event loop cannot run.
+      await page.clock.install();
+      await page.route('**/read-cv.mjs',route=>route.fulfill({contentType:'text/javascript',
+        body:"onmessage=()=>{postMessage({text:'Retained text'}); while(true){} };"}));
+      await start();
+      const worker = page.waitForEvent('worker');
+      await upload('pdf',files.pdf);
+      const running = await worker;
+      const closed = running.waitForEvent('close');
+      await page.waitForFunction(()=>document.querySelector('.cv-import [role=status]')?.textContent === 'Mapping extracted text…');
+      await page.clock.fastForward(90000);
+      await dialog.locator('[role=status]').filter({hasText:'timed out'}).waitFor();
+      await closed;
+      assert.equal(await dialog.locator('textarea').inputValue(),'Retained text');
+      assert.ok(await dialog.locator('textarea').isEditable());
+      await dialog.locator('[data-cancel]').click();
+      await page.unroute('**/read-cv.mjs');
+    }
     await name.fill('Previous CV');
     await start();
     for (const [ext, buffer, message] of [
@@ -60,6 +79,7 @@ try {
       await dialog.locator('textarea').fill(source);
       await dialog.locator('[data-map]').click();
       const roles = dialog.locator('[data-editor-section=roles]');
+      await roles.waitFor();
       const employers = await roles.locator('[data-cv-field=organisation]').evaluateAll(inputs =>
         inputs.map(input => input instanceof HTMLInputElement && input.value));
       if (source === dateFirst) {
