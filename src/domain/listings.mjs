@@ -80,7 +80,7 @@ export function filterLiveJobs(rows, filters, now = Date.now()) {
     const maxPay = Number(job.salaryMax) || 0;
     if (ageLimit && (!Number.isFinite(posted) || posted > now || now - posted > ageLimit)) return false;
     if (filters.arrangements?.length && !filters.arrangements.includes(job.arrangement)) return false;
-    if ((filters.disclosed && maxPay <= 0) || (minimum && maxPay < minimum)) return false;
+    if ((filters.disclosed && (maxPay <= 0 || job.salaryType === 'Third-party estimate')) || (minimum && maxPay < minimum)) return false;
     if (company && !job.company.toLowerCase().includes(company)) return false;
     if (filters.ats && job.ats !== filters.ats) return false;
     if (!include.length && !exclude.length) return true;

@@ -1,15 +1,33 @@
 import { assist } from './cv-assist.mjs';
+import { readers } from './readers.mjs';
+import { existsSync } from 'node:fs';
+import { openStore, snapshots } from './store.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
-import { readers } from './readers.mjs';
+import { metrics, ownSchedule, schedule } from './scheduler.mjs';
+import { isAbsolute } from 'node:path';
 
+const shared = process.env.FIELDBOOK_SCHEDULE === '1';
+const host = process.env.FIELDBOOK_HOST || '127.0.0.1';
+let store;
+if (shared) {
+  const path = process.env.FIELDBOOK_DB;
+  if (!path || !isAbsolute(path)) throw Error('Set an absolute FIELDBOOK_DB on persistent storage');
+  store = openStore(path);
+  const lock = ownSchedule(store, path);
+  process.on('exit', () => lock.close());
+  schedule(store, 'watch').catch(error => {
+    console.error(error);
+    process.exit(1);
+  });
+}
 const files = new Map([
   ['/', ['../web/index.html', 'text/html']],
   ['/questions.mjs', ['../web/questions.mjs', 'text/javascript']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);
-for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/import-cv', 'domain/answers', 'import-dialog', 'read-cv']) {
+for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/feeds', 'domain/import-cv', 'domain/answers', 'import-dialog', 'read-cv']) {
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
@@ -38,6 +56,27 @@ const localModel = process.env.FIELDBOOK_LOCAL_MODEL;
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
   if (path === '/api/cv-assist' && localModel) return assist(request, response, localModel);
+  if (shared && (path === '/healthz' || path === '/api/metrics') && request.method === 'GET') {
+    try {
+      const body = path === '/healthz' ? store.prepare('SELECT count(*) AS boards FROM sources').get() : metrics(store);
+      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+    } catch {
+      response.writeHead(503).end();
+    }
+    return;
+  }
+  if (path === '/api/listings' && ['GET', 'HEAD'].includes(request.method)) {
+    if (!process.env.FIELDBOOK_DB && !existsSync('fieldbook.sqlite')) return response.writeHead(404).end();
+    try {
+      store ??= openStore();
+      const body = JSON.stringify(snapshots(store));
+      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      response.end(request.method === 'HEAD' ? undefined : body);
+    } catch {
+      response.writeHead(503).end('Listings unavailable');
+    }
+    return;
+  }
   const file = files.get(path);
   if (!file || !['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(404).end();
@@ -47,11 +86,14 @@ const server = createServer(async (request, response) => {
   try {
     let body = await readFile(new URL(file[0], import.meta.url));
     if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
+    if (path === '/' && (shared || process.env.FIELDBOOK_DB || existsSync('fieldbook.sqlite'))) {
+      body = Buffer.from(body.toString().replace('<head>', '<head><meta name="fieldbook-shared" content="1">'));
+    }
     response.writeHead(200, {
       'Content-Type': `${file[1]}; charset=utf-8`,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${shared ? '' : feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     });
     response.end(request.method === 'HEAD' ? undefined : body);
   } catch {
@@ -60,4 +102,4 @@ const server = createServer(async (request, response) => {
 });
 
 const port = Number(process.env.PORT ?? 4319);
-server.listen(port, '127.0.0.1', () => console.log(`Job Search Fieldbook at http://127.0.0.1:${server.address()['port']}`));
+server.listen(port, host, () => console.log(`Job Search Fieldbook at http://${host}:${server.address()['port']}`));

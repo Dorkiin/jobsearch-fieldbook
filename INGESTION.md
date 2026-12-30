@@ -1,0 +1,52 @@
+# Scheduled ingestion
+
+Use Node 22.13+ on one host. Run `npm ci` and `npm run verify`. Set `FIELDBOOK_DB` to the same persistent local path for the worker and server, outside the web root. The default is `fieldbook.sqlite` in the working directory. Node 22 prints an experimental SQLite warning.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run ingest -- due` | Process due boards once. Safe for a one-minute scheduler. |
+| `npm run ingest -- watch` | Alternatively, poll every 30 seconds in a supervised process. |
+| `npm run ingest -- once thinkcell` | Force one board, respecting active runs and Retry-After. Omit the key for all nine. |
+| `npm start` | Serve the built app and `GET /api/listings` on localhost. |
+| `node scripts/check-ingestion.mjs` | Check populated snapshots and simulate an outage in Chrome. |
+| `npm run ingest -- metrics` | Inspect freshness, latest shortlist counts, average yield, queue and recovery maxima, requests, bytes and incidents. |
+| `npm run ingest -- maintenance thinkcell 15 "Reviewed parser change"` | Log actual maintenance minutes. No entry means unknown. |
+| `node src/server/worker.mjs replay 1` | Reparse a run with the current extractor, without network or publication. |
+
+On this Windows machine use `$env:NODE_OPTIONS='--use-system-ca'` with Node 22.23 before fetching. Keep certificate verification enabled.
+
+## What readers see
+
+Start the worker before the server. With no configured database and no default file, the server returns 404 for listings. Static hosts returning 404 and the standalone build use the same adapters directly. A shared endpoint outage keeps the browser’s last copy. Refresh in shared mode reads published data without starting a crawl. Tracker records and CVs stay in the browser.
+
+## Publication rules
+
+- The nine entries in `src/domain/feeds.mjs` define the allowed boards. The server runs up to three boards concurrently and requests partitions serially within each. SmartRecruiters pages enumerate the full inventory. Only candidate postings need detail calls.
+- Each source has a request budget including retries, request spacing and freshness limit in `sources`. Defaults are pilot policies, not vendor quotas. Failed transport and transient HTTP errors get up to three attempts per partition. Longer Retry-After windows persist across restarts. Invalid payloads fail the run and become due again after five minutes.
+- ETags allow unchanged partitions to reuse verified payloads. The next request after a 304 is unconditional, as are requests after a day. Every scan reconciles membership. Board size, changed fraction and request cost set the next interval up to one hour.
+- Raw responses are stored by SHA-256 with gzip compression. Join `history.run` to `runs.id` for parser version and `raw.run` with the evidence partition URL for retrieval time and content. Bump `version` when extraction changes. A replay never closes live jobs. Review the output before using the updated parser on the next refresh.
+- The employer key, requisition or canonical posting URL, and location identify a vacancy. A multi-office posting retains its office set. Variants remain in `postings`. Reused requisitions in the same location can still conflate distinct roles. No title-only matches.
+- One SQLite transaction publishes each complete inventory, records observations and closes missing IDs. An unchanged active history row with null data refers to its last non-null version. Closed rows retain prior history. The Berlin shortlist is a separate projection. An unsuccessful refresh keeps the last success time and marks results stale.
+- A restarted worker detects a dead local PID, marks the interrupted run and retries the board from scratch. Use the same host and PID namespace. PID reuse, multi-host failover and automated retention are outside this pilot. Monitor disk usage and back up SQLite with a consistent online backup.
+- Pay evidence retains the supplied period, currency, basis and date when known. Only annual EUR ranges enter the existing pay comparison. Estimates require a source or method. No estimate provider is connected.
+
+## Pilot on 30 December 2026
+
+The final local scheduled scan completed nine boards in 17.4 seconds with 66 requests, 5.17 MB of response bodies and a maximum initial queue delay of 5.43 seconds. The next tick skipped all nine. Offline replay reproduced all 811 normalized records.
+
+| Employer | Canonical | English indicated | English ad only |
+| --- | ---: | ---: | ---: |
+| think-cell | 12 | 0 | 0 |
+| AutoScout24 | 32 | 0 | 0 |
+| Planet | 115 | 0 | 8 |
+| ABOUT YOU | 82 | 2 | 6 |
+| Seven Senders | 10 | 3 | 0 |
+| Flink | 102 | 0 | 4 |
+| Scalable Capital | 109 | 10 | 15 |
+| LAS Art Foundation | 2 | 0 | 0 |
+| 1KOMMA5° | 347 | 9 | 6 |
+| Total | 811 | 24 | 39 |
+
+The shortlist yield was 7.8% of canonical vacancies. This measures filtering, not recall across Berlin. An earlier conditional repeat returned five 304s and 0.98 MB with zero changed vacancies. The first development run failed TLS on every board. After enabling Windows system trust, all nine recovered within 10–23 seconds of their recorded failures during a forced retry. Scheduled outage recovery, sustained freshness and maintenance effort need longer observation.
+
+The current Render static site cannot run this worker or persist SQLite. Production requires a persistent host with a scheduler and the shared read endpoint.

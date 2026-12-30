@@ -61,11 +61,12 @@ export function visibleJobs(ui, state) {
 }
 
 export function currentFeed(entry) {
-  return entry?.checkedAt && !entry.error && Date.now() - Date.parse(entry.checkedAt) < freshnessMs;
+  return entry?.checkedAt && !entry.stale && !entry.partial && !entry.error && Date.now() - Date.parse(entry.checkedAt) < freshnessMs;
 }
 
 export function liveRows(ui) {
-  return Object.values(ui.liveCache).filter(currentFeed).flatMap(entry => entry.jobs);
+  return Object.values(ui.liveCache).flatMap(entry => currentFeed(entry) ? entry.jobs :
+    (entry.jobs ?? []).map(job => ({ ...job, stale: true, open: 'Unchecked' })));
 }
 
 export function filteredLiveRows(ui) {
