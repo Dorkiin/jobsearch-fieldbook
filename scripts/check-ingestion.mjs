@@ -31,7 +31,7 @@ try {
     assert.ok(jobs.length, 'Expected populated pilot database');
     await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
     const results = page.locator('[data-live-option]');
-    assert.equal(await results.count(), jobs.filter(job => job.languageEvidence === 'confirmed').length);
+    assert.equal(await results.count(), jobs.filter(job => job.segment || job.languageEvidence === 'confirmed').length);
     await page.locator('[aria-controls=extra-filters]').click();
     await page.locator('#live-unconfirmed').check();
     assert.equal(await results.count(), jobs.length);

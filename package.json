@@ -7,6 +7,7 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "verify:retail": "npm run build && node scripts/check-ingestion.mjs && node --use-system-ca scripts/check-retail.mjs",
     "ingest": "node src/server/worker.mjs",
     "dev": "node --watch src/server/main.mjs",
     "build": "node scripts/build.mjs",

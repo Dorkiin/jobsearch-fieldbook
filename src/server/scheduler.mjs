@@ -66,7 +66,11 @@ export function metrics(db) {
     ?-s.success ageMs, s.freshness targetMs, s.failedSince, s.running,
     count(r.id) attempts, sum(r.status='complete') completed, sum(r.status='failed') failed,
     sum(r.status='interrupted') interrupted, max(o.gap) maxSuccessGapMs,
-    p.vacancies canonical, p.confirmed, p.relevant-p.confirmed uncertain,
+    p.vacancies canonical, p.confirmed,
+    (SELECT count(*) FROM vacancies v WHERE v.source=s.key AND v.closed IS NULL
+      AND json_extract(v.data,'$.job.languageEvidence')='english-ad') uncertain,
+    (SELECT count(*) FROM vacancies v WHERE v.source=s.key AND v.closed IS NULL
+      AND json_extract(v.data,'$.job.segment') IS NOT NULL) retail,
     round(1.0*p.relevant/nullif(p.vacancies,0),5) shortlistYield,
     max(r.delay) maxQueueMs, max(r.recovery) maxRecoveryMs,
     sum(r.requests) requests, sum(r.bytes) bytes,

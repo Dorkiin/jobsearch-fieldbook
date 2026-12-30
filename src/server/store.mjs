@@ -31,7 +31,7 @@ export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite')
     CREATE TABLE IF NOT EXISTS history(
       run INTEGER, id TEXT, state TEXT, data TEXT, PRIMARY KEY(run,id));`);
   for (const feed of feeds) db.prepare('INSERT OR IGNORE INTO sources(key,employer,adapter,endpoint,budget,spacing,freshness) VALUES(?,?,?,?,?,?,?)')
-    .run(feed.key, feed.company, feed.ats, entryPoint(feed), feed.ats === 'SmartRecruiters' ? 160 : 3, 300, 60 * minute);
+    .run(feed.key, feed.company, feed.ats, entryPoint(feed), feed.ats === 'SmartRecruiters' ? 160 : feed.ats === 'SuccessFactors' ? 32 : 3, 300, 60 * minute);
   return db;
 }
 

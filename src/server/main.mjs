@@ -27,7 +27,7 @@ const files = new Map([
   ['/questions.mjs', ['../web/questions.mjs', 'text/javascript']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);
-for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/feeds', 'domain/import-cv', 'domain/answers', 'import-dialog', 'read-cv']) {
+for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/feeds', 'domain/retail', 'domain/import-cv', 'domain/answers', 'import-dialog', 'read-cv']) {
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
@@ -50,7 +50,7 @@ for (const name of [
   files.set('/assets/' + name, ['../web/assets/' + name, mediaTypes[name.split('.').pop()]]);
 }
 
-const feedOrigins = 'https://boards-api.greenhouse.io https://api.smartrecruiters.com https://light-art-space-ggmbh.jobs.personio.de https://1komma5grad.jobs.personio.de';
+const feedOrigins = 'https://closed.jobs.personio.de https://boards-api.greenhouse.io https://api.smartrecruiters.com https://light-art-space-ggmbh.jobs.personio.de https://1komma5grad.jobs.personio.de';
 
 const localModel = process.env.FIELDBOOK_LOCAL_MODEL;
 const server = createServer(async (request, response) => {
@@ -93,7 +93,7 @@ const server = createServer(async (request, response) => {
       'Content-Type': `${file[1]}; charset=utf-8`,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${shared ? '' : feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${shared ? 'https://boards-api.greenhouse.io' : feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     });
     response.end(request.method === 'HEAD' ? undefined : body);
   } catch {

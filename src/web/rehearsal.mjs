@@ -23,6 +23,14 @@ function addField(parent,name,label,choices,value,required,description='') {
   if (description) {
     const hint=document.createElement('small');
     hint.textContent=plainText(description);
+    for (const [,url] of description.matchAll(/href="(https:\/\/[^"]+)"/g)) {
+      const link=document.createElement('a');
+      link.href=url;
+      link.textContent=' '+new URL(url).hostname;
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+      hint.append(link);
+    }
     row.append(hint);
   }
   const input = choices.length ? document.createElement('select') : document.createElement('textarea');
@@ -65,13 +73,13 @@ export function rehearse(panel,job,profile,data,plans,answers) {
     const f=q.fields[0];
     if (['resume','cover_letter'].includes(f.name)) continue;
     const plan=plans.find(p=>p.name===f.name);
-    const notice=q.label==='GDPR notice acknowledgement' && q.fields.length===1 &&
-      f.type==='multi_value_single_select' && f.values?.length===1 && f.values[0].label==='I confirm' && q.description;
+    const notice=['GDPR notice acknowledgement','Ich bestätige, die unten stehende Datenschutzerklärung gelesen zu haben:'].includes(q.label) && q.fields.length===1 &&
+      f.type==='multi_value_single_select' && f.values?.length===1 && ['I confirm','Bestätigen'].includes(f.values[0].label) && q.description;
     if (!plan && !notice) { gaps.push(q.label); continue; }
     if (f.name==='phone') controls.push(addField(fields,'country','Phone country',[],answers.country||'',q.required));
     const value=plan ? answers[f.name] : '';
     if (!value && !q.required) continue;
-    controls.push(addField(fields,f.name,q.label,plan?.choices ?? ['I confirm'],value||'',q.required,q.description));
+    controls.push(addField(fields,f.name,q.label,plan?.choices ?? [f.values[0].label],value||'',q.required,q.description));
   }
   if (data.location_questions?.length) {
     controls.push(addField(fields,'city','City (local text only)',[],'',true));

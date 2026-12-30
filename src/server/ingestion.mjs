@@ -3,7 +3,7 @@ import { collect, feeds } from '../domain/feeds.mjs';
 import { atomic, minute, payload, publish, stage } from './store.mjs';
 import { parseXml } from './xml.mjs';
 
-export const version = 'feeds-3';
+export const version = 'feeds-5';
 function alive(pid) {
   try { process.kill(pid, 0); return true; }
   catch (error) { return error.code !== 'ESRCH'; }

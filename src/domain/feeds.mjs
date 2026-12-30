@@ -1,3 +1,4 @@
+import { retailFeeds, retailFields, storeRole, boutiques } from '../domain/retail.mjs';
 import { descriptionLanguage, isBerlin, isFullTime, plainText, workingLanguage } from '../domain/listings.mjs';
 import { canonicalUrl, sourceUrl } from '../domain/fieldbook.mjs';
 
@@ -11,6 +12,7 @@ export const feeds = [
   { key: 'scalable', company: 'Scalable Capital', ats: 'SmartRecruiters', board: 'ScalableGmbH' },
   { key: 'las', company: 'LAS Art Foundation', ats: 'Personio', board: 'light-art-space-ggmbh' },
   { key: '1komma5', company: '1KOMMA5°', ats: 'Personio', board: '1komma5grad' },
+  ...retailFeeds,
 ];
 
 const berlinDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
@@ -28,10 +30,14 @@ function arrangementFromPosting(text) {
 
 function fromPublicFeed(source, raw, feedId, observed, salary) {
   if (raw.deadline && Number.isFinite(Date.parse(raw.deadline)) && Date.parse(raw.deadline) < Date.parse(observed)) return null;
-  if (!raw.berlin || !isFullTime({ title: raw.title, schedule: raw.schedule, text: raw.description })) return null;
+  const retail=!!source.segment;
+  if (retail) {
+    const local=source.city==='Berlin' ? isBerlin(raw.location || '') : raw.location?.toLowerCase().includes(source.city.toLowerCase());
+    if (!local || !storeRole(raw.title)) return null;
+  } else if (!raw.berlin || !isFullTime({ title: raw.title, schedule: raw.schedule, text: raw.description })) return null;
   const adLanguage = raw.language || descriptionLanguage(raw.description);
   const languageEvidence = workingLanguage(adLanguage, raw.description);
-  if (!['confirmed', 'english-ad'].includes(languageEvidence)) return null;
+  if (!retail && !['confirmed', 'english-ad'].includes(languageEvidence)) return null;
   const hasAnnualEur = salary.currency === 'EUR' && salary.period === 'YEARLY';
   return {
     feedId, canonicalId: feedId,
@@ -45,14 +51,17 @@ function fromPublicFeed(source, raw, feedId, observed, salary) {
     salaryType: hasAnnualEur ? salary.type : 'Unknown', salaryBasis: salary.basis ?? 'Unspecified',
     salaryMin: hasAnnualEur ? salary.min : null, salaryMax: hasAnnualEur ? salary.max : null,
     salaryUrl: hasAnnualEur ? sourceUrl(salary.source) : '',
+    ...(retail ? retailFields(source,{...raw,language:adLanguage}) : {}),
   };
 }
 
 
 export function entryPoint(source) {
+  if (source.ats === 'SuccessFactors') return 'https://jobs.1913group.com/search/?q=&locationsearch='+encodeURIComponent(source.city);
   if (source.ats === 'Greenhouse') return `https://boards-api.greenhouse.io/v1/boards/${source.board}/jobs?content=true`;
-  if (source.ats === 'Personio') return `https://${source.board}.jobs.personio.de/xml?language=en`;
-  return `https://api.smartrecruiters.com/v1/companies/${source.board}/postings`;
+  if (source.ats === 'Personio') return `https://${source.board}.jobs.personio.de/xml?language=${source.segment ? 'de' : 'en'}`;
+  const base = `https://api.smartrecruiters.com/v1/companies/${source.board}/postings`;
+  return source.segment ? base+'?country='+source.country+'&city='+encodeURIComponent(source.city) : base;
 }
 
 export function disclosure(posted, estimate, url, observed) {
@@ -68,12 +77,12 @@ export function disclosure(posted, estimate, url, observed) {
 // Fields share a run, partition and observation time unless the evidence specifies another source.
 function provenance(record, observed, derivedUrl) {
   const fields = {};
-  const derived = ['id', 'canonicalId', 'feedId', 'open', 'checked', 'arrangement', 'employment', 'languageEvidence', 'language'];
+  const derived = ['id', 'canonicalId', 'feedId', 'open', 'checked', 'arrangement', 'employment', 'languageEvidence', 'language', 'hours', 'brand', 'contract', 'languageNotes'];
   for (const [field, value] of Object.entries({ ...record.job, title: record.title, req: record.req,
     location: record.location, url: record.url, id: record.id, salary: record.salary.type })) {
     if (value == null || ['', 'Unknown', 'Unspecified'].includes(value)) fields[field] = 'unknown';
     else if (field.startsWith('salary')) fields[field] = record.salary.type;
-    else if (['ats', 'company'].includes(field)) fields[field] = 'registry';
+    else if (['ats', 'company', 'parent', 'segment'].includes(field)) fields[field] = 'registry';
     else if (derived.includes(field) || (field === 'url' && derivedUrl)) fields[field] = 'derived';
     else fields[field] = 'employer';
   }
@@ -113,11 +122,12 @@ async function greenhouse(base, load) {
   }));
 }
 
-async function smart(base, load) {
+async function smart(base, load, source) {
+  const endpoint=base.split('?')[0];
   const listings = new Map();
   let total;
   do {
-    const page = `${base}?limit=100&offset=${listings.size}`;
+    const page = `${base}${source.segment ? '&' : '?'}limit=100&offset=${listings.size}`;
     const data = JSON.parse(await load(page));
     total ??= data.totalFound;
     if (!Number.isSafeInteger(total) || total < 0 || data.totalFound !== total || !Array.isArray(data.content)
@@ -132,18 +142,28 @@ async function smart(base, load) {
   for (const [id, listing] of listings) {
     let { job, page } = listing;
     const berlin = isBerlin(job.location?.city ?? '', job.location?.country);
-    if (berlin && isFullTime({ title: job.name, schedule: job.typeOfEmployment?.label })
+    if (source.segment && (job.location?.city?.toLowerCase() !== source.city.toLowerCase() || job.location?.country?.toLowerCase() !== source.country))
+      throw Error('Unexpected retail market');
+    if (source.segment ? storeRole(job.name) : berlin && isFullTime({ title: job.name, schedule: job.typeOfEmployment?.label })
       && (!job.language?.code || /^en\b/i.test(job.language.code))) {
-      page = `${base}/${id}`;
+      page = `${endpoint}/${id}`;
       const detail = JSON.parse(await load(page));
       if (String(detail.id) !== id || !detail.jobAd?.sections || detail.active === false) throw Error('Incomplete posting details');
       job = { ...job, ...detail };
     }
     const sections = job.jobAd?.sections;
+    const custom = key=>job.customField?.find(item=>item.fieldLabel===key)?.valueLabel;
+    if (source.segment && sections) {
+      const link = new URL(job.postingUrl);
+      const path = '/'+source.board+'/'+id;
+      if (link.origin!=='https://jobs.smartrecruiters.com' || (link.pathname!==path && !link.pathname.startsWith(path+'-')))
+        throw Error('Unexpected retail posting URL');
+    }
     rows.push({
       id, derivedUrl: !job.postingUrl, req: job.refNumber, partition: page, title: job.name,
       url: job.postingUrl || `https://jobs.smartrecruiters.com/${base.split('/').at(-2)}/${id}`,
-      location: [job.location?.city, job.location?.country].filter(Boolean).join(', '),
+      brand: custom('Brands'), contract: custom('Type of contract'),
+      location: [source.segment && job.location?.address, job.location?.city, job.location?.country].filter(Boolean).join(', '),
       berlin: berlin && Boolean(sections), published: job.releasedDate, language: job.language?.code,
       schedule: job.typeOfEmployment?.label, description: roleDescription(sections),
       requirements: plainText(sections?.qualifications?.text), compensation: job.compensation,
@@ -157,11 +177,12 @@ export async function collect(source, load, parseXml, observed) {
   const base = entryPoint(source);
   let rows;
   if (source.ats === 'Greenhouse') rows = await greenhouse(base, load);
-  else if (source.ats === 'SmartRecruiters') rows = await smart(base, load);
-  else rows = parseXml(await load(base)).map(({ id, name, offices, createdAt, schedule, sections }) => {
+  else if (source.ats === 'SmartRecruiters') rows = await smart(base, load, source);
+  else if (source.ats === 'SuccessFactors') rows = await boutiques(base,load);
+  else rows = parseXml(await load(base)).map(({ id, name, offices, createdAt, schedule, employmentType, sections }) => {
     const description = sections.map(section => plainText(section.value)).join('\n\n');
     return {
-      id, derivedUrl: true, title: name, partition: base, url: new URL(`/job/${id}?language=en`, base).href,
+      id, contract:employmentType, derivedUrl: true, title: name, partition: base, url: new URL(`/job/${id}?language=${source.segment ? 'de' : 'en'}`, base).href,
       location: offices.slice().sort().join(', '), berlin: offices.some(place => isBerlin(place)),
       published: createdAt, schedule, description, language: descriptionLanguage(description),
       requirements: sections.filter(section => /profile|qualifications|requirements/i.test(section.name)).map(section => plainText(section.value)).join('\n'),
@@ -169,5 +190,12 @@ export async function collect(source, load, parseXml, observed) {
   });
   if (rows.some(r => !validId(r.id))) throw Error('Missing posting ID');
   if (new Set(rows.map(r => String(r.id))).size !== rows.length) throw Error('Repeated posting in board');
+  if (source.ats==='Greenhouse' && source.segment) for (const row of rows) {
+    const link=new URL(row.url);
+    if (link.username || link.password || !['https://job-boards.eu.greenhouse.io','https://job-boards.greenhouse.io'].includes(link.origin)
+      || link.pathname!=='/'+source.board+'/jobs/'+row.id) throw Error('Unexpected retail application route');
+    if (link.searchParams.get('gh_jid')===String(row.id)) link.searchParams.delete('gh_jid');
+    row.url=link.href;
+  }
   return normalize(source, rows, observed);
 }

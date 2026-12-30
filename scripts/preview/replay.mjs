@@ -26,7 +26,7 @@ export async function replay(browser,resources,plans,{answers,file},url=defaultU
     await page.goto(url,{waitUntil:'networkidle'});
     const country = page.locator('#country');
     await country.click();
-    const germany = page.getByRole('option').filter({hasText:'Germany'});
+    const germany = page.getByRole('option').filter({hasText:/Germany|Deutschland/});
     await germany.waitFor();
     sealed = true;
     await page.evaluate(()=>{
@@ -43,14 +43,14 @@ export async function replay(browser,resources,plans,{answers,file},url=defaultU
         if (e.target instanceof HTMLInputElement && e.target.type==='file') e.stopImmediatePropagation();
       },true);
     });
-    await country.fill(answers.country);
+    await country.fill((await germany.innerText()).includes('Deutschland') ? 'Deutschland' : answers.country);
     await germany.click();
     const form = page.locator('form').filter({has:country});
     const rows = plans.filter(p=>p.key!=='country');
     for (const {name,label,key,choices} of rows) {
-      const field = form.locator('input[id="'+name+'"]');
+      const field = form.locator('[id="'+name+'"]');
       if (/^\d+$/.test(name)) {
-        await form.locator('input[id="'+name+'"]').click();
+        await form.locator('[id="'+name+'"]').click();
         await page.getByRole('option',{name:answers[key],exact:true}).click();
         continue;
       }
@@ -73,7 +73,7 @@ export async function replay(browser,resources,plans,{answers,file},url=defaultU
     });
     if (!digest || !Buffer.from(digest).equals(createHash('sha256').update(buffer).digest())) throw Error('File mismatch');
     for (const {name,key,choices} of rows) {
-      const field = form.locator('input[id="'+name+'"]');
+      const field = form.locator('[id="'+name+'"]');
       const value = choices.length ? await field.evaluate(e=>e.parentElement.parentElement.innerText.trim()) : await field.inputValue();
       if (key==='phone' ? value.replace(/\D/g,'') !== answers.phone.replace(/\D/g,'') : value !== answers[key])
         throw Error('Mismatch '+key);

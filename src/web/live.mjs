@@ -8,7 +8,7 @@ function parseXml(text) {
   return [...xml.querySelectorAll('position')].map(position => {
     const field = name => position.querySelector(`:scope > ${name}`)?.textContent?.trim() ?? '';
     return {
-      id: field('id'), name: field('name'), createdAt: field('createdAt'), schedule: field('schedule'),
+      id: field('id'), name: field('name'), createdAt: field('createdAt'), schedule: field('schedule'), employmentType: field('employmentType'),
       offices: [...position.querySelectorAll('office')].map(node => node.textContent.trim()),
       sections: [...position.querySelectorAll('jobDescription')].map(node => ({
         name: node.querySelector('name')?.textContent, value: node.querySelector('value')?.textContent,
@@ -46,6 +46,7 @@ export async function refreshLiveFeeds(cache = {}) {
   // Standalone builds and static hosting have no worker endpoint.
   return Promise.all(feeds.map(async source => {
     try {
+      if (source.ats==='SuccessFactors') throw Error('Shared ingestion required');
       const records = await collect(source, load, parseXml, attemptedAt);
       return { key: source.key, checkedAt: attemptedAt, attemptedAt, jobs: records.map(r => r.job).filter(Boolean) };
     } catch (error) {

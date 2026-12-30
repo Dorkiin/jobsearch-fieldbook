@@ -23,7 +23,7 @@ export function parseXml(text) {
     else if (name === 'office') row.offices.push(value.trim());
     else if (name === 'jobDescription') row.sections.push(section);
     else if (stack.at(-1) === 'jobDescription' && ['name', 'value'].includes(name)) section[name] = value.trim();
-    else if (stack.at(-1) === 'position' && ['id', 'name', 'createdAt', 'schedule'].includes(name)) row[name] = value.trim();
+    else if (stack.at(-1) === 'position' && ['id', 'name', 'createdAt', 'schedule', 'employmentType'].includes(name)) row[name] = value.trim();
   });
   parser.write(text).close();
   return rows;

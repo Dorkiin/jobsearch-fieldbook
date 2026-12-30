@@ -93,7 +93,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const city = ui.searchCity || state.profile.location || 'Berlin';
     return `<header class="page-heading"><h1>Find jobs</h1>
       <button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></header>
-      <section class="live-panel" aria-label="Full-time Berlin jobs from ${feeds.length} employers, screened for English">
+      <section class="live-panel" aria-label="Berlin jobs from ${feeds.length} employers">
         ${searchControls(roles.length)}
         <div id="live-list">${liveList(roles)}</div>
         <details class="feed-checks">${feedChecks()}</details>
@@ -115,6 +115,9 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <div class="search-strip">
         <label class="live-search-box">${icon('search')}<span class="sr-only">Job title or company</span><input id="live-query" type="search" value="${escape(ui.liveQuery)}" placeholder="Job title or company"></label>
       <div class="quick-filters">
+        ${field('segment','Sector',[['','All sectors'],['retail','All store roles'], ...[...new Set(feeds.filter(f=>'segment' in f).map(f=>f.segment))].map(s=>[s,s])])}
+        ${field('employment','Working time',[['','Any hours'],['Full-time','Full-time'],['Part-time','Part-time'],['Unspecified','Not specified']])}
+        ${field('language','Language evidence',[['','Any language'],['confirmed','English indicated'],['german-required','German indicated'],['unknown','Unclear']])}
         ${field('sort', 'Sort', [['newest', 'Newest first'], ['highest', 'Highest salary first'], ['lowest', 'Lowest salary first']])}
         ${field('days', 'Date posted', [['', 'Any date'], ['1', 'Past day'], ['7', 'Past week'], ['14', 'Past two weeks'], ['30', 'Past month']])}
         <label class="field"><span>Salary range reaches (€ / year)</span><input name="salary" type="number" min="0" step="1000" value="${escape(ui.liveFilters.salary)}" placeholder="e.g. 85000"></label>
@@ -128,7 +131,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <fieldset class="search-arrangements"><legend>Workplace</legend>${['On-site', 'Hybrid', 'Remote from Germany'].map(value => `<label class="live-option"><input type="checkbox" name="arrangements" value="${value}"${ui.liveFilters.arrangements?.includes(value) ? ' checked' : ''}> ${value}</label>`).join('')}</fieldset>
         <div class="joined"><div class="two">
           <label class="field">Company<input name="company" value="${escape(ui.liveFilters.company)}"></label>
-          ${field('ats', 'Application platform', [['', 'Any'], ['Greenhouse', 'Greenhouse'], ['SmartRecruiters', 'SmartRecruiters'], ['Personio', 'Personio']])}
+          ${field('ats', 'Application platform', [['', 'Any'], ['Greenhouse', 'Greenhouse'], ['SmartRecruiters', 'SmartRecruiters'], ['Personio', 'Personio'], ['SuccessFactors','SuccessFactors']])}
+          <label class="field">Contract contains<input name="contract" value="${escape(ui.liveFilters.contract)}" placeholder="e.g. CDI"></label>
           <label class="field">Include terms<input name="include" placeholder="Comma-separated" value="${escape(ui.liveFilters.include)}"></label>
           <label class="field">Exclude terms<input name="exclude" placeholder="Comma-separated" value="${escape(ui.liveFilters.exclude)}"></label>
         </div></div>
@@ -171,34 +175,44 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<div class="live-workbench${ui.liveDetailOpen ? ' show-live-detail' : ''}">
       <div class="live-results-list" role="region" aria-label="Job results"><ul role="list">${roles.map(job => {
       const posted = formatPosted(job.published);
-      const location = [job.location, job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
+      const location = [listingLocation(job), job.hours || (job.segment && job.employment !== 'Unspecified' && job.employment), job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
       return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" ${job === active ? 'data-preview' : ''}${job.feedId === ui.liveSelected ? ' aria-current="true"' : ''}><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([job.stale && 'Stale', location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small></button></li>`;
     }).join('')}</ul></div>
       ${livePreview(active)}
     </div>`;
   }
 
+  function listingLocation(job) {
+    if (!job.segment) return job.location;
+    const [label,address] = job.location.split(' · ');
+    const place = address?.includes(', Berlin,') ? address : label;
+    return place.replace(/, de$/, ', DE').replace(/\s*\(m\/w\/d\)$/i,'').replace(/^Berlin, (?:Store )?Berlin,? /,'Berlin, ');
+  }
+
   function livePreview(job) {
     // Match whole feed sections only. Keep the full posting for CV matching.
-    const posting = job.posting || '';
+    const text = job.posting || '';
     const requirements = job.mustHaves || '';
     const description = requirements
-      ? ('\n\n' + posting + '\n\n').replace('\n\n' + requirements + '\n\n', '\n\n').trim()
-      : posting;
+      ? ('\n\n' + text + '\n\n').replace('\n\n' + requirements + '\n\n', '\n\n').trim()
+      : text;
     const alreadySaved = findDuplicate(state.jobs, job);
     return `<article class="live-detail" data-result="${escape(job.feedId)}">
       <button class="button text-button live-back" data-action="back-to-live-list">${icon('arrow-left')} Back to results</button>
       <h2 tabindex="-1">${escape(job.role)}</h2>
       ${job.stale ? `<p>Last seen ${escape(job.checked)}. Check the employer posting before applying.</p>` : ''}
-      <p class="result-company">${escape([job.company, job.location].filter(Boolean).join(' · '))}</p>
+      <p class="result-company">${escape([job.company, job.parent !== job.company && job.parent, listingLocation(job)].filter(Boolean).join(' · '))}</p>
+      ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Fieldbook. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
       <div class="form-actions">${alreadySaved ? `<button class="button secondary" data-open-saved="${escape(alreadySaved.id)}">Open saved job</button>` : `<button class="button primary" data-save-live="${escape(job.feedId)}">Save and review</button>`}
         <a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('external-link')}</a></div>
       <div class="listing-body">
       <dl>${[
         ['Pay', job.salaryMax && salaryLabel(job)], ['Working language', languageLabels[job.languageEvidence] || job.language],
-        ['Workplace', job.arrangement], ['Hours', job.employment], ['Posted', formatPosted(job.published)],
+        ['Workplace', job.arrangement], ['Hours', [job.hours, job.employment !== 'Unspecified' && job.employment].filter(Boolean).join(' · ')], ['Posted', formatPosted(job.published)],
+        ...(job.segment ? [['Contract',job.contract]] : []),
       ].map(([label, fact]) => `<div><dt>${label}</dt><dd>${fact && fact !== 'Unspecified' ? escape(fact) : 'Not listed'}</dd></div>`).join('')}</dl>
       <div>
+        ${job.languageNotes ? `<section><h3>Language details</h3><p class="paragraph">${escape(job.languageNotes)}</p></section>` : ''}
         ${job.mustHaves ? `<section><h3>Requirements</h3><p class="paragraph">${escape(job.mustHaves)}</p></section>` : ''}
         ${description ? `<details open><summary>Job description</summary><p class="paragraph">${escape(description)}</p></details>` : ''}
       </div></div>
