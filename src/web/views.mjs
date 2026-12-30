@@ -459,7 +459,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           ${job.application?.trim() ? `<details><summary>Preview draft</summary><p class="paragraph">${escape(job.application)}</p></details><button class="button secondary" data-action="copy">Copy draft</button><button class="button text-button" data-action="print-draft">Print or save PDF</button>` : '<p class="muted">You can tailor your CV using the requirements and your saved achievements.</p>'}
           <button class="button text-button" data-panel="application">${job.application?.trim() ? 'Edit CV draft' : 'Tailor CV'}</button>
           <button class="button text-button" data-action="open-cover-letter">${job.coverLetter?.trim() ? 'Open cover letter' : 'Write cover letter'}</button>
-            ${!applied && job.open !== 'Closed' ? answerSummary(job.url) : ''}
+            ${!applied && job.open !== 'Closed' ? applicationAnswers(job.url) : ''}
           </section>
         <form id="submitted-form" data-vacancy="${escape(job.id)}">
           <h3>${applied ? 'Application recorded' : 'Submit to the employer'}</h3>
@@ -543,7 +543,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     ${sections[ui.cvSection]()}`;
   }
 
-  function answerSummary(url) {
+  function applicationAnswers(url) {
+    if (posting(url)) return '<section id="application-questions">Checking Greenhouse questions…</section>';
     const rows = state.profile.answers ?? [];
     const fields = [...basicAnswers, ...scopedAnswers.map(s => [s.key, s.label])];
     const items = fields.map(([key,label]) => {

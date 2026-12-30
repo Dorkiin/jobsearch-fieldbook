@@ -1,0 +1,145 @@
+import { answerFor, applicationQuestions, posting, validAnswer } from '../domain/answers.mjs';
+
+// Session-only answers belong to one in-memory job. Never serialize them into the tracker.
+const temporary = new WeakMap();
+
+export async function showQuestions(panel, job, profile, save) {
+  const url = job.url;
+  const {board} = posting(url);
+  const id = url.split('/').at(-1);
+  let result;
+  try {
+    const response = await fetch(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs/${id}?questions=true`, {
+      credentials:'omit', referrerPolicy:'no-referrer', redirect:'error', signal:AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw Error('Unavailable');
+    result = applicationQuestions(url,await response.json());
+  } catch {
+    panel.textContent = 'Could not verify the questions. Check the employer posting or ';
+    const retry = document.createElement('button');
+    retry.className = 'button text-button';
+    retry.textContent = 'Try again';
+    retry.onclick = () => {
+      panel.textContent = 'Checking questions…';
+      void showQuestions(panel,job,profile,save);
+    };
+    panel.append(retry);
+    return;
+  }
+  if (!panel.isConnected || job.url !== url) return;
+  const previous = temporary.get(job);
+  const once = previous?.profile === profile ? previous.answers : new Map();
+  temporary.set(job,{profile,answers:once});
+  const {plans,manual} = result;
+  panel.innerHTML = `<h3>Application questions</h3>
+    <p class="muted">Answers stay in this browser. Unremembered answers clear on reload. Nothing is sent to the employer.</p>
+    <p role="status"></p><div data-prompts></div>
+    <details data-optional><summary>Optional questions</summary></details>
+    <details><summary>Review answers</summary><dl class="answer-summary"></dl>
+    <p>Manage remembered answers in My CV → Application answers.</p></details>`;
+  const prompts = panel.querySelector('[data-prompts]');
+  const optional = panel.querySelector('[data-optional]');
+  const summary = panel.querySelector('dl');
+  if (manual.length) {
+    const heading = document.createElement('h4');
+    heading.textContent = 'Check on the employer’s form';
+    const list = document.createElement('ul');
+    for (const label of manual) {
+      const item = document.createElement('li');
+      item.textContent = label;
+      list.append(item);
+    }
+    panel.append(heading,list);
+  }
+  const forms = new Map();
+  function refresh() {
+    summary.replaceChildren();
+    let remaining = 0;
+    for (const plan of plans) {
+      const {key,signature,label,choices,name} = plan;
+      const saved = key && answerFor(profile.answers ?? [],key,url);
+      const value = once.get(signature) ?? saved;
+      if (!value || (choices.length && !choices.includes(value))) {
+        if (plan.required) remaining++;
+        if (!forms.has(plan)) {
+          const form = questionForm(plan);
+          forms.set(plan,form);
+          (plan.required ? prompts : optional).append(form);
+        }
+        continue;
+      }
+      forms.get(plan)?.remove();
+      forms.delete(plan);
+      const title = document.createElement('dt');
+      title.textContent = label;
+      const answer = document.createElement('dd');
+      answer.dataset.field = name;
+      answer.textContent = value;
+      summary.append(title,answer);
+      if (once.has(signature)) {
+        const change = document.createElement('button');
+        change.className = 'button text-button';
+        change.textContent = 'Change answer';
+        change.onclick = () => {
+          once.delete(signature);
+          refresh();
+          forms.get(plan)?.querySelector('[name=value]').focus();
+        };
+        summary.append(change);
+      }
+    }
+    optional.hidden = !optional.querySelector('form');
+    panel.querySelector('[role=status]').textContent = remaining
+      ? remaining + ' required ' + (remaining === 1 ? 'answer' : 'answers') + ' left in Fieldbook.'
+      : 'Check the employer form for any remaining steps.';
+    summary.parentElement.hidden = !summary.childElementCount;
+  }
+  function questionForm(plan) {
+    const {key,label,choices,scope,signature} = plan;
+    const form = document.createElement('form');
+    form.autocomplete = 'off';
+    form.dataset.question = plan.name;
+    form.innerHTML = '<label class="field"></label><button class="button secondary">Confirm answer</button>';
+    const field = form.querySelector('label');
+    field.textContent = label + (plan.required ? '' : ' (optional)');
+    const control = choices.length ? document.createElement('select') :
+      plan.type === 'textarea' ? document.createElement('textarea') : document.createElement('input');
+    if (control instanceof HTMLSelectElement) {
+      control.add(new Option('Choose an answer',''));
+      for (const option of choices) control.add(new Option(option,option));
+    } else if (control instanceof HTMLInputElement) {
+      control.type = plan.type;
+      control.maxLength = 300;
+    }
+    control.name = 'value';
+    control.required = true;
+    field.append(control);
+    const remember = document.createElement('input');
+    remember.type = 'checkbox';
+    if (key) {
+      const option = document.createElement('label');
+      const where = scope === 'profile' ? 'across applications' : scope === 'job' ? 'for this vacancy' : 'for ' + board;
+      option.append(remember,' Remember ' + where);
+      field.after(option);
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const value = control.value.trim();
+      if (!value || !panel.isConnected || job.url !== url || (choices.length && !choices.includes(value))) return;
+      if (key && remember.checked) {
+        const row = {key,value,url:scope === 'profile' ? '' : url,confirmed:true};
+        if (!validAnswer(row)) return;
+        const rows = profile.answers ?? [];
+        const existing = rows.filter(r => r.key === key && (scope === 'employer'
+          ? posting(r.url).employer === posting(url).employer : r.url === row.url));
+        if (existing.length && !window.confirm('Replace the existing library answer for this question?')) return;
+        if (!save([...rows.filter(r => !existing.includes(r)),row])) return;
+      } else once.set(signature,value);
+      refresh();
+      panel.querySelector('form:not(details:not([open]) form) [name=value]')?.focus();
+    };
+    return form;
+  }
+  refresh();
+}
