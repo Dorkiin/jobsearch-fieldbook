@@ -105,7 +105,7 @@ async function updateLiveFeeds() {
   root.querySelector('#live-status').innerHTML = views().liveStatus();
   const results = await refreshLiveFeeds(ui.liveCache);
   ui.liveCache = Object.fromEntries(results.map(result => [result.key, result]));
-  try { if (!await storeFeeds(ui.liveCache)) ui.liveCache = loadFeeds(); }
+  try { if (!await storeFeeds(ui.liveCache)) ui.liveCache = await loadFeeds(); }
   catch { toast('This browser couldn’t keep a copy of the listings.'); }
   ui.liveLoading = false;
   if (ui.view === 'discover' && !waiting) {
@@ -224,7 +224,7 @@ function saveSearch() {
   const saved = state.savedSearches ??= [];
   const filters = readLiveFilters(root.querySelector('#live-filter-form'));
   const setup = { query: ui.liveQuery, includeUnconfirmed: ui.includeUnconfirmed, filters };
-  const name = window.prompt('Name this search', ui.liveQuery.trim() || 'Berlin jobs')?.trim().slice(0, 80);
+  const name = window.prompt('Name this search', ui.liveQuery.trim() || 'Germany jobs')?.trim().slice(0, 80);
   if (!name) return;
   const existing = saved.find(search => search.name.toLowerCase() === name.toLowerCase());
   if (existing) Object.assign(existing, setup);
@@ -615,9 +615,15 @@ const commands = {
   'copy-letter': action => commands['draft-cover'](action),
 };
 
-export function refreshWorkspace(feedsOnly = false) {
+let cacheRead = 0;
+export async function refreshWorkspace(feedsOnly = false) {
   if (feedsOnly && ui.liveLoading) return;
-  if (!ui.liveLoading) ui.liveCache = loadFeeds();
+  if (!ui.liveLoading) {
+    const ticket = ++cacheRead;
+    const entries = await loadFeeds();
+    if (ticket !== cacheRead || ui.liveLoading) return;
+    ui.liveCache = entries;
+  }
   if (feedsOnly && (!waiting || ui.view !== 'discover')) return;
   selectVisibleJob();
   render();

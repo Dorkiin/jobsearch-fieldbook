@@ -53,7 +53,7 @@ export async function refreshLiveFeeds(cache = {}) {
   // Standalone builds and static hosting have no worker endpoint.
   return Promise.all(feeds.map(async source => {
     try {
-      if (source.ats==='SuccessFactors') throw Error('Shared ingestion required');
+      if (source.ats==='SuccessFactors' || 'nationwide' in source) throw Error('Shared ingestion required');
       const records = await collect(source, load, parseXml, attemptedAt);
       return { key: source.key, checkedAt: attemptedAt, attemptedAt, jobs: records.map(r => r.job).filter(Boolean) };
     } catch (error) {

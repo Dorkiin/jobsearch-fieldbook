@@ -2,7 +2,7 @@ import { isAutoScout } from '../domain/fieldbook.mjs';
 import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answers.mjs';
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
 import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
-import { languageLabels } from '../domain/listings.mjs';
+import { engineeringQuery, languageLabels } from '../domain/listings.mjs';
 import { feeds } from './live.mjs';
 
 export function refreshEmployers(section) {
@@ -93,7 +93,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const city = ui.searchCity || state.profile.location || 'Berlin';
     return `<header class="page-heading"><h1>Find jobs</h1>
       <button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></header>
-      <section class="live-panel" aria-label="Berlin jobs from ${feeds.length} employers">
+      <section class="live-panel" aria-label="Germany jobs from ${feeds.length} employers">
         ${searchControls(roles.length)}
         <div id="live-list">${liveList(roles)}</div>
         <details class="feed-checks">${feedChecks()}</details>
@@ -113,12 +113,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const saved = state.savedSearches ?? [];
     return `<form id="live-filter-form">
       <div class="search-strip">
-        <label class="live-search-box">${icon('search')}<span class="sr-only">Job title or company</span><input id="live-query" type="search" value="${escape(ui.liveQuery)}" placeholder="Job title or company"></label>
+        <label class="live-search-box">${icon('search')}<span class="sr-only">Job title, company, location or skill</span><input id="live-query" type="search" value="${escape(ui.liveQuery)}" placeholder="Job title, company, location or skill"></label>
       <div class="quick-filters">
         ${field('segment','Sector',[['','All sectors'],['retail','All store roles'], ...[...new Set(feeds.filter(f=>'segment' in f).map(f=>f.segment))].map(s=>[s,s])])}
         ${field('employment','Working time',[['','Any hours'],['Full-time','Full-time'],['Part-time','Part-time'],['Unspecified','Not specified']])}
         ${field('language','Language evidence',[['','Any language'],['confirmed','English indicated'],['german-required','German indicated'],['unknown','Unclear']])}
-        ${field('sort', 'Sort', [['newest', 'Newest first'], ['highest', 'Highest salary first'], ['lowest', 'Lowest salary first']])}
+        ${field('sort', 'Sort', [['newest', 'Newest first'], ['students', 'Students first'], ['highest', 'Highest salary first'], ['lowest', 'Lowest salary first']])}
         ${field('days', 'Date posted', [['', 'Any date'], ['1', 'Past day'], ['7', 'Past week'], ['14', 'Past two weeks'], ['30', 'Past month']])}
         <label class="field"><span>Salary range reaches (€ / year)</span><input name="salary" type="number" min="0" step="1000" value="${escape(ui.liveFilters.salary)}" placeholder="e.g. 85000"></label>
       </div>
@@ -131,7 +131,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <fieldset class="search-arrangements"><legend>Workplace</legend>${['On-site', 'Hybrid', 'Remote from Germany'].map(value => `<label class="live-option"><input type="checkbox" name="arrangements" value="${value}"${ui.liveFilters.arrangements?.includes(value) ? ' checked' : ''}> ${value}</label>`).join('')}</fieldset>
         <div class="joined"><div class="two">
           <label class="field">Company<input name="company" value="${escape(ui.liveFilters.company)}"></label>
-          ${field('ats', 'Application platform', [['', 'Any'], ['Greenhouse', 'Greenhouse'], ['SmartRecruiters', 'SmartRecruiters'], ['Personio', 'Personio'], ['SuccessFactors','SuccessFactors']])}
+          ${field('ats', 'Application platform', [['', 'Any'], ...[...new Set(feeds.map(feed => feed.ats))].map(ats => [ats, ats])])}
+          ${field('student', 'Student opportunities', [['', 'All jobs'], ['Internship', 'Internship'], ['Working student', 'Working student']])}
           <label class="field">Contract contains<input name="contract" value="${escape(ui.liveFilters.contract)}" placeholder="e.g. CDI"></label>
           <label class="field">Include terms<input name="include" placeholder="Comma-separated" value="${escape(ui.liveFilters.include)}"></label>
           <label class="field">Exclude terms<input name="exclude" placeholder="Comma-separated" value="${escape(ui.liveFilters.exclude)}"></label>
@@ -156,7 +157,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const stale = entries.filter(entry => !currentFeed(entry) && entry.jobs?.length).length;
     if (ui.liveLoading || !entries.length) return `<p class="muted">Checking ${feeds.length} employers…</p>`;
     if (!checked && !stale) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
-    return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'}, ${checked} of ${feeds.length} employers checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}</p>`;
+    const hint = engineeringQuery.test(ui.liveQuery) ? ' Includes related terms such as embedded systems, firmware and semiconductors in job descriptions.' : '';
+    return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'}, ${checked} of ${feeds.length} employers checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}.${hint}</p>`;
   }
 
   function formatPosted(value) {
@@ -175,7 +177,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<div class="live-workbench${ui.liveDetailOpen ? ' show-live-detail' : ''}">
       <div class="live-results-list" role="region" aria-label="Job results"><ul role="list">${roles.map(job => {
       const posted = formatPosted(job.published);
-      const location = [listingLocation(job), job.hours || (job.segment && job.employment !== 'Unspecified' && job.employment), job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
+      const location = [listingLocation(job), job.nationwide && job.contract, job.hours || ((job.segment || job.nationwide) && job.employment !== 'Unspecified' && job.employment), job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
       return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" ${job === active ? 'data-preview' : ''}${job.feedId === ui.liveSelected ? ' aria-current="true"' : ''}><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([job.stale && 'Stale', location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small></button></li>`;
     }).join('')}</ul></div>
       ${livePreview(active)}
@@ -209,7 +211,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <dl>${[
         ['Pay', job.salaryMax && salaryLabel(job)], ['Working language', languageLabels[job.languageEvidence] || job.language],
         ['Workplace', job.arrangement], ['Hours', [job.hours, job.employment !== 'Unspecified' && job.employment].filter(Boolean).join(' · ')], ['Posted', formatPosted(job.published)],
-        ...(job.segment ? [['Contract',job.contract]] : []),
+        ...(job.segment || job.contract ? [['Contract',job.contract]] : []),
       ].map(([label, fact]) => `<div><dt>${label}</dt><dd>${fact && fact !== 'Unspecified' ? escape(fact) : 'Not listed'}</dd></div>`).join('')}</dl>
       <div>
         ${job.languageNotes ? `<section><h3>Language details</h3><p class="paragraph">${escape(job.languageNotes)}</p></section>` : ''}

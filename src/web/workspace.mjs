@@ -41,8 +41,17 @@ function write(key, data) {
   return true;
 }
 
-export function storeFeeds(cache) {
-  const update = () => write('live-feeds', cache);
+// Reserve browser storage for CVs and tracker entries when boards include full descriptions.
+export async function storeFeeds(cache) {
+  let value = cache;
+  if (Object.values(cache).some(entry => entry.jobs?.some(job => job.nationwide))) {
+    const stream = new Blob([JSON.stringify(cache)]).stream().pipeThrough(new CompressionStream('gzip'));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    value = { gzip: btoa(binary) };
+  }
+  const update = () => write('live-feeds', value);
   return fallback ? update() : navigator.locks.request(keyFor('live-feeds'), update);
 }
 
@@ -56,8 +65,15 @@ function usableRows(key, rows, valid) {
   return clean;
 }
 
-export function loadFeeds() {
-  const cache = read('live-feeds', {});
+export async function loadFeeds() {
+  let cache = read('live-feeds', {});
+  if (typeof cache?.gzip === 'string') {
+    try {
+      const bytes = Uint8Array.from(atob(cache.gzip), char => char.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      cache = await new Response(stream).json();
+    } catch { damaged.add('live-feeds'); return {}; }
+  }
   const feeds = {};
   for (const [key, entry] of Object.entries(cache ?? {})) {
     if (entry?.error) feeds[key] = entry;

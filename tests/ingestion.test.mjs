@@ -29,7 +29,7 @@ function database(t, path = ':memory:') {
 
 test('each original board independently publishes the Fieldbook contract', async t => {
   const db = database(t);
-  for (const feed of feeds.filter(f=>!('segment' in f))) {
+  for (const feed of feeds.filter(f=>!('segment' in f) && !('nationwide' in f))) {
     const run = await refresh(db, feed, options(url => {
       if (feed.ats === 'Personio') return new Response(xml);
       if (feed.ats === 'Greenhouse') return board();
