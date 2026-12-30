@@ -61,6 +61,38 @@ try {
   await form.locator('[data-action=cancel]').last().click();
   await empty.locator('[data-tracker-section=people]').click();
   assert.equal(await empty.locator('.workspace-note').count(), 1);
+  const recovery = await browser.newPage();
+  recovery.setDefaultTimeout(3000);
+  await recovery.addInitScript(() => {
+    window.fetch = () => new Promise(resolve => document.addEventListener('release', () => resolve(new Response('[]')), { once: true }));
+    const key = 'jobsearch-fieldbook.v1.personal';
+    if (!localStorage.getItem(key)) {
+      localStorage.setItem(key, JSON.stringify({
+        profile: { roles: '', achievements: [] },
+        jobs: [null, { id: 'keep', role: 'Developer', company: 'Company', stage: 'Saved' }],
+      }));
+      localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ broken: { checkedAt: new Date() } }));
+    }
+  });
+  await recovery.goto(page.url());
+  await recovery.locator('[data-view=jobs]').first().click();
+  await recovery.getByRole('button', { name: 'Developer' }).waitFor();
+  await recovery.locator('[data-view=discover]').first().click();
+  await recovery.locator('.advanced-filters summary').click();
+  const terms = recovery.locator('[name=include]');
+  await terms.fill('unfinished');
+  await recovery.evaluate(() => document.dispatchEvent(new Event('release')));
+  await recovery.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
+  assert.equal(await terms.inputValue(), 'unfinished');
+  assert.ok(await terms.evaluate(input => document.activeElement === input));
+  await recovery.locator('[data-view=profile]').first().click();
+  const name = recovery.locator('[data-cv-profile=name]');
+  await name.pressSequentially('Persist me');
+  await recovery.reload();
+  assert.equal(await name.inputValue(), 'Persist me');
+  await recovery.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('quota'); }; });
+  await name.fill('Unsaved');
+  await recovery.getByText(/changes could not be saved/i).first().waitFor();
 } finally {
   await browser.close();
 }
