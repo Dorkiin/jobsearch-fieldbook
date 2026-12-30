@@ -51,6 +51,7 @@ export function importDialog(profile, replacing, save) {
     reviewed.checked = false;
     updateReview();
   }
+  let original;
   let draft;
   let reviewStarted;
   let reviewWait = 0;
@@ -182,6 +183,7 @@ export function importDialog(profile, replacing, save) {
 
   async function read(file) {
     if (picker.disabled || !file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }
+    original = file;
     picker.disabled = manual.disabled = true;
     started = performance.now();
     panel.querySelector('[data-map]').setAttribute('disabled', '');
@@ -246,7 +248,7 @@ export function importDialog(profile, replacing, save) {
       // Local review observations, never uploaded. Includes idle time.
       draft.cv.importStats.reviewMs = Math.max(0, Math.round(performance.now()-reviewStarted)-reviewWait);
       draft.cv.importStats.editedFields = changed.size;
-      if (save(draft)) panel.close();
+      if (save(draft,original)) panel.close();
       else {
         status.textContent = 'Could not save. Your previous CV is unchanged. Copy your edits before closing.';
         panel.scrollTop = 0;
