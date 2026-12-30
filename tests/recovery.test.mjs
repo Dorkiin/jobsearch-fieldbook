@@ -10,7 +10,7 @@ function restore(t, data) {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => raw } });
   t.after(() => Reflect.deleteProperty(globalThis, 'localStorage'));
   const state = loadWorkspace();
-  const ui = createSession(state, {});
+  const ui = createSession({});
   for (const view of ['profile', 'jobs', 'discover']) createViews({ ...ui, view }, state, 'personal', true, false).render();
   return state;
 }

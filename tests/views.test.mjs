@@ -12,7 +12,7 @@ function freeze(value) {
 test('renders all three workspaces without a DOM or input mutations', () => {
   const state = freeze(structuredClone(examples));
   for (const view of ['profile', 'jobs', 'discover']) {
-    const ui = freeze({ ...createSession(state, {}), view });
+    const ui = freeze({ ...createSession({}), view });
     const page = createViews(ui, state, 'demo', false, false);
     assert.match(page.render(), /Example workspace/);
     assert.equal(page.render(), page.render());

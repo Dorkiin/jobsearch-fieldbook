@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
   const page = await browser.newPage();
+  page.setDefaultTimeout(4500);
   const errors = [];
   browser.on('context', context => context.on('weberror', event => errors.push(event.error().message)));
   page.on('pageerror', error => errors.push(error.message));
@@ -17,7 +18,7 @@ try {
     const jobs = ['Designer', 'Analyst'].map(role => ({ ...job, role, feedId: role, languageEvidence: 'confirmed' }));
     localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ thinkcell: { jobs, checkedAt: new Date() } }));
   });
-  await page.goto(new URL('../dist/Fieldbook.html', import.meta.url).href);
+  await page.goto(process.env.FIELDBOOK_TEST_URL || new URL('../dist/Fieldbook.html', import.meta.url).href);
   await page.locator('nav [data-view="discover"]').first().click();
   await page.locator('#live-query').fill('analyst');
   assert.equal(await page.locator('[data-live-option]').count(), 1);
@@ -42,6 +43,11 @@ try {
   await button('Interview prep').click();
   await page.locator('#interview-round').selectOption('Technical');
   const matched = await page.getByText('2 reports matched from the saved index').count();
+  await page.locator('[data-action=review-practice-brief]').click();
+  assert.match(await page.locator('dialog textarea').inputValue(), /Actual draft/);
+  await page.locator('[data-action=copy-brief]').click();
+  await page.locator('dialog [role=status]').getByText(/Brief selected/).waitFor();
+  await page.locator('dialog [data-action=cancel]').click();
   await page.locator('#interview-round').selectOption('Unspecified');
   assert.equal(await page.getByText('No matching reports in the pilot index.').count(), 1);
   await button('Tracker').click();
@@ -246,21 +252,86 @@ try {
   await second.locator('[data-action=personal]').click();
   await second.getByText(/Read-only. Another tab/).waitFor();
   await second.locator('nav [data-view=profile]').click();
+  await first.evaluate(() => {
+    const key = 'jobsearch-fieldbook.v1.personal';
+    const data = JSON.parse(localStorage.getItem(key));
+    data.profile.cv.name = 'Final snapshot';
+    localStorage.setItem(key, JSON.stringify(data));
+  });
   await first.close();
   await second.locator('[data-cv-profile=name]:enabled').waitFor();
-  assert.equal(await nameInput(second).inputValue(), 'Personal writer');
+  assert.equal(await nameInput(second).inputValue(), 'Final snapshot');
   await nameInput(second).fill('New owner');
   await flush(second);
   assert.equal(await saved(second), 'New owner');
   await context.close();
 
+  const history = await browser.newContext();
+  history.setDefaultTimeout(5000);
+  await history.addInitScript(() => {
+    if (location.href === 'about:blank') return;
+    window.fetch = async () => Response.json({ jobs: [] });
+    const key = 'jobsearch-fieldbook.v1.personal';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+      profile: { achievements: [] },
+      jobs: ['Alpha', 'Beta'].map(id => ({ id, role: id, company: 'Company', stage: 'Saved' })),
+    }));
+  });
+  const owner = await history.newPage();
+  const reader = await history.newPage();
+  await owner.goto(page.url());
+  await nameInput(owner).fill('Before history');
+  await flush(owner);
+  await reader.goto(page.url());
+  await reader.getByText(/Read-only. Another tab/).waitFor();
+  await reader.locator('nav [data-view=jobs]').click();
+  await reader.locator('[data-job=Beta]').click();
+  await reader.locator('[data-action=back-to-list]').click();
+  await reader.locator('[data-job=Beta]').click();
+  await reader.locator('[data-panel=interview]').first().click();
+  await nameInput(owner).fill('After edit');
+  await flush(owner);
+  await reader.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'jobsearch-fieldbook.v1.personal' })));
+  assert.equal(await reader.locator('.role-title h2').innerText(), 'Beta');
+  await reader.locator('#interview-round').waitFor();
+  await owner.getByText('Paste an existing CV', { exact: true }).click();
+  await owner.locator('#master-cv-text').fill('Still drafting');
+  await owner.locator('nav [data-view=jobs]').click();
+  await owner.locator('[data-action=add]').click();
+  await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  await reader.locator('#interview-round:enabled').waitFor();
+  await owner.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await owner.getByText(/Read-only. Another tab/).waitFor();
+  assert.equal(await owner.locator('dialog[open]').count(), 0);
+  await owner.locator('nav [data-view=profile]').click();
+  assert.equal(await owner.locator('#master-cv-text').inputValue(), 'Still drafting');
+  await reader.locator('nav [data-view=discover]').click();
+  const feedCopy = tab => tab.evaluate(() => localStorage.getItem('jobsearch-fieldbook.v1.live-feeds'));
+  await reader.waitForFunction(() => localStorage.getItem('jobsearch-fieldbook.v1.live-feeds') !== null);
+  await reader.close();
+  await owner.locator('#master-cv-text:enabled').waitFor();
+  assert.equal(await owner.locator('#master-cv-text').inputValue(), 'Still drafting');
+  await owner.locator('nav [data-view=discover]').click();
+  for (let i = 0; i < 2; i++) {
+    await owner.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
+    const before = await feedCopy(owner);
+    await owner.locator('[data-action=refresh-live]').click();
+    await owner.waitForFunction(raw => localStorage.getItem('jobsearch-fieldbook.v1.live-feeds') !== raw, before);
+  }
+  await history.close();
   const unlocked = await browser.newContext();
   unlocked.setDefaultTimeout(4000);
-  await unlocked.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  await unlocked.addInitScript(() => {
+    Object.defineProperty(navigator, 'locks', { value: undefined });
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined });
+  });
   const a = await unlocked.newPage();
   const b = await unlocked.newPage();
   await Promise.all([a.goto(page.url()), b.goto(page.url())]);
   await a.getByText(/Tab locking is unavailable/).waitFor();
+  await a.locator('[data-editor-section=roles] summary').click();
+  await a.locator('[data-add-cv-entry=roles]').click();
+  await a.locator('[data-cv-field=title]').fill('Engineer');
   await nameInput(a).fill('Saved elsewhere');
   await flush(a);
   await nameInput(b).fill('Keep locally');

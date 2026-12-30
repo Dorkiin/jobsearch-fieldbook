@@ -10,6 +10,9 @@ let generation = 0;
 
 export const damaged = new Set();
 export let saveFailed = false;
+export function onSave(callback) {
+  notify = callback;
+}
 let notify;
 let dirty = false;
 let saveTimer;
@@ -26,11 +29,7 @@ function read(key, fallback) {
 }
 
 export let mode = 'personal';
-export let state = loadWorkspace();
-
-export function onSave(callback) {
-  notify = callback;
-}
+export let state;
 
 function write(key, data) {
   if (localStorage.getItem(keyFor(key)) !== originals.get(key)) return false;
@@ -84,31 +83,23 @@ export function loadWorkspace(workspace = mode) {
   if (!record(data.profile)) damaged.add(workspace);
   const profile = data.profile = { ...fallback.profile, ...(record(data.profile) ? data.profile : {}) };
   profile.achievements = clean(profile.achievements, item => hasId(item) && typeof item.text === 'string');
-  for (const key of ['roles', 'location', 'language', 'basis', 'masterCv', 'cv', 'cvStyle']) {
-    const value = profile[key];
-    if (key === 'cv' || key === 'cvStyle' ? value == null || record(value) : typeof value === 'string' || value === undefined) continue;
+  function check(object, key, valid, replacement = undefined) {
+    if (object[key] === undefined || valid(object[key])) return;
     damaged.add(workspace);
-    profile[key] = fallback.profile[key];
+    object[key] = replacement;
   }
+  for (const key of ['roles', 'location', 'language', 'basis', 'masterCv']) {
+    check(profile, key, value => typeof value === 'string', fallback.profile[key]);
+  }
+  check(profile, 'cvStyle', style => style == null || (record(style) && Object.values(style).every(optionalText)));
+  check(profile, 'cv', value => value == null || record(value));
   const cv = profile.cv;
-  if (profile.cvStyle && !Object.values(profile.cvStyle).every(optionalText)) {
-    damaged.add(workspace);
-    delete profile.cvStyle;
-  }
   if (cv) {
     for (const { key } of cvSections) {
       if (key in cv) cv[key] = clean(cv[key], entry => hasId(entry) && cvEntryFields.every(field => optionalText(entry[field])));
     }
-    if (cv.includePasted != null && typeof cv.includePasted !== 'boolean') {
-      damaged.add(workspace);
-      delete cv.includePasted;
-    }
-    for (const key of ['name', 'email', 'phone', 'location', 'link', 'target', 'summary']) {
-      if (!optionalText(cv[key])) {
-        damaged.add(workspace);
-        delete cv[key];
-      }
-    }
+    check(cv, 'includePasted', value => typeof value === 'boolean');
+    for (const key of ['name', 'email', 'phone', 'location', 'link', 'target', 'summary']) check(cv, key, optionalText);
   }
   if ('savedSearches' in data) data.savedSearches = clean(data.savedSearches, search =>
     hasId(search) && typeof search.name === 'string' && typeof search.query === 'string'
@@ -123,19 +114,16 @@ export function loadWorkspace(workspace = mode) {
   return data;
 }
 
+const conflict = new Error('Another tab changed the saved data. Copy your edits before reloading.');
 export function persist(message = '') {
   clearTimeout(saveTimer);
   saveTimer = undefined;
   try {
     if (waiting || damaged.has(mode)) throw new Error('Incomplete workspace');
-    if (!write(mode, state)) {
-      dirty = saveFailed = true;
-      notify(false, 'Another tab changed the saved data. Copy your edits before reloading.', false, true);
-      return false;
-    }
-  } catch {
+    if (!write(mode, state)) throw conflict;
+  } catch (error) {
     dirty = saveFailed = true;
-    notify(false);
+    notify(false, error === conflict ? conflict : undefined);
     return false;
   }
   const recovered = saveFailed;
@@ -162,6 +150,7 @@ export function leave() {
 }
 
 export function followStorage(key, refresh) {
+  if (key === keyFor('live-feeds')) return refresh(true);
   if (waiting && !dirty && (!key || key === keyFor(mode))) {
     state = loadWorkspace();
     refresh();

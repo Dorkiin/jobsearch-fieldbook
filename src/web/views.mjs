@@ -103,7 +103,6 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'} · ${checked} of ${feeds.length} employers checked in the last hour${partial ? ` · ${partial} partially checked` : ''}${unavailable ? ` · ${unavailable} unavailable` : ''}</p>`;
   }
 
-
   function formatPosted(value) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) || !value ? '' : postedDate.format(date);
@@ -231,7 +230,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function detailView() {
-    const job = state.jobs.find(item => item.id === ui.selected && visibleJobs(ui, state).includes(item));
+    const job = visibleJobs(ui, state).find(item => item.id === ui.selected);
     if (!job) return `<div class="detail-empty"><h2>${state.jobs.length ? 'No jobs to review' : 'Start with a job you’d consider'}</h2>${state.jobs.length ? '' : '<div class="form-actions"><button class="button primary" data-view="discover">Find jobs</button><button class="button text-button" data-action="demo">Explore an example</button></div>'}</div>`;
     const tabs = [['overview', 'Review job'], ['application', 'Tailor CV'], ['apply', 'Apply'], ['interview', 'Interview prep']];
     const sections = { overview, application, apply: applicationHandoff, interview };
@@ -368,16 +367,16 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function reviewPracticeBrief(job) {
     const { markdown, cvSource } = interviewBrief(job);
-    return `<div class="dialog-header"><h2 id="practice-title">Review practice brief</h2>
-      <button type="button" class="button icon-button" data-brief-action="close" aria-label="Close">${icon('close')}</button></div>
+    return `<div class="dialog-header"><h2 id="dialog-title">Review practice brief</h2>
+      <button type="button" class="button icon-button" data-action="cancel" aria-label="Close">${icon('close')}</button></div>
       <div class="dialog-body">
         <p class="muted">${escape(cvSource)} Remove details you want to keep private, and add any work samples you want to discuss. Edits here apply to this export.</p>
         <label class="field">Practice brief (Markdown)<textarea rows="14" autofocus>${escape(markdown)}</textarea></label>
         <p class="muted">Paste the brief into your AI tool or give it the Markdown file. Start a voice session there if available.</p>
         <p class="muted" role="status"></p>
       </div><div class="dialog-footer">
-        <button type="button" class="button secondary" data-brief-action="download">Download Markdown</button>
-        <button type="button" class="button primary" data-brief-action="copy">Copy brief</button>
+        <button type="button" class="button secondary" data-action="download-brief">Download Markdown</button>
+        <button type="button" class="button primary" data-action="copy-brief">Copy brief</button>
       </div>`;
   }
 
@@ -431,7 +430,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           <label class="field">Professional summary<textarea data-cv-profile="summary" rows="3" maxlength="3000">${escape(content.summary)}</textarea></label>
         </details>
         ${cvSections.map(section => cvEditorSection(section, content[section.key] ?? [])).join('')}
-        <details class="cv-edit-section" ${profile.masterCv || ui.masterCvInput ? 'open' : ''}><summary>Paste an existing CV</summary><form id="master-cv-form">
+        <details class="cv-edit-section" ${profile.masterCv || ui.masterCvInput || ui.returnToJobCv ? 'open' : ''}><summary>Paste an existing CV</summary><form id="master-cv-form">
           <div class="field"><label for="master-cv-text">CV text</label><textarea id="master-cv-text" name="masterCv" rows="7" maxlength="40000" placeholder="Paste your experience, education, and skills.">${escape(ui.masterCvInput ?? profile.masterCv)}</textarea></div>
           <label class="practice-check"><input type="checkbox" data-cv-profile="includePasted"${content.includePasted === false ? '' : ' checked'}> Include pasted text in the CV</label>
         <div class="form-actions"><button class="button primary" type="submit">${ui.returnToJobCv ? 'Save CV and return to job' : 'Save master CV'}</button><span class="saved-local" id="master-cv-status">${!saveFailed && ui.masterCvInput === undefined ? 'Stored in this browser as plain text' : 'Unsaved changes'}</span></div></form>

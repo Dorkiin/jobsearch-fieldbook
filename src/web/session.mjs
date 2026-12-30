@@ -24,9 +24,9 @@ export function workspaceSelection(state) {
   };
 }
 
-export function createSession(state, liveCache) {
+export function createSession(liveCache) {
   return {
-    ...workspaceSelection(state),
+    ...workspaceSelection({ jobs: [] }),
     liveCache,
     view: 'profile',
     searchRole: '',
@@ -49,6 +49,7 @@ export function openJob(ui, selected, panel) {
   Object.assign(ui, { selected, panel, view: 'jobs', filter: 'All jobs', query: '', mobileDetail: true });
 }
 
+export const recordId = () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
 const freshnessMs = 60 * 60 * 1000;
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
 
@@ -82,7 +83,7 @@ export function prepareJob(input, destination) {
   const max = Number(input.salaryMax || input.salaryMin) || null;
   if (input.salaryType !== 'Unknown' && (!min || !max || min > max)) return { error: 'Enter a valid pay amount or range.' };
   const current = destination.jobs.find(job => job.id === input.id);
-  const job = { ...current, ...input, id: current?.id ?? crypto.randomUUID(), stage: current?.stage ?? 'Saved', salaryMin: input.salaryType === 'Unknown' ? null : min, salaryMax: input.salaryType === 'Unknown' ? null : max };
+  const job = { ...current, ...input, id: current?.id ?? recordId(), stage: current?.stage ?? 'Saved', salaryMin: input.salaryType === 'Unknown' ? null : min, salaryMax: input.salaryType === 'Unknown' ? null : max };
   if (!current) job.savedDate = today();
   const duplicate = findDuplicate(destination.jobs, job);
   if (duplicate) return { error: `You already saved ${duplicate.role} at ${duplicate.company}.` };
