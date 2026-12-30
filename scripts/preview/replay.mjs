@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { url } from './mapping.mjs';
+import { url as defaultUrl } from './mapping.mjs';
 
-export async function replay(browser,resources,plans,{answers,file}) {
+export async function replay(browser,resources,plans,{answers,file},url=defaultUrl) {
   const buffer = Buffer.from(file.data,'base64');
   if (buffer.length > 10*1024*1024 || buffer.subarray(0,5).toString() !== '%PDF-' ||
     !/^[^/\\]+\.pdf$/i.test(file.name)) throw Error('Expected PDF');
@@ -48,9 +48,14 @@ export async function replay(browser,resources,plans,{answers,file}) {
     const form = page.locator('form').filter({has:country});
     const rows = plans.filter(p=>p.key!=='country');
     for (const {name,label,key,choices} of rows) {
-      const field = form.locator('#'+name);
+      const field = form.locator('input[id="'+name+'"]');
+      if (/^\d+$/.test(name)) {
+        await form.locator('input[id="'+name+'"]').click();
+        await page.getByRole('option',{name:answers[key],exact:true}).click();
+        continue;
+      }
       const actual = await form.locator('label[for="'+name+'"]').innerText();
-      if (actual.replace(/\s*\*\s*$/,'').trim() !== label) throw Error('Changed label '+key);
+      if (actual.replace(/\s*\*\s*$/,'').trim() !== label.trim()) throw Error('Changed label '+key);
       if (choices.length) {
         await field.click();
         await page.getByRole('option',{name:answers[key],exact:true}).click();
@@ -68,7 +73,7 @@ export async function replay(browser,resources,plans,{answers,file}) {
     });
     if (!digest || !Buffer.from(digest).equals(createHash('sha256').update(buffer).digest())) throw Error('File mismatch');
     for (const {name,key,choices} of rows) {
-      const field = form.locator('#'+name);
+      const field = form.locator('input[id="'+name+'"]');
       const value = choices.length ? await field.evaluate(e=>e.parentElement.parentElement.innerText.trim()) : await field.inputValue();
       if (key==='phone' ? value.replace(/\D/g,'') !== answers.phone.replace(/\D/g,'') : value !== answers[key])
         throw Error('Mismatch '+key);

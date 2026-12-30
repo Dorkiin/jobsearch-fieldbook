@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { applicationQuestions } from '../../src/domain/answers.mjs';
 
 // Explicit declarations by the fictional candidate. Unknown prompts stay unanswered.
-const declarations = new Map([
+export const declarations = new Map([
   ['Do you consent to having your interview(s) recorded by Metaview?', 'No'],
   ['Do you reside in or maintain an established permanent residence in any of the following countries: Cuba, Iran, North Korea, Syria, or the following territories of Ukraine (Luhansk, Donetsk, Crimea)?', 'No']
 ]);

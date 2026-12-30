@@ -781,3 +781,7 @@ input::file-selector-button:hover { background: var(--rule); }
 #application-questions select { min-width: 0; text-overflow: ellipsis; }
 #application-questions button { justify-self: start; }
 #application-questions dt { font-weight: 600; }
+.rehearsal { overflow-wrap: anywhere; }
+.rehearsal :is(select,input,textarea) { min-width: 0; max-width: 100%; }
+.rehearsal :disabled { opacity: 1; color: var(--ink); background: var(--surface-paper); }
+.rehearsal [role=status] { font-size: 15px; }

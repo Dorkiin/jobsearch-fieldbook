@@ -1,3 +1,5 @@
+import { contactHints, rehearse } from './rehearsal.mjs';
+import { plainText } from '../domain/listings.mjs';
 import { answerFor, applicationQuestions, posting, validAnswer } from '../domain/answers.mjs';
 
 // Session-only answers belong to one in-memory job. Never serialize them into the tracker.
@@ -11,13 +13,14 @@ export async function showQuestions(panel, job, profile, save) {
   const url = job.url;
   const {board} = posting(url);
   const id = url.split('/').at(-1);
-  let result;
+  let result, data;
   try {
     const response = await fetch(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs/${id}?questions=true`, {
       credentials:'omit', referrerPolicy:'no-referrer', redirect:'error', signal:AbortSignal.timeout(12000)
     });
     if (!response.ok) throw Error('Unavailable');
-    result = applicationQuestions(url,await response.json());
+    data = await response.json();
+    result = applicationQuestions(url,data);
   } catch {
     panel.textContent = 'Could not verify the questions. Check the employer posting or ';
     const retry = document.createElement('button');
@@ -37,7 +40,8 @@ export async function showQuestions(panel, job, profile, save) {
   const {plans,manual} = result;
   panel.innerHTML = `<h3>Application questions</h3>
     <p class="muted">Answers stay in this browser. Unremembered answers clear on reload. Nothing is sent to the employer.</p>
-    <p role="status"></p><div data-prompts></div>
+    <p role="status"></p>
+    <button class="button primary" type="button" data-rehearse disabled>Preview Greenhouse form</button><div data-prompts></div>
     <details data-optional><summary>Optional questions</summary></details>
     <details><summary>Review answers</summary><dl class="answer-summary"></dl>
     <p>Manage remembered answers in My CV → Application answers.</p></details>`;
@@ -55,6 +59,12 @@ export async function showQuestions(panel, job, profile, save) {
     }
     panel.append(heading,list);
   }
+  const preview=panel.querySelector('[data-rehearse]');
+  const hints=contactHints(profile.cv);
+  preview.onclick=()=>{
+    if (!preview.disabled && panel.isConnected && job.url===url)
+      rehearse(panel,job,profile,data,plans,reviewed.get(panel));
+  };
   const forms = new Map();
   function refresh() {
     const answers = {};
@@ -97,7 +107,8 @@ export async function showQuestions(panel, job, profile, save) {
     optional.hidden = !optional.querySelector('form');
     panel.querySelector('[role=status]').textContent = remaining
       ? remaining + ' required ' + (remaining === 1 ? 'answer' : 'answers') + ' left in Fieldbook.'
-      : 'Check the employer form for any remaining steps.';
+      : 'Preview your answers and check any remaining steps.';
+    preview.disabled=!!remaining || !data.company_name || !data.title;
     summary.parentElement.hidden = !summary.childElementCount;
     reviewed.set(panel,Object.freeze(answers));
   }
@@ -117,6 +128,18 @@ export async function showQuestions(panel, job, profile, save) {
     } else if (control instanceof HTMLInputElement) {
       control.type = plan.type;
       control.maxLength = 300;
+    }
+    const description=data.questions.find(q=>q.fields[0].name===plan.name)?.description;
+    if (description) {
+      const help=document.createElement('small');
+      help.textContent=plainText(description);
+      field.append(help);
+    }
+    if (key && hints[key] && !choices.length) {
+      control.value=hints[key];
+      const hint=document.createElement('small');
+      hint.textContent='From your CV · Check before confirming';
+      field.append(hint);
     }
     control.name = 'value';
     control.required = true;

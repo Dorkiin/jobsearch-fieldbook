@@ -1,3 +1,4 @@
+import { rememberOriginal } from './rehearsal.mjs';
 import { showQuestions } from './questions.mjs';
 import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
@@ -300,7 +301,7 @@ export async function click(event) {
   if (action === 'import-cv') {
     const profile = state.profile;
     const replacing = Boolean(ui.masterCvInput || profile.masterCv || profile.cv?.importSource || cvText(cvDocument(profile)));
-    return importDialog(profile, replacing, ({ cv, masterCv }) => {
+    return importDialog(profile, replacing, ({ cv, masterCv },file) => {
       if (waiting || damaged.has(mode) || state.profile !== profile) return false;
       state.profile = { ...profile, cv, masterCv };
       if (profile.answers) state.profile.answers = profile.answers.map(row => ({ ...row, confirmed: false }));
@@ -308,6 +309,7 @@ export async function click(event) {
         state.profile = profile;
         return false;
       }
+      rememberOriginal(state.profile,file);
       ui.masterCvInput = undefined;
       render('[data-action="import-cv"]');
       return true;

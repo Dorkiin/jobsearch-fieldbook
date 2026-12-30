@@ -1,4 +1,12 @@
-# Offline application rehearsal
+# Website rehearsal
+
+In My CV, import a PDF. In Tracker, choose a saved Greenhouse vacancy and open Apply. Confirm required answers and choose Preview Greenhouse form. The browser builds a local form from public Greenhouse questions. It never opens a submission route. No extension, model or candidate-side installation is required.
+
+The PDF stays in memory for the imported profile. Select it again after reload, or select a separately exported tailored PDF. Check the filename before review. The file fingerprint identifies the chosen bytes. It does not validate the contents. A city entered locally still needs the employer’s lookup.
+
+Maintainers can run `npm run verify:rehearsal` with Chrome and Node 22.13+ while the three test roles are open. This online regression reads public questionnaires and assets. A fictional applicant tests the built site, then Playwright verifies the resulting answers and PDF against isolated offline copies of the employer forms. No submissions. The test deliberately fails if a role closes or the contract changes.
+
+## Earlier offline tooling
 
 Run from the repo root with Node 22.13+, npm ci and Google Chrome.
 
