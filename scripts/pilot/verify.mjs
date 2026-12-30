@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { zipSync, strToU8 } from 'fflate';
+import { sandbox } from './executor.mjs';
+import { qualify } from './model.mjs';
+import { examples } from '../../src/web/demo.mjs';
+
+const lines = ['Robin Example', 'robin@example.invalid', 'Experience',
+  '2024-2026', 'Analyst @ Example Studio', '- Built SQL models with business teams.',
+  '- Added data quality checks.', '- Edited newsletters.', '2019', 'Writer @ Elm Studio', '- Reviewed manuscripts.', 'Skills', 'SQL, Python'];
+
+function office(word) {
+  const xml = '<body>'+lines.map(line=>'<p><t>'+line+'</t></p>').join('')+'</body>';
+  return Buffer.from(zipSync({[word ? 'word/document.xml' : 'content.xml']:strToU8(xml)}));
+}
+
+export async function verify(page, browser, db) {
+  const generator = await browser.newPage();
+  await generator.setContent('<pre>' + lines.join('\n') + '</pre>');
+  const pdf = await generator.pdf();
+  await generator.close();
+  assert.match(qualify(examples.profile, examples.jobs[2], ''), /Unknown[\s\S]*Below floor/);
+  const button = name => page.getByRole('button', { name, exact: true });
+  const start = performance.now();
+  const modal = page.locator('dialog[open]');
+  for (const [ext,buffer] of Object.entries({docx:office(true),odt:office(false),pdf})) {
+    await page.locator('[data-action=import-cv]').click();
+    await modal.locator('input[type=file]').setInputFiles({name:'fiction.'+ext,mimeType:'application/octet-stream',buffer});
+    const roles = modal.locator('[data-editor-section=roles] [data-cv-entry]');
+    assert.equal(await roles.first().locator('[data-cv-field=title]').inputValue(),'Analyst');
+    assert.equal(await roles.count(),2);
+    assert.equal(await roles.last().locator('[data-cv-field=organisation]').inputValue(),'Elm Studio');
+    const role = roles.first();
+    assert.equal(await role.locator('[data-cv-field=organisation]').inputValue(),'Example Studio');
+    assert.equal(await role.locator('[data-cv-field=dates]').inputValue(),'2024-2026');
+    assert.match(await modal.locator('.import-preview pre').textContent(),/Analyst @ Example Studio/);
+    if (ext !== 'pdf') await modal.locator('[data-cancel]').click();
+    else {
+      page.once('dialog', d=>d.accept());
+      await modal.locator('[data-confirm]').click();
+    }
+  }
+  await page.reload();
+  assert.equal(await page.locator('[data-cv-profile=name]').inputValue(), 'Robin Example');
+  await button('Tracker').click();
+  await button('Analytics Engineer').click();
+  await button('Tailor CV').click();
+  await page.locator('[name=cvLine]').first().evaluate(el=>{el.closest('details').open=true;});
+  assert.equal(await page.locator('[name=cvLine]').count(),4);
+  await page.locator('[name=cvLine]').nth(2).uncheck();
+  await page.locator('.cv-choice').filter({hasText:'Writer'}).locator('[name=cvItem]').uncheck();
+  await button('Start with my CV').click();
+  const draft = await page.getByLabel('CV draft').inputValue();
+  assert.ok(!/newsletters|Elm Studio|manuscripts/.test(draft));
+  assert.ok(draft.includes('Example Studio'));
+  for (const line of lines.slice(5,7)) assert.ok(draft.includes(line));
+  await page.locator('[name=claimChecked]').check();
+  await button('Apply').click();
+  await button('Write cover letter').click();
+  const letter = 'Dear Linden Market team,\n\n' + lines[5].slice(2) + '\n\nRobin Example';
+  await page.locator('[name=coverLetter]').fill(letter);
+  await button('Back to application').click();
+  await button('Review & submit in sandbox').click();
+  assert.equal(await modal.getByText(letter, { exact: true }).count(), 1);
+  assert.match(await modal.locator('details').filter({hasText:'Source evidence'}).textContent(),/Analyst @ Example Studio/);
+  const review = await modal.innerText();
+  assert.equal(review.match(/Review evidence/g)?.length, 3);
+  assert.ok(review.includes('Meets floor') && review.includes('Location · Berlin'));
+  assert.ok(review.includes(lines[5]) && review.includes(lines[6]));
+  assert.equal(draft.split('\n').filter(line => line.startsWith('-')).length, 2);
+  await modal.getByLabel('First name').fill('Robin');
+  await modal.getByLabel('Last name').fill('Example');
+  await modal.locator('select').selectOption('No');
+  assert.match(await modal.innerText(), /requirement unmet/);
+  assert.ok(await button('Submit to sandbox').isDisabled());
+  await modal.locator('select').selectOption('Yes');
+  const approval = modal.locator('input[type=checkbox]');
+  await approval.check();
+  await modal.getByLabel('First name').fill('R');
+  assert.ok(await button('Submit to sandbox').isDisabled());
+  await modal.getByLabel('First name').fill('Robin');
+  await approval.check();
+  const prepared = performance.now();
+  await button('Submit to sandbox').click();
+  await modal.getByText(/^Confirmed /).waitFor();
+  console.log({ preparationMs: Math.round(prepared-start), executionMs: Math.round(performance.now()-prepared) });
+  await button('Close').click();
+  await page.reload();
+  const job = await page.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).jobs[0]);
+  assert.equal(job.stage, 'Applied');
+  assert.equal(job.submitted, draft);
+  assert.equal(job.coverLetter, letter);
+  assert.equal(db.prepare('SELECT count(*) n FROM receipts').get().n, 1);
+  const packet = { id: 'linden', company: 'Linden Market', role: 'Analytics Engineer',
+    first_name: 'Robin', last_name: 'Example', email: 'robin@example.invalid', hybrid: 'Yes', resume: draft, cover_letter: 'Example letter' };
+  for (const fault of ['challenge', 'lost', 'unknown', '']) {
+    const test = sandbox(browser, ':memory:');
+    try {
+      const result = await test.submit(packet, fault);
+      console.log(fault || 'normal', result);
+      if (fault === 'challenge') {
+        assert.match(result, /Manual review/);
+        assert.equal(test.db.prepare('SELECT count(*) n FROM attempts').get().n, 0);
+      } else {
+        assert.match(result, fault === 'unknown' ? /^Uncertain/ : /^Confirmed/);
+        assert.match(await test.submit({ ...packet, resume: 'revision' }), /^Already attempted/);
+        assert.equal(test.db.prepare('SELECT count(*) n FROM receipts').get().n, fault === 'unknown' ? 0 : 1);
+      }
+    } finally { test.db.close(); }
+  }
+}

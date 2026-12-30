@@ -147,7 +147,13 @@ export function mapCv(source, makeId, wraps = new Set()) {
         (cv.roles ??= []).push(entry);
         const plain = text => text && text.length < 90 && !bullet.test(text) && !dateStart.test(text)
           && !headingFor(text) && !/[.!?:]$/.test(text);
-        if (plain(following) && plain(third) && !separator.test(following) && !separator.test(third)) {
+        // A date on its own can precede an explicit "role at employer" header.
+        const paired = plain(following) && /^(.+?)\s+(?:@|at)\s+(.+)$/i.exec(following);
+        if (paired && !separator.test(paired[1]) && !separator.test(paired[2]) && !dateStart.test(paired[2])) {
+          entry.title = paired[1];
+          entry.organisation = paired[2];
+          skipThrough = index + 1;
+        } else if (plain(following) && plain(third) && !separator.test(following) && !separator.test(third)) {
           entry.title = following;
           entry.organisation = third;
           skipThrough = index + 2;
@@ -229,16 +235,23 @@ export function groundedRoles(fragments, labels, makeId) {
   const fail = () => { throw Error('Unverified structure'); };
   if (!Array.isArray(labels) || !fragments.length || labels.length !== fragments.length) fail();
   const roles = [];
+  // A repeated header layout must not silently swap the title and employer.
+  const orders = new Map();
   let role;
   for (const [i, f] of fragments.entries()) {
     const label = labels[i];
     if (f.header) {
       if (!role || role.evidence.header !== f.index) {
+        const order = labels.slice(i,i+3);
+        const dateIndex = order.indexOf('date');
+        if (orders.has(dateIndex) && orders.get(dateIndex) !== order.join()) fail();
+        orders.set(dateIndex,order.join());
         role = {id:makeId(), title:'', organisation:'', dates:'', details:'', evidence:{header:f.index, claims:[]}};
         roles.push(role);
       }
       const key = {title:'title', employer:'organisation', date:'dates'}[label];
       if (!['title','employer','date'].includes(label) || role[key] || dateOnly.test(f.text) !== (label === 'date')) fail();
+      if (label === 'title' && /\b(?:GmbH|AG|LLC|Ltd|Inc|PLC|eG)\.?$/i.test(f.text)) fail();
       role[key] = f.text;
     } else {
       if (!role || !['achievement','continuation'].includes(label) || dateOnly.test(f.text)) fail();
@@ -247,6 +260,8 @@ export function groundedRoles(fragments, labels, makeId) {
         role.details += (role.details.endsWith('-') ? '' : ' ') + f.text;
         role.evidence.claims.at(-1).push(f.index);
       } else {
+        if (role.details && bullet.test(role.details.split('\n').at(-1)) && !/[.!?]$/.test(role.details)
+            && /^\p{Ll}/u.test(f.text)) fail();
         role.details += (role.details ? '\n' : '') + f.text;
         role.evidence.claims.push([f.index]);
       }

@@ -2,6 +2,25 @@
 
 30 December 2026 · Synthetic files only
 
+## Routing and validation retest
+
+The five date-first CVs with explicit role-at-employer lines now parse locally. Repeated headers with conflicting employer and title order, common corporate suffixes in titles and suspicious splits inside bullet sentences trigger manual review. These safeguards cannot catch every plausible reversal.
+
+| Metric | Rules | Local Qwen | GPT-5.4 nano |
+|---|---:|---:|---:|
+| Exact CVs | 45/60 | 56/60 | 59/60 |
+| Original panel | 40/50 | 46/50 | 50/50 |
+| Previously held-out panel | 5/10 | 10/10 | 9/10 |
+| Exact role associations | 135/180 | 168/180 | 177/180 |
+| Intact achievements | 240/315 | 291/315 | 312/315 |
+| Accepted / rejected calls | No calls | 11 / 4 | 14 / 1 |
+| Accepted suggestions with errors | n/a | 0 | 0 |
+| Routed p50 / p95 / max (ms) | n/a | 3500 / 6004 / 6004 | 1959 / 2993 / 2993 |
+
+The retest used the same files and verified identical fallback inputs. Nano reserve case 23 remained editable for review. The previous employer/title reversal no longer entered the structured draft. Nano cost $0.00364155 for this run. Results describe known synthetic regression cases. They cannot establish accuracy on unseen layouts or measure human review time. Qwen is a local benchmark reference. The paid comparison is isolated from the app. Use the normal comparison command without --repeat for this run.
+
+## Earlier comparison before routing changes
+
 Keep local Qwen as the reference for employer and title associations. Nano resolved more CVs across the full panel, but twice reversed the same fresh role. Require candidate review for both.
 
 | Measure | Rules | Local Qwen3 8B | GPT-5.4 nano |

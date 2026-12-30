@@ -3,3 +3,13 @@ dist/
 *.log
 .env
 .env.*
+# Local model credentials, private keys and application records
+*credentials*.json
+*secrets*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.db
+*.db-*

@@ -1,0 +1,39 @@
+# Fieldbook | Application pilot, 30 December 2026
+
+This supersedes earlier MVP notes. Measure qualified applications per candidate-hour. Track interviews per candidate-hour and willingness to pay separately. Neither outcome is established.
+
+## Try it locally
+
+Use Node 22.13+ and Chrome. Run `npm ci`, then `npm run verify:pilot` for a repeatable, isolated test. Run `npm run pilot` for an interactive session.
+
+Only use trusted fictional files. The launcher serves the built Fieldbook UI inside Playwright at a reserved .invalid origin. It intercepts all page requests. The executor uses a separate context with a single fictional Greenhouse-style route. Neither browser has access to employer sites. No external model receives documents.
+
+1. In My CV, import a text PDF, DOCX or ODT. For a test document, save the following as a PDF.
+
+```text
+Robin Example
+robin@example.invalid
+Experience
+2024-2026
+Analyst @ Example Studio
+- Built SQL models with business teams.
+- Added data quality checks.
+- Edited newsletters.
+Skills
+SQL, Python
+```
+
+2. Check the source text and editable mapping. Confirm replacement.
+3. Open Tracker, Analytics Engineer, Tailor CV. In the entry selector omit the newsletter bullet, start with the master CV and review the claims.
+4. Open Apply. Add an optional cover letter and return. Review the employer, evidence, changes, exact attachments and answers. Editing an answer clears approval. Confirm and submit to the sandbox.
+5. Check the receipt and tracker. The manual path remains available. A challenge or unsupported portal requires handoff. An uncertain attempt blocks repeat submission.
+
+The interactive browser workspace disappears on exit. The local fictional-pilot.sqlite audit retains timestamps, a packet digest and the receipt for the single fictional identity across launches. A second attempt is blocked. Automated checks use fresh memory databases.
+
+## Limits and next decision
+
+The test starts with one saved vacancy. It covers one form fixture and zero verified live ATS routes. The matcher checks three explicit evidence patterns plus location, pay and hybrid availability. It cannot establish competence. The sandbox uses Fieldbook’s browser importer, including source comparison, editable roles and individual achievement selection. The test previews DOCX and ODT, cancels both, and takes a PDF through the full workflow. The office tests use minimal XML archives. Scans, legacy DOC, complex layouts, untrusted files and broader parsing accuracy need separate validation. There is no LLM fallback in this pilot.
+
+Before inviting candidates, validate representative documents and an authorized ATS test route. Compare manual and assisted preparation on comparable roles. Record time through confirmation, unsupported routes, corrections, handoffs, duplicate attempts and unconfirmed results. Ask whether candidates would pay for the time saved.
+
+Keep discovery, tracking and CV entry accessible. Review and submit requires explicit approval per application. No autopilot. Retain the nine feeds and existing ingestion safeguards. Evaluate licensed data sources on incremental coverage and cost. Keep total recurring infrastructure at or below $30/month until there are paying customers.

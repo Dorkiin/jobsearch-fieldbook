@@ -70,3 +70,17 @@ test('ordered source spans are mandatory and isolated parts cannot cross a gap',
   assert.throws(()=>spanLabels(fragments,[{...refs[0],value:'new fact'},...refs.slice(1)]));
   assert.deepEqual(fragmentsFor([pending[0],pending[2]]),[]);
 });
+
+test('date-first headers with explicit employer markers need no model', () => {
+  const {cv,pending} = mapCv('Experience\n2023 – Present\nDesigner @ Acorn Labs\n• Led research.\n2019\nWriter at Elm Press', makeId);
+  assert.deepEqual(cv.roles.map(r=>[r.title,r.organisation,r.dates]),[
+    ['Designer','Acorn Labs','2023 – Present'],['Writer','Elm Press','2019']]);
+  assert.equal(pending.length,0);
+});
+
+test('rejects reversed header order, corporate suffix titles and split bullet continuations', () => {
+  const headers = fragmentsFor(['Orchid Studio / Designer / 2022','Atlas / Writer / 2019'].map((line,index)=>({line,index})));
+  assert.throws(()=>groundedRoles(headers,['title','employer','date','employer','title','date'],makeId));
+  assert.throws(()=>groundedRoles(fragmentsFor([{line:'Acorn GmbH / Writer / 2022',index:0}]),['title','employer','date'],makeId));
+  assert.throws(()=>groundedRoles(fragments,['title','date','employer','achievement','achievement'],makeId));
+});
