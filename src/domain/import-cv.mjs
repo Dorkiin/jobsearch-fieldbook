@@ -33,6 +33,10 @@ function entryHeader(line, employerFirst) {
   }
   return { title, organisation: rest };
 }
+const cityCountry = /^[\p{L}\p{M} .’'-]+,\s*(?:UK|USA|UAE|United Kingdom|United States(?: of America)?|Germany|Deutschland|France|Spain|Italy|Portugal|Netherlands|Switzerland|Austria|Poland|Sweden|Norway|Finland|Denmark|Ireland|Belgium|Canada|Australia|New Zealand|Brazil|Mexico|Argentina|South Africa|Kenya|Nigeria|India|Pakistan|China|Singapore|Japan|South Korea|United Arab Emirates)$/iu;
+const cityCode = /^[\p{L}\p{M} .’'-]+,\s*(?:DE|FR|GB|US|AU|CA|IN|BR|JP|ES|PT|IT|NL|CH|AT|PL|SE|NO|FI|DK|ZA|IE|BE|NZ|MX|AR|KE|NG|PK|CN|SG|KR|AE)$/iu;
+const dateOnly = /^(?:(?:\d{1,2}[./-]|[a-zäöü]{3,10}\.?\s+)?(?:19|20)\d{2})(?:\s*[-–—]\s*(?:(?:\d{1,2}[./-]|[a-zäöü]{3,10}\.?\s+)?(?:19|20)\d{2}|present|current|today|heute|jetzt))?$/i;
+const headingFor = line => Object.keys(headings).find(key => headings[key].test(line.replace(/:$/, '')));
 const bullet = /^[-•▪●*]\s*/;
 
 // Keep uncertain text verbatim. Section headers and spacing remain in the comparison copy.
@@ -44,7 +48,7 @@ export function mapCv(source, makeId) {
   let entry;
   let employerFirst = false;
   let group;
-  let tenure;
+  let skipThrough = -1;
   function contact(line) {
     if (bullet.test(line)) { extra.push(line); return; }
     for (const part of line.split(/\s*[|·•\t]\s*/).filter(Boolean)) {
@@ -52,7 +56,7 @@ export function mapCv(source, makeId) {
       if (/^[^\s@]+@[^\s@]+$/.test(part)) key = 'email';
       else if (/^\+?[\d ()/-]{7,}$/.test(part)) key = 'phone';
       else if (/^(https?:\/\/|www\.|linkedin\.com\/|github\.com\/)\S+$/i.test(part)) key = 'link';
-      else if (/^(location|address|standort)\s*:/i.test(part) || /^[\p{L} .'-]+,\s*(Germany|Deutschland|DE)$/iu.test(part)) key = 'location';
+      else if (/^(location|address|standort)\s*:/i.test(part) || cityCountry.test(part) || cityCode.test(part)) key = 'location';
       else if (!cv.name && /^[\p{L}.'’-]+(?: [\p{L}.'’-]+){1,4}$/u.test(part)) {
         key = 'name';
         notes.add('Check the suggested contact details.');
@@ -66,11 +70,12 @@ export function mapCv(source, makeId) {
   const lines = source.split(/\r\n?|\n/).map(row => row.trim()).filter(Boolean);
   for (const [index, line] of lines.entries()) {
     const following = lines[index + 1] || '';
-    const heading = Object.keys(headings).find(key => headings[key].test(line.replace(/:$/, '')));
+    if (index <= skipThrough) continue;
+    const heading = headingFor(line);
     if (heading) {
       section = heading;
       employerFirst = /^earlier experience/i.test(line) || section === 'education';
-      group = tenure = undefined;
+      group = undefined;
       entry = undefined;
     } else if (/^(languages|sprachen):\s+/i.test(line)) {
       section = 'skills';
@@ -87,35 +92,56 @@ export function mapCv(source, makeId) {
         details: split > 0 ? line.slice(split + 2) : line });
     } else {
       const header = entryHeader(line, employerFirst);
-      // A company heading may precede several dated positions. Preserve the
-      // heading as a single unit rather than inferring a new employer per role.
-      if (section === 'roles' && !entry && /^.+ — .+, .+$/.test(line) &&
-          !header.dates && /^\d+ (?:yrs?|years?|mos?|months?)\b/i.test(following)) {
-        group = line;
-        tenure = following;
-        notes.add('Check positions under the shared employer heading. Fill in any blank employer fields.');
+      const third = lines[index + 2] || '';
+      const tenure = /^\d+ (?:yrs?|years?|mos?|months?)\b/i.test(following);
+      const employerHeading = /^.+\s+[—–-]\s+.+, .+$/.test(line);
+      if (section === 'roles' && !bullet.test(line) && employerHeading && !header.dates &&
+          (tenure || group && !bullet.test(following) && dateStart.test(third))) {
+        group = { employer: line, tenure: tenure ? following : '' };
+        entry = undefined;
+        if (tenure) skipThrough = index + 1;
+        notes.add('Check positions under each shared employer heading.');
         continue;
       }
-      if (tenure && !entry && line === tenure && dateStart.test(lines[index + 2] || '')) continue;
+      // A standalone range starts a new block unless a preceding title needs its date.
+      if (section === 'roles' && (!entry || entry.dates) && dateStart.test(line) && dateOnly.test(line)) {
+        group = undefined;
+        entry = { id: makeId(), title: '', organisation: '', dates: line, details: '' };
+        (cv.roles ??= []).push(entry);
+        const plain = text => text && text.length < 90 && !bullet.test(text) && !dateStart.test(text)
+          && !headingFor(text) && !/[.!?:]$/.test(text);
+        if (plain(following) && plain(third) && !separator.test(following) && !separator.test(third)) {
+          entry.title = following;
+          entry.organisation = third;
+          skipThrough = index + 2;
+        } else {
+          if (plain(following) && !separator.test(following)) {
+            entry.title = following;
+            skipThrough = index + 1;
+          }
+          notes.add('Check the date-first experience block. Its title or employer is unclear.');
+        }
+        continue;
+      }
       const datedTitle = header.title && dateStart.test(following);
       const shortHeading = line.length < 90 && !/[.!?]$/.test(line);
       const titleBeforeEmployer = header.title && shortHeading && !group && following.length < 85 && !bullet.test(following)
-        && !/[.!?]$/.test(following) && dateStart.test(lines[index + 2] || '');
+        && !/[.!?]$/.test(following) && dateStart.test(third);
       const next = !bullet.test(line) && (datedTitle || titleBeforeEmployer ||
         header.title && header.dates ||
         shortHeading && header.organisation && (section !== 'roles' || line.includes('|') || /\sat\s/.test(line)) ||
         section !== 'roles' && entry?.details && shortHeading && !header.dates);
       if (!entry || next && (entry.dates || entry.details || entry.organisation && !datedTitle)) {
-        const previous = entry;
         entry = { id: makeId(), title: '', organisation: '', dates: '', details: '' };
         (cv[section] ??= []).push(entry);
         if (!bullet.test(line)) {
           Object.assign(entry, header);
-          if (group && !previous) {
-            entry.organisation = group;
-            if (line === tenure) entry.title = '';
-            entry.details = tenure;
-          } else if (group && datedTitle && !entry.organisation && tenure.includes(line)) entry.organisation = group;
+          if (header.organisation) group = undefined;
+          if (group && (datedTitle || header.title && header.dates)) {
+            entry.organisation = group.employer;
+            entry.details = group.tenure;
+            group.tenure = '';
+          }
           continue;
         }
       }

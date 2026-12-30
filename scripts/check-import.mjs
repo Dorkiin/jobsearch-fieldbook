@@ -1,3 +1,4 @@
+import { dateFirst, grouped } from './cv-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -53,6 +54,22 @@ try {
     await dialog.locator('[data-map]').click();
     assert.match(await dialog.locator('.import-paper').innerText(), /Engineer/);
     await dialog.locator('[data-cancel]').click();
+    for (const source of [dateFirst, grouped]) {
+      await start();
+      await dialog.locator('details summary').first().click();
+      await dialog.locator('textarea').fill(source);
+      await dialog.locator('[data-map]').click();
+      const roles = dialog.locator('[data-editor-section=roles]');
+      const employers = await roles.locator('[data-cv-field=organisation]').evaluateAll(inputs =>
+        inputs.map(input => input instanceof HTMLInputElement && input.value));
+      if (source === dateFirst) {
+        assert.deepEqual(employers, ['Example GmbH', 'Other AG']);
+        assert.equal(await dialog.locator('[data-cv-profile=location]').inputValue(), 'London, UK');
+      } else {
+        assert.deepEqual(employers, ['Example GmbH — Berlin, Germany', 'Example GmbH — Berlin, Germany', 'Other AG — London, UK']);
+      }
+      await dialog.locator('[data-cancel]').click();
+    }
     for (const [ext, buffer] of Object.entries(files)) {
       await start();
       await upload(ext, buffer);
