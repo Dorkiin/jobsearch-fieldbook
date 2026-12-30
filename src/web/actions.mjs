@@ -243,7 +243,6 @@ function updateCvEntries(button, idToRemove) {
   persist();
   details.outerHTML = views().cvEditorSection(section, content[key]);
   const updated = root.querySelector(`[data-editor-section="${key}"]`);
-  if (updated instanceof HTMLDetailsElement) updated.open = true;
   const focus = nextId ? updated.querySelector(`[data-cv-entry="${nextId}"] input`) : updated.querySelector('[data-add-cv-entry]');
   focusElement(focus);
   updateCvPreview();
@@ -387,6 +386,7 @@ const commands = {
     const button = root.querySelector('[data-action=filters]');
     ui.filtersOpen = !ui.filtersOpen;
     button.setAttribute('aria-expanded', String(ui.filtersOpen));
+    if (ui.filtersOpen && narrowScreen.matches) focusElement('#live-filter-form [name=sort]');
     if (!ui.filtersOpen) {
       focusElement(button, { preventScroll: true });
       button.scrollIntoView({ block: 'nearest' });

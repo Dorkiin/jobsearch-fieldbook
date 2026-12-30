@@ -199,7 +199,7 @@ try {
   await recovery.getByRole('button', { name: 'Developer' }).waitFor();
   await recovery.locator('[data-view=discover]').first().click();
   assert.equal(await recovery.locator('#saved-search option').count(), 2);
-  await recovery.locator('[data-action=filters]').click();
+  await recovery.locator('[aria-controls=extra-filters]').click();
   const terms = recovery.locator('[name=include]');
   await terms.fill('unfinished');
   await recovery.evaluate(() => document.dispatchEvent(new Event('release')));
@@ -230,7 +230,7 @@ try {
   });
   await name.fill('Unsaved');
   await recovery.getByText(/changes could not be saved/i).first().waitFor();
-  await recovery.getByText('Paste an existing CV', { exact: true }).click();
+  await recovery.getByText('Paste a CV', { exact: true }).click();
   await recovery.locator('#master-cv-text').fill('Unsaved text');
   await recovery.locator('#master-cv-form button').click();
   await recovery.locator('#master-cv-text').fill('Other');
@@ -384,7 +384,7 @@ try {
   await reader.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'jobsearch-fieldbook.v1.personal' })));
   assert.equal(await reader.locator('.role-title h2').innerText(), 'Beta');
   await reader.locator('#interview-round').waitFor();
-  await owner.getByText('Paste an existing CV', { exact: true }).click();
+  await owner.getByText('Paste a CV', { exact: true }).click();
   await owner.locator('#master-cv-text').fill('Still drafting');
   await owner.locator('nav [data-view=jobs]').click();
   await owner.locator('[data-action=add]').click();
@@ -419,7 +419,7 @@ try {
   const b = await unlocked.newPage();
   await Promise.all([a.goto(page.url()), b.goto(page.url())]);
   await a.getByText(/Tab locking is unavailable/).waitFor();
-  await a.locator('[data-editor-section=roles] summary').click();
+  assert.ok(await a.locator('[data-add-cv-entry=roles]').isVisible());
   await a.locator('[data-add-cv-entry=roles]').click();
   await a.locator('[data-cv-field=title]').fill('Engineer');
   await nameInput(a).fill('Saved elsewhere');

@@ -99,14 +99,14 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<form id="live-filter-form">
       <div class="search-strip">
         <input id="live-query" type="search" aria-label="Job title or company" value="${escape(ui.liveQuery)}" placeholder="Search jobs">
-        <button type="button" data-action="filters" aria-expanded="${ui.filtersOpen}" aria-controls="extra-filters">
-          <span class="desktop-label">All filters</span><span class="phone-only">Sort and filter</span>
-        </button>
-      </div>
       <div class="quick-filters">
         ${field('sort', 'Sort', [['newest', 'Newest first'], ['highest', 'Highest salary first'], ['lowest', 'Lowest salary first']])}
         ${field('days', 'Date posted', [['', 'Any date'], ['1', 'Past day'], ['7', 'Past week'], ['14', 'Past two weeks'], ['30', 'Past month']])}
         <label class="field"><span>Salary range reaches (€ / year)</span><input name="salary" type="number" min="0" step="1000" value="${escape(ui.liveFilters.salary)}" placeholder="Pay reaches (€)"></label>
+      </div>
+        <button type="button" data-action="filters" aria-expanded="${ui.filtersOpen}" aria-controls="extra-filters">
+          <span class="desktop-label">All filters</span><span class="phone-only">Sort and filter</span>
+        </button>
       </div>
       <div class="advanced-filters" id="extra-filters">
         <label class="live-option"><input name="disclosed" type="checkbox"${ui.liveFilters.disclosed ? ' checked' : ''}> Salary listed</label>
@@ -483,13 +483,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function profileView() {
     const tabs = [['master', 'Content'], ['preview', 'Preview'], ['checks', 'Checks'], ['match', 'Job match'], ['letter', 'Cover letter']];
-    const mobileLabels = { match: 'Match', letter: 'Letter' };
     const sections = { master: cvEditor, preview: cvPreview, checks: cvChecks, match: jobMatchView, letter: coverLetterView };
     return `${ui.returnToJobCv ? `<button class="button text-button" data-action="back-to-job-cv">${icon('arrow-left')} Back to job CV</button>` : ''}
     ${ui.letterOrigin && ui.cvSection === 'letter' ? `<button class="button text-button" data-action="back-from-cover-letter">${icon('arrow-left')} Back to application</button>` : ''}
     <header class="page-heading cv-page-heading"><div><h1>My CV</h1></div>
       ${ui.cvSection === 'master' ? '<button class="button secondary phone-only" data-action="paste-cv">Paste CV</button>' : ''}</header>
-    <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${ui.cvSection === id ? ' active' : ''}" aria-label="${label}" data-cv-section="${id}"${ui.cvSection === id ? ' aria-current="page"' : ''}>${mobileLabels[id] ? `<span class="desktop-label">${label}</span><span class="phone-only">${mobileLabels[id]}</span>` : label}</button>`).join('')}</nav>
+    <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${ui.cvSection === id ? ' active' : ''}" aria-label="${label}" data-cv-section="${id}"${ui.cvSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
     ${sections[ui.cvSection]()}`;
   }
 
@@ -520,12 +519,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const fields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['location', 'Location'], ['link', 'Portfolio or profile URL'], ['target', 'Target title']];
     return `<div class="cv-builder">
       <div class="profile-panel master-cv">
-        <details class="cv-edit-section" open><summary>Contact and profile</summary>
+        <section class="cv-section"><h3>Contact and profile</h3><div><div class="joined">
           <div class="two">${fields.map(([id, label]) => `<label class="field">${label}<input data-cv-profile="${id}" ${keyboards[id] ? `inputmode="${keyboards[id]}" autocomplete="${id === 'name' ? 'name' : keyboards[id]}"` : ''} maxlength="240" value="${escape(content[id])}"></label>`).join('')}</div>
           <label class="field">Professional summary<textarea data-cv-profile="summary" rows="3" maxlength="3000">${escape(content.summary)}</textarea></label>
-        </details>
+        </div></div></section>
         ${cvSections.map(section => cvEditorSection(section, content[section.key] ?? [])).join('')}
-        <details class="cv-edit-section" ${profile.masterCv || ui.masterCvInput || ui.returnToJobCv ? 'open' : ''}><summary>Paste an existing CV</summary><form id="master-cv-form">
+        <details class="paste-section" ${profile.masterCv || ui.masterCvInput || ui.returnToJobCv ? 'open' : ''}><summary>Paste a CV</summary><form id="master-cv-form">
           <div class="field"><label for="master-cv-text">CV text</label><textarea id="master-cv-text" name="masterCv" rows="7" maxlength="40000" placeholder="Paste your experience, education, and skills.">${escape(ui.masterCvInput ?? profile.masterCv)}</textarea></div>
           <label class="practice-check"><input type="checkbox" data-cv-profile="includePasted"${content.includePasted === false ? '' : ' checked'}> Include pasted text in the CV</label>
         <div class="form-actions"><button class="button primary" type="submit">${ui.returnToJobCv ? 'Save CV and return to job' : 'Save master CV'}</button><span class="saved-local" id="master-cv-status">${!saveFailed && ui.masterCvInput === undefined ? 'Stored in this browser as plain text' : 'Unsaved changes'}</span></div></form>
@@ -535,11 +534,11 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     </div>
     <div class="cv-extras">
       <details class="profile-panel cv-achievements"><summary>Reusable achievements</summary><p class="muted">Save examples you can use when tailoring or preparing for an interview.</p>
-        <ul class="achievement-list">${profile.achievements.map(item => `<li>${escape(item.text)}<button class="button icon-button" aria-label="Remove achievement" data-remove-evidence="${escape(item.id)}">${icon('close')}</button></li>`).join('')}</ul>
+        <ul class="achievement-list">${profile.achievements.map(item => `<li>${escape(item.text)}<button class="button text-button" aria-label="Remove achievement" data-remove-evidence="${escape(item.id)}">Remove</button></li>`).join('')}</ul>
         <form id="evidence-form"><label class="field">New achievement<textarea name="text" rows="4" required maxlength="1000"></textarea></label><button class="button secondary" type="submit">Add achievement</button></form>
       </details>
     <details class="profile-panel cv-preferences"><summary>Job preferences</summary><form id="profile-form">
-      <label class="field">Target roles<input name="roles" value="${escape(profile.roles)}"></label>
+      <label class="field">Target roles<textarea name="roles" rows="2">${escape(profile.roles)}</textarea></label>
       <label class="field">Location<input name="location" value="${escape(profile.location)}"></label>
       <label class="field">Working language<input name="language" value="${escape(profile.language)}"></label>
       <div class="two"><label class="field">Minimum annual pay (€)<input type="number" min="0" step="1" name="floor" value="${profile.floor || ''}"></label><label class="field">Pay basis<select name="basis">${options(salaryBases.slice(1), profile.basis)}</select></label></div>
@@ -547,15 +546,15 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function cvEditorSection(section, entries) {
-    return `<details class="cv-edit-section" data-editor-section="${section.key}"${entries.length ? ' open' : ''}>
-      <summary>${section.label}</summary>
-      ${entries.map((entry, index) => `<fieldset class="cv-entry" data-cv-entry="${escape(entry.id)}"><legend>${section.label} entry ${index + 1}</legend>
+    return `<section class="cv-section" data-editor-section="${section.key}">
+      <h3>${section.label}</h3><div>
+      ${entries.map((entry, index) => `<fieldset class="cv-entry" data-cv-entry="${escape(entry.id)}"><legend>${section.label} entry ${index + 1}</legend><div class="joined">
         <div class="two">${section.fields.slice(0, 3).map((label, field) => label ? `<label class="field">${label}<input data-cv-field="${cvEntryFields[field]}" maxlength="240" value="${escape(entry[cvEntryFields[field]])}"></label>` : '').join('')}</div>
         <label class="field">${section.fields[3]}<textarea data-cv-field="details" rows="3" maxlength="5000"${['roles', 'projects'].includes(section.key) ? ' placeholder="One achievement per line"' : ''}>${escape(entry.details)}</textarea></label>
-        <button class="button text-button" type="button" data-remove-cv-entry="${escape(entry.id)}">Remove entry</button>
+        </div><button class="button text-button" type="button" data-remove-cv-entry="${escape(entry.id)}">Remove entry</button>
       </fieldset>`).join('')}
-      <button class="button secondary" type="button" data-add-cv-entry="${section.key}">${icon('plus')} ${section.add}</button>
-    </details>`;
+      <button class="button text-button" type="button" data-add-cv-entry="${section.key}">${section.add}</button>
+    </div></section>`;
   }
 
   function cvPaper(doc = cvDocument(state.profile)) {
