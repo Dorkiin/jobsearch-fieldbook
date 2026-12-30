@@ -46,6 +46,8 @@ export function sandbox(browser, path) {
     if (previous) return 'Already attempted. ' + reconcile(key);
     const fields = { first_name, last_name, email, resume, cover_letter, hybrid };
     const context = await browser.newContext({ serviceWorkers: 'block' });
+    await context.setOffline(true);
+    let unexpected = false;
     let reserved = false;
     try {
       await context.route('**/*', async route => {
@@ -59,6 +61,7 @@ export function sandbox(browser, path) {
           db.prepare('INSERT OR IGNORE INTO receipts VALUES (?,?,?)').run(key, receipt, digest);
           if (fault !== 'lost') return route.fulfill({ body: receipt });
         }
+        if (fault !== 'lost' && fault !== 'unknown') unexpected = true;
         return route.abort();
       });
       const page = await context.newPage();
@@ -84,6 +87,7 @@ export function sandbox(browser, path) {
       if (!reserved) return 'Manual review required. Form unavailable.';
     } finally {
       await context.close();
+      if (unexpected) throw Error('Unexpected sandbox request');
     }
     return reconcile(key);
   }

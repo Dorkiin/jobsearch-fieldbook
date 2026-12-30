@@ -38,6 +38,7 @@ function reviewPacket(store, job, master, execute, render) {
   const snapshot = () => JSON.stringify([store.state.profile, store.state.jobs.find(j => j.id === job.id)]);
   const initial = snapshot();
   add(dialog, 'h3', job.company + ' · ' + job.role + ' · #101');
+  add(dialog, 'p', 'Offline test destination · https://greenhouse.invalid/linden/jobs/101');
   add(dialog, 'p', job.location + ' · Hybrid · €88,000 to €102,000 base');
   add(dialog, 'p', job.mustHaves);
   add(dialog, 'p', qualify(profile, job, job.application)).style.whiteSpace = 'pre-wrap';
@@ -120,4 +121,47 @@ export function mount(store, render, master, execute, reference) {
       add(section, 'p', 'A reviewed draft is required for sandbox submission.');
     } else button(section, 'Review & submit in sandbox', () => reviewPacket(store, job, master(store.state.profile), execute, render));
   }).observe(root, { childList: true, subtree: true });
+}
+
+export function privacy(store, endSession) {
+  function controls() {
+    const dialog = modal('Local test session');
+    add(dialog,'p','Use fictional details only. Do not enter real names, contact details or sensitive information.');
+    add(dialog,'p','Your CV, edits, tracker and recovery copies stay in this temporary browser. The fictional employer runs on this computer. No live jobs, cloud AI or employer submissions.');
+    add(dialog,'p','Review and correct fields in My CV. Closing the session clears the workspace and mock receipts. Exported files, source documents and clipboard copies remain under your control.');
+    button(dialog,'Continue',()=>dialog.close());
+    button(dialog,'Export active workspace',()=>{
+      if (!store.state || !store.flushChanges()) {
+        add(dialog,'p','Save failed. Copy your edits before closing.');
+        return;
+      }
+      const file = new Blob([JSON.stringify(store.state,null,2)],{type:'application/json'});
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = 'fieldbook-workspace.json';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    });
+    button(dialog,'Erase and close',()=>{
+      if (confirm('Erase this entire session including drafts, backups and mock receipts?')) endSession();
+    });
+  }
+  const root = document.querySelector('#app');
+  new MutationObserver(()=>{
+    const nav = root.querySelector('nav');
+    if (!nav || nav.querySelector('[data-privacy]')) return;
+    nav.querySelector('[data-view=discover]')?.remove();
+    button(nav,'Privacy',controls).dataset.privacy = '';
+  }).observe(root,{childList:true});
+  document.addEventListener('click',event=>{
+    if (event.target instanceof Element && event.target.closest('a:not([download]):not([href^="#"]),[data-view=discover]')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      controls();
+    }
+  },true);
+  if (!sessionStorage.getItem('noticeShown')) {
+    controls();
+    sessionStorage.setItem('noticeShown','yes');
+  }
 }

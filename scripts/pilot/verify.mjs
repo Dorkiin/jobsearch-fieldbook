@@ -14,6 +14,8 @@ function office(word) {
 }
 
 export async function verify(page, browser, db) {
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  assert.equal(await page.locator('meta[name=local-cv-assist]').count(),0);
   const generator = await browser.newPage();
   await generator.setContent('<pre>' + lines.join('\n') + '</pre>');
   const pdf = await generator.pdf();
@@ -35,7 +37,7 @@ export async function verify(page, browser, db) {
     assert.match(await modal.locator('.import-preview pre').textContent(),/Analyst @ Example Studio/);
     if (ext !== 'pdf') await modal.locator('[data-cancel]').click();
     else {
-      page.once('dialog', d=>d.accept());
+      page.on('dialog', d=>d.accept());
       await modal.locator('[data-confirm]').click();
     }
   }
@@ -63,6 +65,7 @@ export async function verify(page, browser, db) {
   assert.equal(await modal.getByText(letter, { exact: true }).count(), 1);
   assert.match(await modal.locator('details').filter({hasText:'Source evidence'}).textContent(),/Analyst @ Example Studio/);
   const review = await modal.innerText();
+  assert.ok(review.includes('https://greenhouse.invalid/linden/jobs/101'));
   assert.equal(review.match(/Review evidence/g)?.length, 3);
   assert.ok(review.includes('Meets floor') && review.includes('Location · Berlin'));
   assert.ok(review.includes(lines[5]) && review.includes(lines[6]));
@@ -96,7 +99,7 @@ export async function verify(page, browser, db) {
     const test = sandbox(browser, ':memory:');
     try {
       const result = await test.submit(packet, fault);
-      console.log(fault || 'normal', result);
+      console.log(fault || 'normal', 'checked');
       if (fault === 'challenge') {
         assert.match(result, /Manual review/);
         assert.equal(test.db.prepare('SELECT count(*) n FROM attempts').get().n, 0);
@@ -107,4 +110,36 @@ export async function verify(page, browser, db) {
       }
     } finally { test.db.close(); }
   }
+}
+
+export async function verifyPrivacy(page, second) {
+  await page.getByRole('button',{name:'Privacy',exact:true}).click();
+  const download = page.waitForEvent('download');
+  await page.getByText('Export active workspace',{exact:true}).click();
+  const { readFile } = await import('node:fs/promises');
+  const data = JSON.parse(await readFile(await (await download).path(),'utf8'));
+  assert.equal(data.profile.cv.name,'Robin Example');
+  assert.equal(data.jobs[0].stage,'Applied');
+  await page.getByText('Continue',{exact:true}).click();
+  const storage = tab => tab.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.cookie]));
+  assert.doesNotMatch(await storage(second),/Robin Example|sandboxReceipt/);
+  await second.getByText('Continue',{exact:true}).click();
+  await second.locator('[data-action=import-cv]').click();
+  const dialog = second.locator('dialog[open]');
+  await dialog.locator('summary').first().click();
+  await dialog.locator('textarea').first().fill('Robin Chen\ncase7@example.invalid\nExperience\nAnalyst / 2020 / Vela AG\nBuilt dashboards.');
+  await dialog.locator('[data-map]').click();
+  assert.ok(await dialog.locator('[data-assist]').isDisabled());
+  await dialog.locator('[data-consent]').check();
+  await dialog.locator('[data-assist]').click();
+  await dialog.locator('[data-assist-result=suggested]').waitFor();
+  await dialog.locator('[data-cancel]').click();
+  await page.evaluate(()=>localStorage.setItem('jobsearch-fieldbook.v1.personal.backup.test','fictional'));
+  await page.getByText('Privacy',{exact:true}).click();
+
+  const closed = page.context().waitForEvent('close');
+  await page.getByText('Erase and close',{exact:true}).click();
+  await closed;
+  assert.ok(!second.context().browser().contexts().includes(page.context()));
+  assert.doesNotMatch(await storage(second),/Robin Example|sandboxReceipt|backup.test|case7@/);
 }
