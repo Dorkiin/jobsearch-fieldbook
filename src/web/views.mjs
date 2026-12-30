@@ -58,7 +58,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <div class="layout">
         <a class="skip-link" href="#main-content">Skip to content</a>
         <header class="masthead"><div class="masthead-inner">
-          <button class="brand" data-view="profile" aria-label="Fieldbook home"><span class="brand-mark" aria-hidden="true"></span><span>Fieldbook</span></button>
+          <button class="brand" data-view="profile" aria-label="Fieldbook home">Fieldbook</button>
           <nav aria-label="Workspace" class="navigation">
             ${navButton('profile', 'My CV')}
             ${navButton('jobs', 'Tracker')}
