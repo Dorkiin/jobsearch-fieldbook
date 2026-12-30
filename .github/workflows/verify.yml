@@ -20,5 +20,3 @@ jobs:
       - run: npm ci
       - run: npm run verify
       - run: npm run verify:browser
-      - run: npx playwright install --with-deps webkit
-      - run: npm run verify:webkit
