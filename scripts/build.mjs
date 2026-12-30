@@ -23,11 +23,13 @@ const moduleNames = {
   './workspace.mjs': 'fieldbook-workspace',
   './session.mjs': 'fieldbook-session',
   './views.mjs': 'fieldbook-views',
+  './actions.mjs': 'fieldbook-actions',
   './live.mjs': 'fieldbook-live',
 };
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
+  'fieldbook-actions': inlineModule(await read('web/actions.mjs')),
   'fieldbook-views': inlineModule(await read('web/views.mjs')),
   'fieldbook-session': inlineModule(await read('web/session.mjs')),
   'fieldbook-workspace': inlineModule(await read('web/workspace.mjs')),

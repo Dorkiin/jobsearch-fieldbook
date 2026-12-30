@@ -279,3 +279,15 @@ export function jobsCsv(jobs) {
   ];
   return `\uFEFF${rows.map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
+
+export function coverLetter(job, name) {
+  if (!job.letterWhy?.trim() || !job.letterProof?.trim()) return "";
+  const signOff = ['Kind regards,', name?.trim()].filter(Boolean).join('\n');
+  return [
+    'Dear Hiring Team,',
+    `I’m applying for the ${job.role} role at ${job.company}. ${job.letterWhy.trim()}`,
+    job.letterProof.trim(),
+    'Thank you for considering my application.',
+    signOff,
+  ].join('\n\n');
+}

@@ -11,6 +11,7 @@ const files = new Map([
   ['/workspace.mjs', ['../web/workspace.mjs', 'text/javascript']],
   ['/session.mjs', ['../web/session.mjs', 'text/javascript']],
   ['/views.mjs', ['../web/views.mjs', 'text/javascript']],
+  ['/actions.mjs', ['../web/actions.mjs', 'text/javascript']],
   ['/live.mjs', ['../web/live.mjs', 'text/javascript']],
 ]);
 

@@ -88,3 +88,34 @@ export function prepareJob(input, destination) {
   if (duplicate) return { error: `You already saved ${duplicate.role} at ${duplicate.company}.` };
   return { job, current };
 }
+
+export function saveContact(state, key, entry) {
+  const entries = state[key] ??= [];
+  if (entry.url && !sourceUrl(entry.url)) return 'Enter an HTTP or HTTPS website.';
+  const existing = entries.find(item => item.name.toLowerCase() === entry.name.toLowerCase()
+    && (key === 'companies' || (item.company === entry.company && item.email === entry.email && item.notes === entry.notes)));
+  if (existing && key === 'people') return 'This contact is already saved.';
+  if (existing) Object.assign(existing, entry);
+  else entries.push(entry);
+}
+
+export function removeAchievement(state, removeEvidence) {
+  state.profile.achievements = state.profile.achievements.filter(item => item.id !== removeEvidence);
+  for (const savedJob of state.jobs) {
+    if (savedJob.proof !== removeEvidence) continue;
+    savedJob.proof = '';
+    if (savedJob.rehearsal === 'Rehearsed') savedJob.rehearsal = 'Needs another pass';
+  }
+}
+
+export function stageChange(job, stage) {
+  return stage === 'Applied' && !job.appliedDate ? { stage, appliedDate: today() } : { stage };
+}
+
+export function editJob(job, name, value) {
+  job[name] = value;
+  if (name === 'application') job.claimChecked = false;
+  if (!['requirement', 'proof', 'submitted', 'interview', 'round'].includes(name) || job.rehearsal !== 'Rehearsed') return false;
+  job.rehearsal = 'Needs another pass';
+  return true;
+}
