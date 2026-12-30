@@ -33,7 +33,7 @@ export function render(selector = '') {
   root.innerHTML = views().render();
   if (waiting) {
     dialog.close();
-    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-tracker-view],[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
+    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
   }
   if (selector) focusElement(selector);
 }
@@ -148,6 +148,12 @@ async function saveJob(form) {
   if (switchWorkspace && !await enterWorkspace('personal', destination)) return problem('Personal workspace is busy or changed. Try again.');
   if (ui.view === 'discover') ui.searchOrigin = searchPosition();
   state.jobs = current ? state.jobs.map(item => item.id === job.id ? job : item) : [job, ...state.jobs];
+  if (form.dataset.returnRow) {
+    dialog.close();
+    persist('Job saved');
+    render(`[data-job="${CSS.escape(job.id)}"]`);
+    return;
+  }
   openJob(ui, job.id, current ? ui.panel : form.dataset.tailor ? 'application' : 'overview');
   ui.trackerSection = 'jobs';
   if (form.dataset.tailor) Object.assign(ui, { matchOrigin: true, matchingJobId: job.id });
@@ -266,7 +272,7 @@ export async function click(event) {
   if (!(event.target instanceof Element)) return;
   const button = event.target.closest('button');
   if (!button) return;
-  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, trackerView: nextTrackerView, sortJob } = button.dataset;
+  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
   if (nextView) {
     if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
     Object.assign(ui, { view: nextView, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });
@@ -310,11 +316,17 @@ export async function click(event) {
     Object.assign(ui, { liveFilters: {}, includeUnconfirmed: false, liveDetailOpen: false });
     return render('#live-query');
   }
-  if (nextTrackerSection || nextTrackerView || sortJob) {
+  if (button.dataset.date) {
+    const owner = selectedJob(button.dataset.owner);
+    showDialog(views().showJobForm(owner));
+    if (button.closest('table')) dialog.querySelector('form').dataset.returnRow = 'true';
+    focusElement(dialog.querySelector(`[name="${button.dataset.date}"]`));
+    return;
+  }
+  if (nextTrackerSection || sortJob) {
     if (nextTrackerSection) { ui.trackerSection = nextTrackerSection; ui.directoryOpen = false; }
-    if (nextTrackerView) ui.trackerView = nextTrackerView;
     if (sortJob) ui.trackerSort = { key: sortJob, ascending: ui.trackerSort.key === sortJob ? !ui.trackerSort.ascending : sortJob !== 'salaryMax' };
-    const selector = nextTrackerSection ? `[data-tracker-section="${nextTrackerSection}"]` : nextTrackerView ? `[data-tracker-view="${nextTrackerView}"]` : `[data-sort-job="${sortJob}"]`;
+    const selector = nextTrackerSection ? `[data-tracker-section="${nextTrackerSection}"]` : `[data-sort-job="${sortJob}"]`;
     return render(selector);
   }
   if (action === 'add-directory' || action === 'cancel-directory') {
@@ -661,6 +673,11 @@ export function input(event) {
 export function change(event) {
   const field = event.target;
   if (!(field instanceof HTMLSelectElement || field instanceof HTMLInputElement)) return;
+  if (field.id === 'tracker-view') {
+    ui.trackerView = field.value;
+    ui.mobileDetail = false;
+    return render('#tracker-view');
+  }
   if (field.id === 'mobile-sort') {
     const [key, order] = field.value.split(':');
     ui.trackerSort = { key, ascending: order === 'true' };

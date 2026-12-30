@@ -42,7 +42,7 @@ export function createSession(liveCache) {
     openSearchSites: false,
     cvSection: 'master',
     trackerView: 'table',
-    trackerSort: { key: 'savedDate', ascending: false },
+    trackerSort: { key: 'stage', ascending: true },
   };
 }
 

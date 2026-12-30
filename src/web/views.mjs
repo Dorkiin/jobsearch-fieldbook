@@ -25,6 +25,17 @@ const option = (value, current) => `<option${value === current ? ' selected' : '
 const options = (values, current) => values.map(value => option(value, current)).join('');
 const pill = (text, tone = 'neutral') => `<span class="pill ${tone}">${escape(text)}</span>`;
 
+const stageOrder = ['Interview', 'Applied', 'Shortlisted', 'Saved', 'Passed'];
+const columns = [
+  ['stage', 'Stage', 'By stage', 'Reverse stage order'],
+  ['role', 'Job', 'Job, A to Z', 'Job, Z to A'],
+  ['company', 'Company', 'Company, A to Z', 'Company, Z to A'],
+  ['salaryMax', 'Salary', 'Lowest pay first', 'Highest pay first'],
+  ['savedDate', 'Saved', 'Oldest first', 'Newest first'],
+  ['appliedDate', 'Applied', 'First applied', 'Last applied'],
+  ['followUp', 'Follow-up', 'Earliest follow-up', 'Latest follow-up'],
+];
+
 const postedDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Berlin' });
 
 export function createViews(ui, state, mode, damaged, saveFailed, waiting = false, fallback = false, readable = true) {
@@ -172,37 +183,68 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     }
     const tabs = `<nav class="tabs cv-tabs" aria-label="Tracker workspace">${[['jobs', 'Jobs'], ['people', 'People'], ['companies', 'Companies']].map(([id, label]) => `<button class="tab${ui.trackerSection === id ? ' active' : ''}" data-tracker-section="${id}"${ui.trackerSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
     if (ui.trackerSection !== 'jobs') return `<header class="page-heading"><h1>Tracker</h1></header>${tabs}${trackerDirectory()}`;
-    const searchFocus = [state.profile.roles, state.profile.location].filter(Boolean).join(', ');
+    const csv = state.jobs.length ? '<button class="button text-button" data-action="export">Export CSV</button>' : '';
     return `
-      <header class="page-heading">
-        <div><h1>Job tracker</h1>${searchFocus ? `<p>${escape(searchFocus)}</p>` : ''}</div>
-        <div class="form-actions">${state.jobs.length ? '<button class="button text-button" data-action="export">Export CSV</button>' : ''}<button class="button primary" data-action="add">${icon('plus')} Add a posting</button></div>
+      <header class="page-heading tracker-heading">
+        <h1>Job tracker</h1>
+        <div class="form-actions">${csv}<button class="button primary" data-action="add">${icon('plus')} Add a posting</button></div>
       </header>
       ${tabs}
-      <nav class="pipeline" aria-label="Filter by application stage">${['All jobs', ...stages].map(stage => `<button data-stage-filter="${stage}" class="pipeline-stage ${ui.filter === stage ? 'selected' : ''}" aria-pressed="${ui.filter === stage}"><span>${stage}</span><strong>${stage === 'All jobs' ? state.jobs.length : state.jobs.filter(job => job.stage === stage).length}</strong></button>`).join('')}</nav>
-      <div class="tracker-tools"><label class="field">Search saved jobs<input id="job-search" type="search" value="${escape(ui.query)}" placeholder="Job title or company"></label><div class="form-actions" aria-label="Tracker view">${[['table', 'Table'], ['split', 'Split view']].map(([id, label]) => `<button class="button secondary" data-tracker-view="${id}" aria-pressed="${ui.trackerView === id}">${label}</button>`).join('')}</div></div>
+      <nav class="pipeline" aria-label="Filter by application stage">${['All jobs', ...stages].map(stage => {
+        const count = stage === 'All jobs' ? state.jobs.length : state.jobs.filter(job => job.stage === stage).length;
+        return `<button data-stage-filter="${stage}" aria-pressed="${ui.filter === stage}">
+          <strong class="${count ? '' : 'zero'}">${count}</strong>${stage === 'All jobs' ? 'All<span class="desktop-label"> jobs</span>' : stage}</button>`;
+      }).join('')}</nav>
+      <div class="search-strip tracker-tools">
+        <input aria-label="Search saved jobs" id="job-search" type="search" value="${escape(ui.query)}" placeholder="Job title or company">
+        <select id="tracker-view" aria-label="Tracker view">
+          <option value="table">Table</option><option value="split"${ui.trackerView === 'split' ? ' selected' : ''}>Split view</option>
+        </select>
+        <select aria-label="Sort by" id="mobile-sort" class="phone-only">${columns.map(([key, , forward, reverse]) =>
+          [true, false].map(ascending => `<option value="${key}:${ascending}"${key === ui.trackerSort.key && ascending === ui.trackerSort.ascending ? ' selected' : ''}>${ascending ? forward : reverse}</option>`).join('')).join('')}</select>
+      </div>
       ${ui.trackerView === 'table' ? `<div id="job-list">${trackerTable()}</div>` : `<div class="workbench${state.jobs.length ? ' has-jobs' : ''}${ui.mobileDetail ? ' showing-detail' : ''}">
         <section class="list-panel" aria-labelledby="shortlist-heading">
           <header class="list-header"><h2 id="shortlist-heading">Saved jobs</h2></header>
           <div id="job-list">${listItems()}</div>
         </section>
         <section id="job-detail" class="detail-panel" aria-label="Job details"><button class="button text-button back-to-list" data-action="back-to-list">${icon('arrow-left')} Back to tracker</button><div id="role-detail">${detailView()}</div></section>
-      </div>`}`;
+      </div>`}
+      <div class="phone-only">${csv}</div>`;
+  }
+
+  function sortedJobs() {
+    const rows = visibleJobs(ui, state);
+    const { key, ascending } = ui.trackerSort;
+    const direction = ascending ? 1 : -1;
+    const value = job => job[key] ?? '';
+    rows.sort((a, b) => {
+      if (key === 'stage') return direction * (stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage))
+        || String(b.savedDate ?? '').localeCompare(a.savedDate ?? '');
+      const order = key === 'salaryMax' ? Number(value(a)) - Number(value(b)) : String(value(a)).localeCompare(value(b));
+      return direction * order || a.role.localeCompare(b.role);
+    });
+    return rows;
   }
 
   function trackerTable() {
-    const rows = visibleJobs(ui, state);
+    const rows = sortedJobs();
     if (!rows.length) return detailView();
-    const columns = [['role', 'Job'], ['company', 'Company'], ['stage', 'Stage'], ['salaryMax', 'Salary'], ['savedDate', 'Saved'], ['appliedDate', 'Applied'], ['followUp', 'Follow-up']];
-    const direction = ui.trackerSort.ascending ? 1 : -1;
-    const value = job => job[ui.trackerSort.key] ?? '';
-    rows.sort((a, b) => direction * (ui.trackerSort.key === 'salaryMax'
-      ? Number(value(a)) - Number(value(b)) : String(value(a)).localeCompare(String(value(b)))) || a.role.localeCompare(b.role));
-    return `<label class="phone-only mobile-sort">Sort by
-      <select id="mobile-sort">${columns.map(([key, label]) => [true, false].map(ascending =>
-        `<option value="${key}:${ascending}"${key === ui.trackerSort.key && ascending === ui.trackerSort.ascending ? ' selected' : ''}>${label} ${ascending ? '↑' : '↓'}</option>`).join('')).join('')}</select>
-    </label><div class="table-wrap" tabindex="0" aria-label="Scrollable jobs table"><table class="tracker-table"><thead><tr>${columns.map(([key, label]) => `<th scope="col"${ui.trackerSort.key === key ? ` aria-sort="${ui.trackerSort.ascending ? 'ascending' : 'descending'}"` : ''}><button data-sort-job="${key}">${label}${ui.trackerSort.key === key ? ui.trackerSort.ascending ? ' ↑' : ' ↓' : ''}</button></th>`).join('')}</tr></thead>
-      <tbody>${rows.map(job => `<tr><th scope="row"><button class="table-job" data-job="${escape(job.id)}">${escape(job.role)}</button>${job.submitted?.trim() || job.application?.trim() ? `<small>${job.submitted?.trim() ? 'CV version recorded' : 'CV draft'}</small>` : ''}</th><td>${escape(job.company)}</td><td class="card-stage">${escape(job.stage)}</td><td>${escape(salaryLabel(job))}</td><td data-label="Saved">${escape(formatPosted(job.savedDate) || 'Unknown')}</td><td data-label="Applied">${escape(formatPosted(job.appliedDate) || '')}</td><td data-label="Follow-up">${escape(formatPosted(job.followUp) || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    const { key, ascending } = ui.trackerSort;
+    return `<div class="table-wrap"><table class="tracker-table"><thead><tr>${columns.map(([column, label]) =>
+      `<th scope="col"${key === column ? ` aria-sort="${ascending ? 'ascending' : 'descending'}"` : ''}><button data-sort-job="${column}">${label} ${key === column ? icon(ascending ? 'sort-down' : 'sort-up') : ''}</button></th>`
+    ).join('')}</tr></thead>
+      <tbody>${rows.map((job, i) => {
+        const repeated = key === 'stage' && rows[i - 1]?.stage === job.stage;
+        return `<tr><td class="stage-name"><span class="${repeated ? 'sr-only' : job.stage === 'Passed' ? 'passed' : ''}">${escape(job.stage)}</span></td>
+          <th scope="row"><button class="table-job" data-job="${escape(job.id)}">${escape(job.role)}</button>${job.submitted?.trim() || job.application?.trim() ? `<small>${job.submitted?.trim() ? 'CV version recorded' : 'CV draft'}</small>` : ''}</th>
+          <td>${escape(job.company)}</td><td>${escape(salaryLabel(job))}</td>
+          <td>${formatPosted(job.savedDate) || 'Unknown'}</td><td>${formatPosted(job.appliedDate)}</td><td>${dateCell(job, 'followUp')}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }
+
+  function dateCell(job, field) {
+    return formatPosted(job[field]) || `<button type="button" class="add-date" data-date="${field}" data-owner="${escape(job.id)}">Add date</button>`;
   }
 
   function trackerDirectory() {
@@ -240,7 +282,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function listItems() {
-    const jobs = visibleJobs(ui, state);
+    const jobs = sortedJobs();
     if (!jobs.length) return `<p class="empty-list">${state.jobs.length ? 'No saved jobs match these filters.' : 'Jobs you save will appear here.'}</p>`;
     return jobs.map(job => {
       const pay = payCheck(job, state.profile);

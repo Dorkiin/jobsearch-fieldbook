@@ -50,6 +50,12 @@ try {
   assert.equal(await page.locator('[data-live-option]').count(), 1);
   assert.match(await page.locator('#live-status').innerText(), /1 job /);
   await button('Tracker').click();
+  const addDate = page.locator('[data-owner="two"][data-date="followUp"]');
+  await addDate.click();
+  assert.equal(await page.locator('#job-form [name=role]').inputValue(), 'Artist');
+  assert.equal(await page.locator('#job-form :focus').getAttribute('name'), 'followUp');
+  await page.keyboard.press('Escape');
+  assert.ok(await addDate.evaluate(el => el === document.activeElement));
   await button('Designer').click();
   await button('Tailor CV').click();
   await button('Insert achievement').click();
