@@ -1,3 +1,4 @@
+import { dateFirst, grouped } from '../scripts/cv-fixtures.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mapCv } from '../src/domain/import-cv.mjs';
@@ -62,4 +63,46 @@ test('a tenure summary and wrapped achievements are not additional positions', (
   assert.match(draft.cv.roles[0].details, /40%/);
   assert.equal(draft.cv.roles[1].dates, '2022 – 2024');
   assert.equal(draft.cv.skills[0].details, 'German, English');
+});
+
+test('FB-08 keeps consecutive date-first positions separate', () => {
+  const { cv } = mapCv(dateFirst, () => 'id');
+  assert.equal(cv.importSource, dateFirst);
+  assert.deepEqual(cv.roles.map(r => [r.title, r.organisation, r.dates, r.details]), [
+    ['Data Engineer', 'Example GmbH', '2022 – Present', '• Built pipelines'],
+    ['Analyst', 'Other AG', '2019 – 2021', '• Migrated 30 tables'],
+  ]);
+});
+
+test('FB-09 resets employer and tenure across groups', () => {
+  const { cv } = mapCv(grouped, () => 'id');
+  assert.equal(cv.importSource, grouped);
+  assert.deepEqual(cv.roles.map(r => [r.title, r.organisation, r.dates]), [
+    ['Senior Data Engineer', 'Example GmbH — Berlin, Germany', 'Jan 2023 – Present'],
+    ['Data Engineer', 'Example GmbH — Berlin, Germany', 'Jan 2020 – Dec 2022'],
+    ['Analyst', 'Other AG — London, UK', 'Jan 2018 – Dec 2019'],
+  ]);
+  assert.equal(cv.roles[1].details, '• Migrated 30 tables');
+  assert.match(cv.roles[2].details, /Built dashboards/);
+});
+
+test('FB-10 maps international locations and leaves ambiguous comma lines for review', () => {
+  for (const city of ['London, UK', 'São Paulo, Brazil', 'New York, United States', 'Paris, FR', 'München, DE']) {
+    const { cv, masterCv } = mapCv('Maya Fischer\n' + city + '\nmaya@example.org\nDesign, Research', () => 'id');
+    assert.equal(cv.location, city);
+    assert.equal(masterCv, 'Design, Research');
+  }
+});
+
+test('a missing employer stays blank without consuming the next date-first block', () => {
+  const draft = mapCv(dateFirst.replace('Example GmbH\n• Built pipelines\n', ''), () => 'id');
+  assert.deepEqual(draft.cv.roles.map(r => [r.title, r.organisation]), [['Data Engineer', ''], ['Analyst', 'Other AG']]);
+  assert.match(draft.notes.join(' '), /unclear/);
+});
+
+test('a new employer heading ends a group even without a tenure line', () => {
+  const { cv } = mapCv(grouped.replace('2 years\n', ''), () => 'id');
+  assert.equal(cv.roles.length, 3);
+  assert.equal(cv.roles[2].organisation, 'Other AG — London, UK');
+  assert.equal(cv.roles[1].details, '• Migrated 30 tables');
 });
