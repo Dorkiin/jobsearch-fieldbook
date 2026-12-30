@@ -59,6 +59,7 @@ try {
   await button('Designer').click();
   await button('Tailor CV').click();
   await button('Insert achievement').click();
+  assert.equal(await page.getByLabel('CV draft').evaluate(el => getComputedStyle(el).fontWeight), '400');
   assert.equal(await page.getByLabel('CV draft').inputValue(), 'Actual draft\n\nBuilt reports');
   await button('Copy draft').click();
   const copied = JSON.parse(await page.title());

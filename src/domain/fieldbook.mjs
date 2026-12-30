@@ -147,9 +147,11 @@ export function cvText(document) {
 
 export function cvContentChecks(document) {
   const checks = [];
-  if (!document.name) checks.push('Add your name to the document header.');
-  if (!document.contacts.some(value => value.includes('@'))) checks.push('Add an email address recruiters can use.');
-  if (!document.sections.some(section => section.key === 'roles' || section.key === 'projects')) checks.push('Include experience or projects that show what you can do.');
+  if (!document.pasted) {
+    if (!document.name) checks.push('Add your name to the document header.');
+    if (!document.contacts.some(value => value.includes('@'))) checks.push('Add an email address recruiters can use.');
+    if (!document.sections.some(section => section.key === 'roles' || section.key === 'projects')) checks.push('Include experience or projects that show what you can do.');
+  }
   const longEntries = document.sections.flatMap(section => section.entries).filter(entry =>
     entry.details?.split('\n').some(line => line.trim().split(/\s+/).length > 45));
   if (longEntries.length) checks.push('Review long lines in your experience or project details for readability.');

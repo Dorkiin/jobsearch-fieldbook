@@ -15,8 +15,11 @@ export const feeds = [
 
 const berlinDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
 const validId = value => /^[\d-]+$/.test(String(value ?? ''));
-const roleDescription = (sections = {}) => [sections.qualifications?.text, sections.jobDescription?.text, sections.additionalInformation?.text]
-  .filter(Boolean).map(plainText).join('\n\n');
+function roleDescription(sections = {}) {
+  const extra = plainText(sections.additionalInformation?.text);
+  return [plainText(sections.qualifications?.text), plainText(sections.jobDescription?.text),
+    extra && 'Additional information\n' + extra].filter(Boolean).join('\n\n');
+}
 
 function arrangementFromPosting(text) {
   const normal = text.replace(/\s+/g, ' ');

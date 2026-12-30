@@ -4,6 +4,8 @@ import { originalData, continueRecovery, waiting, fallback, mode, state, damaged
 import { refreshLiveFeeds } from './live.mjs';
 import { claimStatus, createViews } from './views.mjs';
 
+import { importDialog } from './import-dialog.mjs';
+
 export const root = document.querySelector('#app');
 const dialog = document.querySelector('dialog');
 const notice = document.querySelector('#notice');
@@ -272,6 +274,21 @@ export async function click(event) {
   const button = event.target.closest('button');
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
+  if (action === 'import-cv') {
+    const profile = state.profile;
+    const replacing = Boolean(ui.masterCvInput || profile.masterCv || profile.cv?.importSource || cvText(cvDocument(profile)));
+    return importDialog(profile, replacing, ({ cv, masterCv }) => {
+      if (waiting || damaged.has(mode) || state.profile !== profile) return false;
+      state.profile = { ...profile, cv, masterCv };
+      if (!persist('CV imported')) {
+        state.profile = profile;
+        return false;
+      }
+      ui.masterCvInput = undefined;
+      render('[data-action="import-cv"]');
+      return true;
+    });
+  }
   if (nextView) {
     if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
     Object.assign(ui, { view: nextView, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });

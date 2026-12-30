@@ -31,8 +31,16 @@ flowchart TD
 
 Start with a spreadsheet. Compare it with your usual search. Track time spent, roles worth pursuing, and issues caught before tailoring.
 
+## Import a CV
+
+Choose **My CV → Import CV**. Open a text PDF, DOCX or ODT up to 10 MB. For older DOC files, save a DOCX copy. For scans, use OCR on your device and paste the text.
+
+Compare the preview with your original before confirming. Check columns, images, dates and shared employer headings. Unmapped text stays at the end until you move or remove it.
+
+The readers work locally, including offline. Confirming saves the edited CV and a copy of the extracted text in this browser. Keep your original file.
+
 ## Run the app
 
-With Node.js 22 or later, run `npm run dev`. Use **Find jobs → Refresh jobs** to load public employer listings. Run `npm ci` once, then `npm run verify` to lint, type-check, test and build. Run `npm run verify:browser` with Google Chrome installed to test the built app on desktop and phone layouts. For mobile WebKit, run `npx playwright install webkit` once and then `npm run verify:webkit`.
+With Node.js 22.13 or later, run `npm ci` once, then `npm run dev`. Use **Find jobs → Refresh jobs** to load public employer listings. Run `npm run verify` to lint, type-check, test and build. Run `npm run verify:browser` with Google Chrome installed to test the built app on desktop and phone layouts. For mobile WebKit, run `npx playwright install webkit` once and then `npm run verify:webkit`.
 
 For browser checks, run `node scripts/check-workflows.mjs` after verification. It opens the standalone build in Google Chrome and requires Playwright in the local or parent Node environment.

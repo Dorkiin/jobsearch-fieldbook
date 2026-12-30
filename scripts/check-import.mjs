@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { chromium, webkit } from 'playwright';
+import { zipSync, strToU8 } from 'fflate';
+
+const lines = ['Ada Example', 'ada@example.org', 'Berlin, Germany', 'Available from July', 'Summary', 'I build reports.', 'Experience',
+  'Data Analyst | Example GmbH | 2021 - 2025', 'Reduced waiting time by 15%.', 'Education', 'BA | Example University | 2020',
+  'Skills', 'Data: SQL', 'Projects', 'Roadmap', 'Credentials', 'Analytics certificate'];
+const word = lines.map(line => '<w:p><w:r><w:t>' + line + '</w:t></w:r></w:p>').join('');
+const odt = lines.map(line => '<text:p>' + line + '</text:p>').join('');
+const office = (path, xml) => Buffer.from(zipSync({ [path]: strToU8(xml) }));
+const browser = await chromium.launch({ channel: 'chrome' });
+const safari = process.argv.includes('--webkit') ? await webkit.launch() : null;
+const server = spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '0' } });
+try {
+  const [line] = await once(server.stdout, 'data');
+  const base = String(line).trim().split(' ').pop();
+  const writer = await browser.newPage();
+  const scan = await writer.pdf();
+  await writer.setContent('<pre>' + lines.join('\n') + '</pre>');
+  const files = {
+    pdf: await writer.pdf(),
+    docx: office('word/document.xml', '<w:document xmlns:w="urn:word">' + word + '</w:document>'),
+    odt: office('content.xml', '<doc xmlns:text="urn:text">' + odt + '</doc>'),
+  };
+  await writer.close();
+  for (const url of [base, new URL('../dist/Fieldbook.html', import.meta.url).href]) {
+    const page = await (safari ?? browser).newPage({ viewport: { width: url === base ? 1440 : 390, height: 900 } });
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', err => console.error(err.message.slice(0,200)));
+    const outbound = [];
+    page.on('request', r => {
+      if (!r.isNavigationRequest() && !r.url().startsWith('data:') &&
+        (url !== base || !r.url().startsWith(base) || r.method() !== 'GET')) outbound.push(r.url().slice(0,60));
+    });
+    await page.goto(url);
+    const dialog = page.locator('.cv-import');
+    const start = () => page.locator('[data-action=import-cv]').click();
+    const upload = (extension, buffer) => dialog.locator('input[type=file]').setInputFiles({
+      name: 'CV.' + extension, mimeType: 'application/octet-stream', buffer,
+    });
+    const name = page.locator('#app [data-cv-profile=name]');
+    await name.fill('Previous CV');
+    await start();
+    for (const [ext, buffer, message] of [
+      ['doc', Buffer.from('old'), 'conversion'], ['docx', Buffer.from('bad'), 'Could not read'], ['pdf', scan, 'OCR'],
+    ]) {
+      await upload(ext, buffer);
+      await dialog.locator('[role=status]').filter({ hasText: String(message) }).waitFor();
+    }
+    await dialog.locator('textarea').fill('Manual Example\nExperience\nEngineer | Studio | 2024');
+    await dialog.locator('[data-map]').click();
+    assert.match(await dialog.locator('.import-paper').innerText(), /Engineer/);
+    await dialog.locator('[data-cancel]').click();
+    for (const [ext, buffer] of Object.entries(files)) {
+      await start();
+      await upload(ext, buffer);
+      const paper = dialog.locator('.import-paper');
+      await paper.waitFor();
+      assert.match(await paper.innerText(), /Example GmbH/);
+      assert.match(await paper.innerText(), /15%/);
+      assert.equal(await dialog.locator('[data-cv-profile=location]').inputValue(), 'Berlin, Germany');
+      assert.match(await paper.innerText(), /Available from July/);
+      assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+      await dialog.locator('[data-preview]').click();
+      assert.equal(await dialog.locator('.import-preview').evaluate(el => el.getBoundingClientRect().top < innerHeight), true);
+      await dialog.locator('[data-editor-section=roles] [data-cv-field=title]').fill('Analyst II');
+      assert.match(await paper.innerText(), /Analyst II/);
+      await dialog.locator('[data-add-cv-entry=roles]').click();
+      await dialog.locator('[data-editor-section=roles] [data-remove-cv-entry]').last().click();
+      const confirm = dialog.locator('[data-confirm]');
+      page.once('dialog', d => d.dismiss());
+      await confirm.click();
+      assert.equal(await name.inputValue(), 'Previous CV');
+      if (ext !== 'odt') await dialog.locator('[data-cancel]').click();
+      else {
+        page.once('dialog', d => d.accept());
+        await confirm.click();
+      }
+    }
+    await page.reload();
+    assert.equal(await name.inputValue(), 'Ada Example');
+    assert.match(await page.locator('.import-source pre').textContent(), /Data Analyst/);
+    assert.match(await page.locator('#cv-preview-paper').textContent(), /Analyst II/);
+    await page.locator('[data-editor-section=roles] [data-cv-field=organisation]').fill('Updated employer');
+    assert.match(await page.locator('#cv-preview-paper').textContent(), /Updated employer/);
+    await page.locator('[data-cv-section=checks]').click();
+    assert.doesNotMatch(await page.locator('body').innerText(), /Include experience/);
+    assert.deepEqual(outbound, []);
+    console.log(url === base ? 'Server import passed' : 'Offline mobile import passed');
+    await page.close();
+  }
+} finally {
+  server.kill();
+  await safari?.close();
+  await browser.close();
+}

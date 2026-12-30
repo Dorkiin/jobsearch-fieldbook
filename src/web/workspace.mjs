@@ -100,7 +100,7 @@ export function loadWorkspace(workspace = mode) {
       if (key in cv) cv[key] = clean(cv[key], entry => hasId(entry) && cvEntryFields.every(field => optionalText(entry[field])));
     }
     check(cv, 'includePasted', value => typeof value === 'boolean');
-    for (const key of ['name', 'email', 'phone', 'location', 'link', 'target', 'summary']) check(cv, key, optionalText);
+    for (const key of ['name', 'email', 'phone', 'location', 'link', 'target', 'summary', 'importSource']) check(cv, key, optionalText);
   }
   if ('savedSearches' in data) data.savedSearches = clean(data.savedSearches, search =>
     hasId(search) && typeof search.name === 'string' && typeof search.query === 'string'

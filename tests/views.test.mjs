@@ -48,3 +48,27 @@ test('review compares the bottom of the posted range with the floor only when me
     assert.ok(page.detailView().includes(String(expected)), String(expected));
   }
 });
+
+test('pasted CV content is unassessed until excluded from the preview', () => {
+  const state = structuredClone(examples);
+  Object.assign(state.profile, { masterCv: 'Work experience\nBuilt reporting pipelines.', cv: { includePasted: true } });
+  const ui = { ...createSession({}), cvSection: 'checks' };
+  const page = createViews(ui, state, 'personal', false, false);
+  assert.match(page.render(), /Pasted text isn’t checked automatically/);
+  assert.doesNotMatch(page.render(), /Include experience|Add your name|passes these basic/);
+  Object.assign(state.profile, { cv: { includePasted: false } });
+  assert.match(page.render(), /Include experience or projects/);
+});
+
+test('discovery shows a multiline requirements block once and keeps the original posting', () => {
+  const page = createViews(createSession({}), examples, 'personal', false, false);
+  const mustHaves = 'Fluent English.\n\nSQL experience.';
+  const posting = mustHaves + '\n\nBuild pipelines.\n\nAdditional information\nPaid leave.';
+  const job = { ...examples.jobs[0], mustHaves, posting };
+  const html = page.liveList([job]);
+  assert.equal(html.split('SQL experience.').length, 2);
+  assert.match(html, /Build pipelines\.[\s\S]*Paid leave/);
+  assert.equal(job.posting, posting);
+  assert.doesNotMatch(page.liveList([{ ...job, posting: mustHaves }]), /<summary>Job description/);
+  assert.match(page.liveList([{ ...job, posting: mustHaves + ' preferred.' }]), /SQL experience\. preferred/);
+});
