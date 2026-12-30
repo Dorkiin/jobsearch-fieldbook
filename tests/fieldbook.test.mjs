@@ -21,6 +21,16 @@ test('interview brief prefers the sent CV text and falls back to the role draft 
   assert.match(interviewBrief({ role: 'Analyst' }).markdown, /Add the CV text/);
 });
 
+test('interview brief distinguishes company reports from the job description', () => {
+  const job = { role: 'Analyst', posting: 'Build reporting.' };
+  assert.doesNotMatch(interviewBrief(job).markdown, /Company research/);
+  const reports = 'Former employee, engineering, 2025: reported different office schedules by team. https://example.com/review';
+  const brief = interviewBrief({ ...job, companyReports: reports }).markdown;
+  assert.ok(brief.includes(reports));
+  assert.match(brief, /anecdotal context/);
+  assert.match(brief, /## Job description\n\nBuild reporting\.\n\n## Company research/);
+});
+
 test('CV selection keeps the original pasted text and can omit unselected experience from a job draft', () => {
   const profile = { masterCv: 'Existing CV', cv: { name: 'Candidate', roles: [
     { id: 'one', title: 'Engineer', details: 'Built reports.\nModelled data.' },

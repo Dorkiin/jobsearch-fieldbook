@@ -466,6 +466,8 @@ function interview(job) {
       <p class="muted" id="rehearsal-check">Say it aloud. Did you explain what you did yourself, give a result you can support, and connect it to the requirement?</p>
       <label class="field">Practice status<select name="rehearsal" aria-describedby="rehearsal-check">${options(['To practise', 'Needs another pass', 'Rehearsed'], job.rehearsal)}</select></label>
       <label class="field">Questions for the interviewer<textarea name="interviewQuestions" rows="3" placeholder="What do you still need to learn about the role?">${escape(job.interviewQuestions)}</textarea></label>
+      <label class="field">Public employee and candidate reports (optional)<textarea name="companyReports" rows="3" maxlength="5000" aria-describedby="company-reports-help" placeholder="Summarise the relevant points and add the source link, role and date.">${escape(job.companyReports)}</textarea></label>
+      <p class="muted" id="company-reports-help">These notes are saved with this job and included in the editable practice brief.</p>
       <div class="form-actions">${['Saved', 'Shortlisted', 'Applied'].includes(job.stage) ? '<button type="button" class="button secondary" data-action="mark-interview">Mark interview scheduled</button>' : ''}<span class="saved-local">Notes are stored in this browser</span></div>
     </form></div>
     <section class="subsection"><h3>Mock interview</h3>
