@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalUrl, compareCvSkills, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+import { canonicalUrl, compareCvSkills, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+
+test('interview brief prefers the sent CV text and falls back to the role draft for a filename', () => {
+  const job = {
+    role: 'Analytics Engineer', company: 'Example', round: 'Technical',
+    posting: 'Build dbt models.', requirement: 'Reconcile existing reports.',
+    application: 'Built SQL reports.', submitted: 'Migrated SQL models.',
+    interview: 'Private rehearsal notes.',
+  };
+  const sent = interviewBrief(job).markdown;
+  assert.match(sent, /Interview round: Technical/);
+  assert.match(sent, /## CV version sent\n\nMigrated SQL models/);
+  assert.match(sent, /Build dbt models/);
+  assert.match(sent, /Reconcile existing reports/);
+  assert.doesNotMatch(sent, /Built SQL reports|Private rehearsal notes/);
+  const draft = interviewBrief({ ...job, submitted: 'candidate-cv.pdf' }).markdown;
+  assert.match(draft, /## Tailored CV draft\n\nBuilt SQL reports/);
+  assert.doesNotMatch(draft, /candidate-cv.pdf/);
+  assert.match(interviewBrief({ role: 'Analyst' }).markdown, /Add the CV text/);
+});
 
 test('CV selection keeps the original pasted text and can omit unselected experience from a job draft', () => {
   const profile = { masterCv: 'Existing CV', cv: { name: 'Candidate', roles: [

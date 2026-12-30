@@ -1,10 +1,13 @@
-import { compareCvSkills, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, defaultProfile, findDuplicate, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { compareCvSkills, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, defaultProfile, findDuplicate, interviewBrief, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { examples } from './demo.mjs';
 import { filterLiveJobs, languageLabels, liveCandidates } from '../domain/listings.mjs';
 import { feeds, refreshLiveFeeds } from './live.mjs';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#job-dialog');
+const practiceDialog = document.createElement('dialog');
+practiceDialog.setAttribute('aria-labelledby', 'practice-title');
+document.body.append(practiceDialog);
 const notice = document.querySelector('#notice');
 const storage = 'jobsearch-fieldbook.v1';
 const icons = {
@@ -465,8 +468,59 @@ function interview(job) {
       <label class="field">Questions for the interviewer<textarea name="interviewQuestions" rows="3" placeholder="What do you still need to learn about the role?">${escape(job.interviewQuestions)}</textarea></label>
       <div class="form-actions">${['Saved', 'Shortlisted', 'Applied'].includes(job.stage) ? '<button type="button" class="button secondary" data-action="mark-interview">Mark interview scheduled</button>' : ''}<span class="saved-local">Notes are stored in this browser</span></div>
     </form></div>
+    <section class="subsection"><h3>Mock interview</h3>
+      <p class="muted">Prepare a brief for your AI tool. Use voice if your tool supports it.</p>
+      <button class="button secondary" data-action="review-practice-brief">Review practice brief</button>
+    </section>
   </div>`;
 }
+
+function reviewPracticeBrief(job) {
+  const { markdown, cvSource } = interviewBrief(job);
+  practiceDialog.innerHTML = `<div class="dialog-header"><h2 id="practice-title">Review practice brief</h2>
+    <button type="button" class="button icon-button" data-brief-action="close" aria-label="Close">${icon('close')}</button></div>
+    <div class="dialog-body">
+      <p class="muted">${escape(cvSource)} Remove details you want to keep private, and add any work samples you want to discuss. Edits here apply to this export.</p>
+      <label class="field">Practice brief (Markdown)<textarea rows="14" autofocus>${escape(markdown)}</textarea></label>
+      <p class="muted">Paste the brief into your AI tool or give it the Markdown file. Start a voice session there if available.</p>
+      <p class="muted" role="status"></p>
+    </div><div class="dialog-footer">
+      <button type="button" class="button secondary" data-brief-action="download">Download Markdown</button>
+      <button type="button" class="button primary" data-brief-action="copy">Copy brief</button>
+    </div>`;
+  practiceDialog.showModal();
+}
+
+practiceDialog.addEventListener('click', async event => {
+  const action = event.target.closest('button')?.dataset.briefAction;
+  if (!action) return;
+  if (action === 'close') { practiceDialog.close(); return; }
+  const editor = practiceDialog.querySelector('textarea');
+  const status = practiceDialog.querySelector('[role="status"]');
+  if (!editor.value.trim()) {
+    status.textContent = 'Write a brief before exporting.';
+    editor.focus();
+    return;
+  }
+  if (action === 'download') {
+    const url = URL.createObjectURL(new Blob([editor.value], { type: 'text/markdown;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'interview-practice-brief.md';
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status.textContent = 'Markdown downloaded.';
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(editor.value);
+    status.textContent = 'Brief copied.';
+  } catch {
+    editor.focus();
+    editor.select();
+    status.textContent = 'Brief selected. Use your keyboard to copy it.';
+  }
+});
 
 function roundPrompt(round) {
   return {
@@ -935,6 +989,11 @@ document.addEventListener('click', async event => {
     render();
   }
   if (action === 'add' || action === 'edit') showJobForm(action === 'edit' ? state.jobs.find(item => item.id === selected) : {});
+  if (action === 'review-practice-brief') {
+    const currentJob = state.jobs.find(item => item.id === selected);
+    if (currentJob) reviewPracticeBrief(currentJob);
+    return;
+  }
   if (action === 'cancel') dialog.close();
   if (action === 'export') exportCsv();
   if (action === 'mark-applied' || action === 'mark-interview') {
