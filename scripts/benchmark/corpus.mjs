@@ -98,3 +98,20 @@ export async function renderFile(c, page) {
   };
   return Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k,v])=>[k,strToU8(v)])), {level:0,mtime:new Date(2020,0,1)}));
 }
+
+// Keep this panel out of routine tests. Rotate the seed and layouts after evaluation.
+export function reserve(seed) {
+  return corpus().filter(c=>c.layout==='inline' || c.layout==='dates').map((c,i)=>{
+    const roles = c.truth.roles.map((r,j)=>({...r,
+      organisation:['Woven Archive','Berg & Tal eG','Orion Collective'][(seed+i+j)%3],
+      title:(c.de ? ['Kuratorin','Lehrkraft','Autorin'] : ['Curator','Lecturer','Writer'])[j],
+      details:[c.de ? 'Dokumentierte Ausstellungen.' : 'Documented exhibitions.'],
+    }));
+    const layout = i%2 ? 'employer-first' : 'split-date';
+    const body = [c.body[0], ...roles.flatMap(r=>[
+      ...(i%2 ? [[r.organisation,r.title,r.dates].join(' / ')] : [r.dates,r.title+' @ '+r.organisation]),
+      ...r.details,
+    ]), ...c.body.slice(-4)];
+    return {...c,held:true,layout,body,truth:{...c.truth,roles}};
+  });
+}

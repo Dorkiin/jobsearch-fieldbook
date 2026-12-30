@@ -214,8 +214,15 @@ export function fragmentsFor(pending) {
     const header = parts.length === 3 && parts.filter(p => dateOnly.test(p)).length === 1;
     return (header ? parts : [line]).map(text => ({index, text, header}));
   });
-  if (!fragments[0]?.header || fragments.length > 80 || fragments.some(f => f.text.length > 600 || /@|https?:|www\.|(?:\d[ ()+-]*){9}/i.test(f.text))) return [];
+  if (pending.some((p,i)=>i && p.index !== pending[i-1].index+1) || !fragments[0]?.header || fragments.length > 80 || fragments.some(f => f.text.length > 600 || /@|https?:|www\.|(?:\d[ ()+-]*){9}/i.test(f.text))) return [];
   return fragments;
+}
+
+export function spanLabels(fragments, references) {
+  if (!Array.isArray(references) || references.length !== fragments.length ||
+      references.some((r,i) => !r || Object.keys(r).length !== 2 || r.span !== i || typeof r.label !== 'string'))
+    throw Error('Missing or misplaced source span');
+  return references.map(r => r.label);
 }
 
 export function groundedRoles(fragments, labels, makeId) {

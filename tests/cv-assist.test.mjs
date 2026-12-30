@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { assist } from '../src/server/cv-assist.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fragmentsFor, groundedRoles, mapCv } from '../src/domain/import-cv.mjs';
+import { spanLabels, fragmentsFor, groundedRoles, mapCv } from '../src/domain/import-cv.mjs';
 import { cvDocument, cvText } from '../src/domain/fieldbook.mjs';
 
 const makeId = () => 'role';
@@ -44,20 +44,29 @@ test('local adapter checks consent, sends only fragments and validates the model
   const origin = 'http://127.0.0.1:' + server.address()['port'];
   const send = (consent, pieces = ['Editor','2021','Studio']) => client(origin + '/api/cv-assist',{
     method:'POST', headers:{origin,'Content-Type':'application/json'},
-    body:JSON.stringify({consent,fragments:pieces,private:'omit me'}),
+    body:JSON.stringify({consent,fragments:pieces,lines:pieces.map(()=>0),private:'omit me'}),
   });
   let labels = ['title','date','employer'];
   const stub = t.mock.method(globalThis,'fetch',async (url,options)=>{
     assert.equal(url,'http://127.0.0.1:11434/api/chat');
     const body = JSON.parse(options.body);
-    assert.deepEqual(JSON.parse(body.messages[1].content),['Editor','2021','Studio']);
-    assert.equal(body.format.properties.labels.maxItems,3);
-    return Response.json({message:{content:JSON.stringify({labels})},prompt_eval_count:21,eval_count:7});
+    assert.deepEqual(JSON.parse(body.messages[1].content)[0].map(f=>f.text),['Editor','2021','Studio']);
+    assert.equal(body.format.properties.references.maxItems,3);
+    return Response.json({message:{content:JSON.stringify({references:labels.map((label,span)=>({span,label}))})},prompt_eval_count:21,eval_count:7});
   });
   assert.equal((await send(false)).status,400);
   assert.equal((await send(true,['max@example.org'])).status,400);
   assert.equal(stub.mock.callCount(),0);
-  assert.deepEqual(await (await send(true)).json(),{labels,inputTokens:21,outputTokens:7});
+  assert.deepEqual(await (await send(true)).json(),{references:labels.map((label,span)=>({span,label})),inputTokens:21,outputTokens:7});
   labels = ['title','date','fabricated'];
   assert.equal((await send(true)).status,422);
+});
+
+test('ordered source spans are mandatory and isolated parts cannot cross a gap', () => {
+  const refs = fragments.map((_,span)=>({span,label:'title'}));
+  assert.throws(()=>spanLabels(fragments,refs.slice(1)));
+  assert.throws(()=>spanLabels(fragments,refs.toReversed()));
+  assert.throws(()=>spanLabels(fragments,[refs[1],...refs.slice(1)]));
+  assert.throws(()=>spanLabels(fragments,[{...refs[0],value:'new fact'},...refs.slice(1)]));
+  assert.deepEqual(fragmentsFor([pending[0],pending[2]]),[]);
 });

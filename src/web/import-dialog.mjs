@@ -1,5 +1,5 @@
-import { mapCv, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
-import { readCv } from './read-cv.mjs';
+import { spanLabels, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
+import { parseImport } from './read-cv.mjs';
 import { recordId } from './session.mjs';
 import { createViews, refreshEmployers } from './views.mjs';
 import { cvSections, cvDocument, cvText } from '../domain/fieldbook.mjs';
@@ -34,6 +34,9 @@ export function importDialog(profile, replacing, save) {
   const review = panel.querySelector('.import-review');
   const footer = panel.querySelector('footer');
   let draft;
+  let reviewStarted;
+  let reviewWait = 0;
+  const changed = new Set();
   let views;
   let started = performance.now();
   const controller = new AbortController();
@@ -46,14 +49,9 @@ export function importDialog(profile, replacing, save) {
   });
   panel.showModal();
 
-  function reviewText(text, warning = '', wraps = new Set()) {
-    if (!text.trim()) { status.textContent = 'Add text before reviewing.'; return; }
-    try {
-      draft = mapCv(text, recordId, wraps);
-    } catch (error) {
-      status.textContent = error.message;
-      return;
-    }
+  function reviewText(mapped, warning = '') {
+    draft = mapped;
+    reviewStarted = performance.now();
     draft.cv.importStats = { ms:Math.round(performance.now()-started), fallback:'unused', inputTokens:0, outputTokens:0, apiCostUsd:0 };
     status.textContent = warning;
     showDraft();
@@ -114,15 +112,16 @@ export function importDialog(profile, replacing, save) {
       try {
         const response = await fetch('/api/cv-assist', {
           method:'POST', signal:controller.signal, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({consent:true, fragments:parts}),
+          body:JSON.stringify({consent:true, fragments:parts, lines:fragments.map(f=>f.index)}),
         });
-        if (!response.ok || !panel.open) throw Error();
+        if (!panel.open) throw Error();
         const prediction = await response.json();
         if (!panel.open || before !== JSON.stringify(draft)) throw Error();
-        const roles = groundedRoles(fragments, prediction.labels, recordId);
-        if ((draft.cv.roles?.length ?? 0) + roles.length > 200) throw Error();
         stats.inputTokens = prediction.inputTokens ?? null;
         stats.outputTokens = prediction.outputTokens ?? null;
+        if (!response.ok) throw Error();
+        const roles = groundedRoles(fragments, spanLabels(fragments,prediction.references), recordId);
+        if ((draft.cv.roles?.length ?? 0) + roles.length > 200) throw Error();
         stats.fallback = 'suggested';
         draft.cv.roles = [...(draft.cv.roles || []), ...roles];
         draft.masterCv = draft.masterCv.slice(0, -draft.pending.map(p=>p.line).join('\n').length).trimEnd();
@@ -136,7 +135,9 @@ export function importDialog(profile, replacing, save) {
         stats.fallback = 'failed';
       } finally {
         clearTimeout(timeout);
-        stats.ms += Math.round(performance.now()-then);
+        const elapsed = Math.round(performance.now()-then);
+        reviewWait += elapsed;
+        stats.ms += elapsed;
         status.setAttribute('data-assist-result', stats.fallback);
       }
     };
@@ -146,24 +147,24 @@ export function importDialog(profile, replacing, save) {
     review.querySelector('.import-paper').innerHTML = views.cvPaper(cvDocument(draft));
   }
 
-  picker.onchange = async () => {
-    const file = picker.files[0];
-    if (!file) return;
-    picker.disabled = true;
-    panel.querySelector('[data-map]').setAttribute('disabled', '');
+  picker.onchange = () => read(picker.files[0]);
+
+  async function read(file) {
+    if (picker.disabled || !file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }
+    picker.disabled = manual.disabled = true;
     started = performance.now();
+    panel.querySelector('[data-map]').setAttribute('disabled', '');
     status.textContent = 'Reading your CV…';
-    let timer;
+    let extracted = '';
     try {
-      const result = await Promise.race([readCv(file), new Promise((_,reject) => {
-        timer = setTimeout(() => reject(Error('Reading timed out. Paste your CV text below.')), 89000);
-      })]);
-      if (panel.open) reviewText(result.text, result.warning, result.wraps);
+      const result = await parseImport(file ? {file} : {result:{text:manual.value}}, controller.signal, text=>{ extracted = text; status.textContent = 'Mapping extracted text…'; });
+      if (panel.open) reviewText(result.draft,result.warning);
     } catch (error) {
+      if (!manual.value && extracted) manual.value = extracted;
       status.textContent = error.message;
       panel.querySelector('details').open = true;
     } finally {
-      clearTimeout(timer);
+      manual.disabled = false;
       picker.value = '';
       picker.disabled = false;
       panel.querySelector('[data-map]').removeAttribute('disabled');
@@ -176,6 +177,7 @@ export function importDialog(profile, replacing, save) {
     if (field.hasAttribute('data-consent')) return;
     review.querySelector('[data-assist]')?.closest('section')?.remove();
     const { cvProfile, cvField } = field.dataset;
+    changed.add(cvProfile || (cvField ? field.closest('[data-cv-entry]').getAttribute('data-cv-entry') + ':' + cvField : 'unmapped'));
     if (cvProfile) draft.cv[cvProfile] = field.value;
     else if (cvField) {
       const key = field.closest('[data-editor-section]').getAttribute('data-editor-section');
@@ -193,7 +195,7 @@ export function importDialog(profile, replacing, save) {
     if (!button) return;
     const data = button.dataset;
     if ('cancel' in data) return panel.close();
-    if ('map' in data) { started = performance.now(); return reviewText(manual.value); }
+    if ('map' in data) return read(null);
     if ('preview' in data) {
       const preview = review.querySelector('.import-preview');
       preview.scrollIntoView({ block: 'start' });
@@ -208,6 +210,9 @@ export function importDialog(profile, replacing, save) {
         return;
       }
       if (replacing && !window.confirm('Replace your current master CV and its comparison text? Saved job drafts will stay unchanged.')) return;
+      // Local review observations, never uploaded. Includes idle time.
+      draft.cv.importStats.reviewMs = Math.max(0, Math.round(performance.now()-reviewStarted)-reviewWait);
+      draft.cv.importStats.editedFields = changed.size;
       if (save(draft)) panel.close();
       else {
         status.textContent = 'Could not save. Your previous CV is unchanged. Copy your edits before closing.';
@@ -220,6 +225,7 @@ export function importDialog(profile, replacing, save) {
     review.querySelector('[data-assist]')?.closest('section')?.remove();
     const key = section.getAttribute('data-editor-section');
     const entries = draft.cv[key] ??= [];
+    draft.cv.importStats.entryChanges = (draft.cv.importStats.entryChanges || 0) + 1;
     if (data.addCvEntry) entries.push({ id: recordId() });
     else draft.cv[key] = entries.filter(entry => entry.id !== data.removeCvEntry);
     section.outerHTML = views.cvEditorSection(cvSections.find(item => item.key === key), draft.cv[key]);
