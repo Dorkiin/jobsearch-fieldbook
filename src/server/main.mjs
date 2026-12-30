@@ -1,4 +1,4 @@
-import { fixture, syntheticRoute } from './synthetic.mjs';
+import { samples, syntheticRoute } from './synthetic.mjs';
 import { assist } from './cv-assist.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -67,7 +67,7 @@ const server = createServer(async (request, response) => {
 
   try {
     let body = await readFile(new URL(file[0], import.meta.url));
-    if(stage && path==='/') body=Buffer.from(body.toString().replace('FIXTURE_TEXT',fixture));
+    if(stage && path==='/') body=Buffer.from(body.toString().replace('FIXTURE_TEXT',JSON.stringify(samples)));
     if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
     response.writeHead(200, {
       'Content-Type': `${file[1]}; charset=utf-8`,

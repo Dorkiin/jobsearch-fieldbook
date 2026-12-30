@@ -428,3 +428,6 @@ dialog .joined .field { min-height: 68px; }
 .cv-paper .cv-employer { display: block; margin-top: .65em; break-after: avoid; }
 .cv-choice-line textarea { width: 100%; min-height: 4.5em; field-sizing: content; resize: vertical; }
 .cv-choice-line details { font-size: .9em; overflow-wrap: anywhere; }
+
+.stage-notice.layout { display: block; padding: 10px 16px; background: #fff2bd; min-height: 0; overflow: auto; }
+.stage-notice #erase { float: right; }

@@ -1,15 +1,17 @@
 import { classification } from './cv-assist.mjs';
 import { fragmentsFor, mapCv, groundedRoles, spanLabels } from '../domain/import-cv.mjs';
 
-export const fixture = 'Robin Example\nrobin@example.invalid\nExperience\nAnalyst / 2020 / Vela AG\nBuilt dashboards.\nEducation\nBA History | Example College | 2019';
-const spans = fragmentsFor(mapCv(fixture,()=>0).pending);
+export const samples = {demo1: 'Robin Example\nrobin@example.invalid\nExperience\nAnalyst / 2020 / Vela AG\nBuilt dashboards.\nEducation\nBA History | Example College | 2019',
+  demo2:'Lina Sample\nlina@example.invalid\nExperience\nDesigner / 2021 / Delta GmbH\nDesigned icons.\nEducation\nBA Art | Sample College | 2018'
+};
 const model = 'mistral-small-2603';
-const {messages,format} = classification(spans.map(f=>f.text),spans.map(f=>f.index));
-const body = JSON.stringify({model,temperature:0,max_tokens:256,messages,
-  response_format:{type:'json_schema',json_schema:{name:'cv_spans',strict:true,schema:format}}});
+export async function suggest(key,signal,send=fetch,id='demo1') {
+  const spans = fragmentsFor(mapCv(samples[id],()=>0).pending);
+  const {messages,format} = classification(spans.map(f=>f.text),spans.map(f=>f.index));
+  const body = JSON.stringify({model,temperature:0,max_tokens:256,messages,
+    response_format:{type:'json_schema',json_schema:{name:'cv_spans',strict:true,schema:format}}});
 
-// No caller-provided content, model, tools, URLs or credentials enter this payload.
-export async function suggest(key,signal,send=fetch) {
+  // No caller-provided content, model, tools, URLs or credentials enter this payload.
   const result = await send('https://api.eu.mistral.ai/v1/chat/completions',{
     method:'POST',redirect:'error',signal,body,
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+key}
@@ -22,10 +24,22 @@ export async function suggest(key,signal,send=fetch) {
   const labels = spanLabels(spans,output.references);
   groundedRoles(spans,labels,()=>0);
   if(labels.join()!=='title,date,employer,achievement') throw Error();
-  return {references:output.references};
+  return {references:output.references.map(({span,label})=>({span,label})),
+    inputTokens:data.usage?.prompt_tokens ?? null,outputTokens:data.usage?.completion_tokens ?? null};
 }
 
-let nextAllowed=0;
+// One free staging instance. Charge attempts before I/O, including failures.
+export function allowance() {
+  let attempts = [];
+  return now => {
+    attempts = attempts.filter(time=>now-time<86400000);
+    if (attempts.length >= 4) return 'budget';
+    if (now-attempts.at(-1)<15000) return 'wait';
+    attempts.push(now);
+    return null;
+  };
+}
+const reserve = allowance();
 export async function syntheticRoute(req,res,origin) {
   const end = (code,content={})=>{
     console.log('Synthetic assist status',code);
@@ -35,14 +49,15 @@ export async function syntheticRoute(req,res,origin) {
     ||req.headers['content-length']!=='34'||req.headers['transfer-encoding']) return end(403);
   let input='';
   for await (const chunk of req) input+=chunk;
-  if(input!=='{"consent":true,"fixture":"demo1"}') return end(400);
+  const id = Object.keys(samples).find(fixture=>input===JSON.stringify({consent:true,fixture}));
+  if(!id) return end(400);
   const key=process.env.MISTRAL_API_KEY;
   if(process.env.FIELDBOOK_SYNTHETIC_AI!=='enabled'||!key) return end(503);
-  if(Date.now()<nextAllowed) return end(429);
-  nextAllowed=Date.now()+15000;
+  const reason=reserve(Date.now());
+  if(reason) return end(429,{reason});
   const controller=new AbortController();
   res.once('close',()=>controller.abort());
   try {
-    end(200,await suggest(key,AbortSignal.any([controller.signal,AbortSignal.timeout(55000)])));
+    end(200,await suggest(key,AbortSignal.any([controller.signal,AbortSignal.timeout(55000)]),fetch,id));
   } catch {end(503);}
 }

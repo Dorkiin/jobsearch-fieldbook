@@ -80,6 +80,7 @@ function showRefreshStatus() {
 }
 
 async function updateLiveFeeds() {
+  if (document.querySelector('#synthetic-source')) return alert('External feeds are disabled on synthetic staging.');
   if (ui.liveLoading || waiting) return;
   ui.liveLoading = true;
   showRefreshStatus();

@@ -1,6 +1,8 @@
 import { defaultProfile, cvEntryFields, cvSections } from '../domain/fieldbook.mjs';
 import { examples } from './demo.mjs';
 
+const isolated = typeof document !== 'undefined' && !!document.querySelector('#synthetic-source');
+const storage = () => isolated ? sessionStorage : localStorage;
 const keyFor = name => 'jobsearch-fieldbook.v1.' + name;
 const originals = new Map();
 export let waiting = false;
@@ -20,7 +22,7 @@ let saveTimer;
 function read(key, fallback) {
   originals.delete(key);
   try {
-    const raw = localStorage.getItem(keyFor(key));
+    const raw = storage().getItem(keyFor(key));
     originals.set(key, raw);
     return raw === null ? fallback : JSON.parse(raw);
   } catch {
@@ -33,9 +35,9 @@ export let mode = 'personal';
 export let state;
 
 function write(key, data) {
-  if (localStorage.getItem(keyFor(key)) !== originals.get(key)) return false;
+  if (storage().getItem(keyFor(key)) !== originals.get(key)) return false;
   const raw = JSON.stringify(data);
-  localStorage.setItem(keyFor(key), raw);
+  storage().setItem(keyFor(key), raw);
   originals.set(key, raw);
   return true;
 }
@@ -141,14 +143,14 @@ export function continueRecovery() {
   const raw = originalData();
   if (waiting || !damaged.has(mode) || typeof raw !== 'string') return;
   try {
-    if (localStorage.getItem(keyFor(mode)) !== raw) {
+    if (storage().getItem(keyFor(mode)) !== raw) {
       return 'The saved workspace changed. Copy your edits and reload before recovering.';
     }
     const suffix = crypto.getRandomValues(new Uint32Array(4)).join('-');
     const backup = keyFor(mode) + '.backup.' + suffix;
-    if (localStorage.getItem(backup) !== null) return 'Backup already exists. Try again.';
-    localStorage.setItem(backup, raw);
-    if (localStorage.getItem(backup) !== raw) return 'Could not verify the backup. Saving remains paused.';
+    if (storage().getItem(backup) !== null) return 'Backup already exists. Try again.';
+    storage().setItem(backup, raw);
+    if (storage().getItem(backup) !== raw) return 'Could not verify the backup. Saving remains paused.';
   } catch {
     return 'Could not back up the original data. Saving remains paused.';
   }
@@ -206,7 +208,7 @@ export async function switchWorkspace(workspace, refresh, discard, expected) {
     notify(true, '', true);
   }
   if (workspace !== mode && !flushChanges()) return false;
-  const unlock = fallback ? undefined : await acquire(workspace, true);
+  const unlock = isolated || fallback ? undefined : await acquire(workspace, true);
   if (ticket !== generation || (expected && (unlock === null || damaged.has(workspace))) || (workspace !== mode && !flushChanges())) {
     unlock?.();
     return false;

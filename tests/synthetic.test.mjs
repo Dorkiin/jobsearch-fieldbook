@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggest } from '../src/server/synthetic.mjs';
+import { suggest, allowance } from '../src/server/synthetic.mjs';
 
 test('only fixed, contact-free excerpts go to Mistral EU', async ()=>{
   const signal=AbortSignal.timeout(1000);
@@ -19,7 +19,15 @@ test('only fixed, contact-free excerpts go to Mistral EU', async ()=>{
     assert.doesNotMatch(options.body,/Robin|@|College/);
     return answer(references);
   });
-  assert.deepEqual(result,{references});
+  assert.deepEqual(result.references,references);
   await assert.rejects(suggest('test',signal,async()=>answer([])));
   await assert.rejects(suggest('test',signal,async()=>new Response('',{status:503})));
+});
+test('paid attempts are reserved before provider calls and expire after 24 hours',()=>{
+  const take=allowance();
+  assert.equal(take(0),null);
+  assert.equal(take(1),'wait');
+  for(const time of [15000,30000,45000]) assert.equal(take(time),null);
+  assert.equal(take(60000),'budget');
+  assert.equal(take(86400000),null);
 });

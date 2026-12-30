@@ -4,19 +4,19 @@
 <title>Fieldbook · Internal staging</title>
 <link rel="stylesheet" href="/styles.css"><script type="module" src="/stage.mjs"></script>
 </head><body>
-<main class="main">
-<h1>Fieldbook · Internal staging</h1>
+<aside class="stage-notice layout">
+<button id="erase" class="button secondary">Erase this session</button>
 <p>Fictional data only. Do not enter real information. This tab has its own workspace.</p>
 <details><summary>Privacy notice for internal testers</summary>
 <p>Controller · [Controller name] · [Public address] · [Monitored privacy email]. Contact details pending. Closed to external users.</p>
-<p>We test CV editing and protect this restricted service. The draft and confirmed CV, including extracted text, stay in this tab’s session storage. Erase before leaving. Closing a tab may allow session restoration. Other tabs and copies must be cleared separately.</p>
-<p>Optional assistance sends only a fixed test selection to Mistral Small 4 through the European API. You can decline and edit locally. Your edits never enter the AI request. Training is off and zero data retention is enabled for supported requests. No employer receives data.</p>
+<p>We test CV editing and protect this restricted service. Workspace drafts and the confirmed CV, including extracted text, stay in this tab’s session storage. Erase before leaving. Closing a tab may allow session restoration. Other tabs and copies must be cleared separately.</p>
+<p>Optional assistance sends only the previewed work history from an approved sample to Mistral Small 4 through the European API. You can decline and edit locally. Your edits never enter the AI request. Training is off and zero data retention is enabled for supported requests. No employer receives data.</p>
 <p>Render hosts the service in Frankfurt. Connection data such as IP addresses and browser headers may be processed by hosting and security providers. The app logs only result codes and service events. Platform metadata retention and international transfers remain under review. No analytics, marketing or automated hiring decisions.</p>
 <p>Before external use we must confirm legal bases, recipients, transfer safeguards and retention periods. You may request access, correction, erasure, restriction or portability where applicable, object to processing and complain to a supervisory authority. You may decline future assistance at any time.</p>
 </details>
-<button id="start" class="button primary">Review synthetic CV</button>
-<button id="erase" class="button secondary">Erase this session</button>
-<p id="saved" role="status"></p>
-<label class="field">Fictional draft<textarea autocomplete="off"></textarea></label>
+</aside>
 <template id="synthetic-source">FIXTURE_TEXT</template>
-</main></body></html>
+<div id="app"></div>
+<dialog id="job-dialog" aria-labelledby="dialog-title"></dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+</body></html>

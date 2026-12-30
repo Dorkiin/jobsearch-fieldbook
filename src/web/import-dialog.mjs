@@ -33,10 +33,19 @@ export function importDialog(profile, replacing, save) {
   const manual = panel.querySelector('textarea');
   const source = document.querySelector('#synthetic-source');
   const synthetic = source instanceof HTMLTemplateElement;
+  const samples = synthetic ? JSON.parse(source.content.textContent) : {};
   if (synthetic) {
-    manual.value = source.content.textContent;
-    manual.readOnly = true;
-    panel.querySelector('.import-file').setAttribute('hidden','');
+    const choices = document.createElement('div');
+    choices.innerHTML = '<p>Internal test only. Use fictional files. Only these exact samples qualify for optional Mistral EU assistance.</p>';
+    for (const text of Object.values(samples)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button secondary';
+      button.textContent = 'Try ' + text.split('\n')[0];
+      button.onclick = () => { if (!picker.disabled) { manual.value = text; void read(null); } };
+      choices.append(button);
+    }
+    panel.querySelector('.import-file').prepend(choices);
   }
   const status = panel.querySelector('[role=status]');
   const review = panel.querySelector('.import-review');
@@ -112,6 +121,11 @@ export function importDialog(profile, replacing, save) {
   function offerHelp() {
     const fragments = fragmentsFor(draft.pending);
     if (!fragments.length) return;
+    const fixture = Object.keys(samples).find(id=>samples[id]===draft.cv.importSource);
+    if (synthetic && !fixture) {
+      status.textContent = 'Local review only. This document does not match an approved sample.';
+      return;
+    }
     const block = document.createElement('section');
     block.className = 'import-source';
     block.innerHTML = `<details><summary>Review text for optional local model</summary><pre></pre></details>
@@ -119,7 +133,8 @@ export function importDialog(profile, replacing, save) {
       <button type="button" class="button secondary" data-assist disabled>Suggest structure</button>
       <p role="status">You can edit the fields yourself instead.</p>`;
     if (synthetic) {
-      block.querySelector('summary').textContent='Review fixed synthetic excerpt for Mistral EU';
+      block.querySelector('details').open = true;
+      block.querySelector('summary').textContent='Work history for Mistral EU · no file or contact details';
       block.querySelector('label').lastChild.textContent=' Allow Mistral EU to label this fictional excerpt once. You can edit manually instead.';
     }
     review.prepend(block);
@@ -135,6 +150,8 @@ export function importDialog(profile, replacing, save) {
       const stats = draft.cv.importStats;
       stats.fallback = 'attempted';
       stats.inputTokens = stats.outputTokens = null;
+      if (synthetic) stats.apiCostUsd = null;
+      let reason = '';
       const before = JSON.stringify(draft);
       const then = performance.now();
       const timeout = setTimeout(() => controller.abort(), Math.min(60000, 89000 - stats.ms));
@@ -142,11 +159,12 @@ export function importDialog(profile, replacing, save) {
       try {
         const response = await fetch('/api/cv-assist', {
           method:'POST', signal:controller.signal, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify(synthetic ? {consent:true,fixture:'demo1'} : {consent:true, fragments:parts, lines:fragments.map(f=>f.index)}),
+          body:JSON.stringify(synthetic ? {consent:true,fixture} : {consent:true, fragments:parts, lines:fragments.map(f=>f.index)}),
         });
         if (!panel.open) throw Error();
         const prediction = await response.json();
-        if (!panel.open || before !== JSON.stringify(draft)) throw Error();
+        if (response.status === 429) reason = prediction.reason === 'budget' ? 'Staging request budget reached. ' : 'Staging is rate limited. ';
+        if (!panel.open || !block.isConnected || before !== JSON.stringify(draft)) throw Error();
         stats.inputTokens = prediction.inputTokens ?? null;
         stats.outputTokens = prediction.outputTokens ?? null;
         if (!response.ok) throw Error();
@@ -161,7 +179,7 @@ export function importDialog(profile, replacing, save) {
         showDraft();
         status.textContent = 'Suggested structure ready for review.';
       } catch {
-        progress.textContent = 'No suggestion applied. Review the original text and edit manually.';
+        progress.textContent = reason + 'No suggestion applied. Review the original text and edit manually.';
         stats.fallback = 'failed';
       } finally {
         clearTimeout(timeout);
@@ -177,8 +195,7 @@ export function importDialog(profile, replacing, save) {
     review.querySelector('.import-paper').innerHTML = views.cvPaper(cvDocument(draft));
   }
 
-  if (synthetic) void read(null);
-  else picker.onchange = () => read(picker.files[0]);
+  picker.onchange = () => read(picker.files[0]);
 
   async function read(file) {
     if (picker.disabled || !file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }
