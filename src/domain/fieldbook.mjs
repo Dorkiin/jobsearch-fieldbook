@@ -300,3 +300,28 @@ export function coverLetter(job, name) {
     signOff,
   ].join('\n\n');
 }
+
+const quantity = /\d+(?:[.,]\d+)*\+?\s*(?:%|(?:seconds?|minutes?|hours?|days?|weeks?|months?|users?|teams?|people|customers?|cases?|errors?|requests?|times)\b)|\d+(?:[.,]\d+)*\s*[x×](?!\w)/i;
+const outcome = /\b(?:saved|cut|reduced|increased|improved|shortened|lowered|grew|dropped|served|enabled|fell|rose|went from|went down|used by|adopted by)\b/i;
+
+export function impactQuestion(bullet) {
+  if (outcome.test(bullet) && quantity.test(bullet)) return '';
+  if (/\b(?:enrol(?:l)?ment|sign[- ]?ups?|conversion)\b/i.test(bullet))
+    return 'How did enrolment or conversion change after this work, if you measured it?';
+  if (/\b(?:validation|data quality|errors?|reconcil\w*)\b/i.test(bullet))
+    return 'How did the number of errors or manual corrections change, if you measured it?';
+  if (/\b(?:automat\w*|reporting|migration|pipeline|etl)\b/i.test(bullet))
+    return 'How much time did this work save per reporting cycle or task, if you measured it?';
+  if (/\b(?:dashboard|self-service|analytics|tool|app)\b/i.test(bullet))
+    return 'How many people or teams used what you built, if you tracked adoption?';
+  return 'What measurable change did this work produce that you can verify?';
+}
+
+export function draftImpactRevision(bullet, answer) {
+  const fact = answer.trim().replace(/\s+/g, ' ');
+  if (!fact || !/\d/.test(fact) || !/\p{L}{2,}/u.test(fact) ||
+      /\b(?:unknown|not sure|not measured|no metric|did not measure|didn't measure|placeholder|tbd)\b|\b[xyz]\s*(?:%|hours?|months?|users?)|\?$/i.test(fact)) return '';
+  if (bullet.toLowerCase().includes(fact.replace(/[.!]$/, '').toLowerCase())) return '';
+  const sentence = text => /[.!]$/.test(text) ? text : text + '.';
+  return sentence(bullet.trimEnd()) + ' ' + sentence(fact);
+}
