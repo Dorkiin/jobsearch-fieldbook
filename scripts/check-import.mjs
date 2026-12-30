@@ -110,11 +110,14 @@ try {
       await confirm.click();
       const decision = page.getByRole('dialog', { name: 'Replace master CV?' });
       await decision.getByRole('button', { name: 'Cancel' }).click();
+      await decision.waitFor({ state: 'detached' });
       assert.equal(await name.inputValue(), 'Previous CV');
       if (ext !== 'odt') await dialog.locator('[data-cancel]').click();
       else {
         await confirm.click();
         await decision.getByRole('button', { name: 'Replace CV' }).click();
+        await dialog.waitFor({ state: 'detached' });
+        assert.equal(await name.inputValue(), 'Ada Example');
       }
     }
     await page.reload();
