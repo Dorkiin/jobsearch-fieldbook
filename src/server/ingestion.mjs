@@ -1,9 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { collect, feeds } from '../domain/feeds.mjs';
+import { feeds } from '../domain/feeds.mjs';
+import { collectBoard } from './germany.mjs';
 import { atomic, minute, payload, publish, stage } from './store.mjs';
 import { parseXml } from './xml.mjs';
 
-export const version = 'feeds-5';
+export const version = 'feeds-6';
 function alive(pid) {
   try { process.kill(pid, 0); return true; }
   catch (error) { return error.code !== 'ESRCH'; }
@@ -32,9 +33,9 @@ function loader(db, source, run, request) {
   let remaining = source.budget;
   let next = 0;
   let retryAfter = 0;
-  async function load(url) {
+  async function load(url, post) {
     // Revalidate every partition. After a 304 the next run fetches it unconditionally.
-    const last = source.published &&
+    const last = !post && source.published &&
       db.prepare(`SELECT hash,etag FROM raw WHERE run=? AND url=? AND error IS NULL AND etag IS NOT NULL
         AND fetched >= ? AND status=200`).get(source.published, url, Date.now() - 1440 * minute);
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -42,8 +43,9 @@ function loader(db, source, run, request) {
       await sleep(Math.max(0, next - Date.now()));
       let status = 0, bytes = null, etag = null;
       try {
-        const response = await request(url, { signal: AbortSignal.timeout(20000),
-          headers: last ? { 'If-None-Match': last.etag } : {} });
+        const response = await request(post?.url ?? url, { signal: AbortSignal.timeout(20000),
+          ...(post ? { method: 'POST', body: post.body, headers: { 'Content-Type': 'application/json' } }
+            : { headers: last ? { 'If-None-Match': last.etag } : {} }) });
         status = response.status;
         etag = response.headers.get('etag');
         if (status === 304 && last) {
@@ -82,7 +84,7 @@ export async function refresh(db, feed, { force = false, request = fetch, queued
   const { run, source, observed } = task;
   const reader = loader(db, source, run, request);
   try {
-    const records = await collect(feed, reader.load, parseXml, observed);
+    const records = await collectBoard(feed, reader.load, parseXml, observed);
     atomic(db, () => publish(db, source, run, records));
   } catch (error) {
     atomic(db, () => {
@@ -95,7 +97,7 @@ export async function refresh(db, feed, { force = false, request = fetch, queued
   return db.prepare('SELECT * FROM runs WHERE id=?').get(run);
 }
 
-export async function replay(db, run, extract = collect) {
+export async function replay(db, run, extract = collectBoard) {
   const info = db.prepare('SELECT * FROM runs WHERE id=?').get(run);
   if (!info) throw Error('Unknown run');
   const feed = feeds.find(f => f.key === info.source);

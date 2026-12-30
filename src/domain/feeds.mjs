@@ -13,6 +13,11 @@ export const feeds = [
   { key: 'las', company: 'LAS Art Foundation', ats: 'Personio', board: 'light-art-space-ggmbh' },
   { key: '1komma5', company: '1KOMMA5°', ats: 'Personio', board: '1komma5grad' },
   ...retailFeeds,
+  { key: 'amazon-de', company: 'Amazon', nationwide: true, ats: 'Amazon Jobs', budget: 32,
+    endpoint: 'https://www.amazon.jobs/en/search.json?country=DEU&result_limit=100' },
+  { key: 'nvidia-de', company: 'NVIDIA', nationwide: true, ats: 'Workday', budget: 120,
+    board: 'NVIDIAExternalCareerSite', countryFacet: '2fcb99c455831013ea52adc65f5d3254',
+    endpoint: 'https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs' },
 ];
 
 const berlinDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
@@ -28,16 +33,23 @@ function arrangementFromPosting(text) {
   return 'Unspecified';
 }
 
+function nationwideFields(raw) {
+  const employment = /^full[ -]time$/i.test(raw.schedule) ? 'Full-time' : /^part[ -]time$/i.test(raw.schedule) ? 'Part-time' : 'Unspecified';
+  const contract = /\b(?:working[ -]student\w*|werkstudent\w*|werkstudierende\w*)\b/i.test(raw.title) ? 'Working student'
+    : raw.intern || /\b(?:intern(?:ship)?s?|praktik\w*)\b/i.test(raw.title) ? 'Internship' : '';
+  return { nationwide: true, location: raw.location, employment, contract };
+}
+
 function fromPublicFeed(source, raw, feedId, observed, salary) {
   if (raw.deadline && Number.isFinite(Date.parse(raw.deadline)) && Date.parse(raw.deadline) < Date.parse(observed)) return null;
   const retail=!!source.segment;
   if (retail) {
     const local=source.city==='Berlin' ? isBerlin(raw.location || '') : raw.location?.toLowerCase().includes(source.city.toLowerCase());
     if (!local || !storeRole(raw.title)) return null;
-  } else if (!raw.berlin || !isFullTime({ title: raw.title, schedule: raw.schedule, text: raw.description })) return null;
+  } else if (!source.nationwide && (!raw.berlin || !isFullTime({ title: raw.title, schedule: raw.schedule, text: raw.description }))) return null;
   const adLanguage = raw.language || descriptionLanguage(raw.description);
   const languageEvidence = workingLanguage(adLanguage, raw.description);
-  if (!retail && !['confirmed', 'english-ad'].includes(languageEvidence)) return null;
+  if (!retail && !source.nationwide && !['confirmed', 'english-ad'].includes(languageEvidence)) return null;
   const hasAnnualEur = salary.currency === 'EUR' && salary.period === 'YEARLY';
   return {
     feedId, canonicalId: feedId,
@@ -52,11 +64,13 @@ function fromPublicFeed(source, raw, feedId, observed, salary) {
     salaryMin: hasAnnualEur ? salary.min : null, salaryMax: hasAnnualEur ? salary.max : null,
     salaryUrl: hasAnnualEur ? sourceUrl(salary.source) : '',
     ...(retail ? retailFields(source,{...raw,language:adLanguage}) : {}),
+    ...(source.nationwide ? nationwideFields(raw) : {}),
   };
 }
 
 
 export function entryPoint(source) {
+  if (source.nationwide) return source.endpoint;
   if (source.ats === 'SuccessFactors') return 'https://jobs.1913group.com/search/?q=&locationsearch='+encodeURIComponent(source.city);
   if (source.ats === 'Greenhouse') return `https://boards-api.greenhouse.io/v1/boards/${source.board}/jobs?content=true`;
   if (source.ats === 'Personio') return `https://${source.board}.jobs.personio.de/xml?language=${source.segment ? 'de' : 'en'}`;

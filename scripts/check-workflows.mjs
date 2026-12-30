@@ -6,20 +6,19 @@ import { chromium } from 'playwright';
 import { collectAnswers } from './pilot/question-fixture.mjs';
 
 const browser = await chromium.launch({ channel: 'chrome' });
+const server = spawn(process.execPath, ['main.mjs'], {
+  cwd: new URL('../dist/server/', import.meta.url),
+  env: { ...process.env, PORT: '0', FIELDBOOK_DB: '', FIELDBOOK_SCHEDULE: '0' },
+});
 try {
-  const server = spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '0' } });
-  try {
-    const [line] = await once(server.stdout, 'data');
-    const base = String(line).trim().split(' ').pop();
-    for (const name of await readdir('src/web/assets')) {
-      const response = await fetch(base + '/assets/' + name);
-      assert.equal(response.status, 200);
-      const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.woff2') ? 'font/woff2' : 'text/plain';
-      assert.equal(response.headers.get('content-type').split(';')[0], type);
-      assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile('src/web/assets/' + name));
-    }
-  } finally {
-    server.kill();
+  const [line] = await once(server.stdout, 'data');
+  const base = String(line).trim().split(' ').pop();
+  for (const name of await readdir('src/web/assets')) {
+    const response = await fetch(base + '/assets/' + name);
+    assert.equal(response.status, 200);
+    const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.woff2') ? 'font/woff2' : 'text/plain';
+    assert.equal(response.headers.get('content-type').split(';')[0], type);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile('src/web/assets/' + name));
   }
   const offline = await browser.newPage();
   const external = [];
@@ -56,7 +55,9 @@ try {
     const jobs = ['Designer', 'Analyst'].map(role => ({ ...job, role, feedId: role, languageEvidence: 'confirmed' }));
     localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ thinkcell: { jobs, checkedAt: new Date() } }));
   });
-  await page.goto(process.env.FIELDBOOK_TEST_URL || new URL('../dist/Fieldbook.html', import.meta.url).href);
+  // Give reload and multi-tab storage tests a stable HTTP origin. The offline checks above
+  // and in check-import still exercise the standalone file directly.
+  await page.goto(process.env.FIELDBOOK_TEST_URL || base);
   await page.locator('nav [data-view="discover"]').first().click();
   await page.locator('#live-query').fill('analyst');
   assert.equal(await page.locator('[data-live-option]').count(), 1);
@@ -488,5 +489,6 @@ try {
   }
   assert.deepEqual(errors, []);
 } finally {
+  server.kill();
   await browser.close();
 }
