@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { canonicalUrl, defaultProfile, draftFromEvidence, findDuplicate, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+
+test('only comparable employer-posted pay can pass or fail the salary floor', () => {
+  const job = { salaryType: 'Employer-posted', salaryBasis: 'Base salary', salaryMin: 60000, salaryMax: 70000 };
+  assert.equal(payCheck(job, defaultProfile).text, 'Below your floor');
+  assert.equal(payCheck({ ...job, salaryMax: 90000 }, defaultProfile).text, 'Could meet your floor');
+  assert.equal(payCheck({ ...job, salaryMin: 90000, salaryMax: 100000 }, defaultProfile).text, 'Meets your floor');
+  assert.equal(payCheck({ ...job, salaryType: 'Third-party estimate' }, defaultProfile).text, 'Estimate only');
+  assert.equal(payCheck({ ...job, salaryBasis: 'Total compensation' }, defaultProfile).text, 'Confirm pay basis');
+  assert.equal(payCheck({ salaryType: 'Unknown' }, defaultProfile).text, 'Ask for pay range');
+});
+
+test('deduplication strips attribution but retains requisition parameters', () => {
+  const url = 'https://example.com/job?id=7&utm_source=test#details';
+  assert.equal(canonicalUrl(url), 'https://example.com/job?id=7');
+  assert.equal(sourceUrl('javascript:alert(1)'), '');
+  assert.equal(sourceUrl('https://user:password@example.com/'), '');
+  const first = { id: 'one', url };
+  assert.equal(findDuplicate([first], { id: 'two', url: 'https://example.com/job?id=7&ref=test' }), first);
+  assert.equal(findDuplicate([first], { id: 'two', url: 'https://example.com/job?id=8' }), undefined);
+  assert.equal(findDuplicate([first], first), undefined);
+});
+
+test('location screening flags outside roles and allows explicitly Germany-remote work', () => {
+  const job = { location: 'Hamburg', arrangement: 'Hybrid', language: 'English' };
+  assert.ok(screeningChecks(job, defaultProfile).some(check => check.text === 'Check location fit'));
+  assert.ok(!screeningChecks({ ...job, arrangement: 'Remote from Germany' }, defaultProfile).some(check => check.text === 'Check location fit'));
+});
+
+test('search links keep role and location intact on the relevant boards', () => {
+  const [linkedIn, stepstone] = searchSources('Data & BI', 'Berlin, Germany');
+  const linkedInUrl = new URL(linkedIn.url);
+  assert.equal(linkedInUrl.searchParams.get('keywords'), 'Data & BI');
+  assert.equal(linkedInUrl.searchParams.get('location'), 'Berlin, Germany');
+  assert.match(new URL(stepstone.url).pathname, /data-%26-bi/);
+});
+
+test('drafts contain only selected candidate evidence', () => {
+  const draft = draftFromEvidence({ company: 'Example', role: 'Data Engineer' }, {
+    achievements: [{ id: '1', text: 'Built reporting in SQL.' }, { id: '2', text: 'Built a website.' }],
+  }, ['1']);
+  assert.equal(draft, 'Data Engineer | Example\n\n• Built reporting in SQL.');
+});
+
+test('export quotes cells and neutralises formulas interpreted by Excel', () => {
+  const csv = jobsCsv([{ role: '=2+2', company: 'A "quoted", name', note: 'one\ntwo' }]);
+  assert.match(csv, /"'=2\+2","A ""quoted"", name"/);
+  assert.match(csv, /"one\ntwo"/);
+  assert.equal(csv[0], '\uFEFF');
+});

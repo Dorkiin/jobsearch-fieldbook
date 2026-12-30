@@ -30,3 +30,7 @@ flowchart TD
 ## Pilot
 
 Start with a spreadsheet. Compare it with your usual search. Track time spent, roles worth pursuing, and issues caught before tailoring.
+
+## Run the app
+
+With Node.js 22 or later, run `npm run dev`. Use **Find jobs → Refresh jobs** to load public employer listings. Run `npm run verify` to test and build.

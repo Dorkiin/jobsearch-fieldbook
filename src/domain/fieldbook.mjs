@@ -1,0 +1,105 @@
+export const stages = ['Saved', 'Shortlisted', 'Applied', 'Interview', 'Passed'];
+export const salaryTypes = ['Unknown', 'Employer-posted', 'Third-party estimate'];
+export const salaryBases = ['Unspecified', 'Base salary', 'Total compensation'];
+
+export const defaultProfile = {
+  roles: 'BI Engineer, Analytics Engineer, Data Engineer',
+  location: 'Berlin',
+  language: 'English',
+  floor: 85000,
+  basis: 'Base salary',
+  achievements: [],
+};
+
+export function sourceUrl(raw) {
+  try {
+    const url = new URL(raw);
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+export function canonicalUrl(raw) {
+  const safe = sourceUrl(raw);
+  if (!safe) return '';
+  const url = new URL(safe);
+  url.hash = '';
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^utm_|^(gh_src|ref|source|trackingId)$/i.test(key)) url.searchParams.delete(key);
+  }
+  url.searchParams.sort();
+  url.pathname = url.pathname.replace(/\/$/, '') || '/';
+  return url.href;
+}
+
+export function findDuplicate(jobs, candidate) {
+  const url = canonicalUrl(candidate.url);
+  return jobs.find(job => job.id !== candidate.id && url && canonicalUrl(job.url) === url);
+}
+
+export function searchSources(role, location) {
+  const search = new URLSearchParams({ keywords: role, location });
+  const terms = new URLSearchParams({ q: [role, location].filter(Boolean).join(' ') });
+  return [
+    { name: 'LinkedIn', url: `https://www.linkedin.com/jobs/search/?${search}`, detail: 'Start with title and location.' },
+    { name: 'Stepstone', url: `https://www.stepstone.de/jobs/${encodeURIComponent(role.trim().replace(/\s+/g, '-').toLowerCase())}/in-${encodeURIComponent(location.trim().replace(/\s+/g, '-').toLowerCase())}`, detail: 'Check German and English title variants.' },
+    { name: 'GermanTechJobs', url: 'https://germantechjobs.de/en/jobs/all/all', detail: 'Browse roles with employer-posted salary ranges.' },
+    { name: 'Employer sites', url: `https://www.google.com/search?${terms}&as_oq=careers+jobs`, detail: 'Look for the original vacancy.' },
+  ];
+}
+
+export function payCheck(job, profile) {
+  if (job.salaryType === 'Unknown' || !job.salaryMax) return { text: 'Ask for pay range', tone: 'amber' };
+  if (job.salaryType === 'Third-party estimate') return { text: 'Estimate only', tone: 'amber' };
+  if (!profile.floor) return { text: 'Pay disclosed', tone: 'green' };
+  if (job.salaryBasis === 'Unspecified' || job.salaryBasis !== profile.basis) {
+    return { text: 'Confirm pay basis', tone: 'amber' };
+  }
+  if (Number(job.salaryMax) < Number(profile.floor)) return { text: 'Below your floor', tone: 'red' };
+  if (Number(job.salaryMin) < Number(profile.floor)) return { text: 'Could meet your floor', tone: 'amber' };
+  return { text: 'Meets your floor', tone: 'green' };
+}
+
+export function screeningChecks(job, profile) {
+  const checks = [payCheck(job, profile)];
+  if (job.open === 'Closed') checks.push({ text: 'Posting closed', tone: 'red' });
+  if (job.open === 'Unchecked') checks.push({ text: 'Check posting is open', tone: 'amber' });
+  if (profile.location && job.arrangement !== 'Remote from Germany' && !job.location?.toLowerCase().includes(profile.location.toLowerCase())) {
+    checks.push({ text: 'Check location fit', tone: 'amber' });
+  }
+  if (!job.language) checks.push({ text: 'Confirm working language', tone: 'amber' });
+  if (job.language && profile.language && !job.language.toLowerCase().includes(profile.language.toLowerCase())) {
+    checks.push({ text: 'Check language fit', tone: 'amber' });
+  }
+  return checks;
+}
+
+export function money(value) {
+  return new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(value);
+}
+
+export function salaryLabel(job) {
+  if (job.salaryType === 'Unknown' || !job.salaryMax) return 'Pay unknown';
+  if (Number(job.salaryMin) === Number(job.salaryMax)) return `${money(job.salaryMax)} / year`;
+  return `${money(job.salaryMin)}–${money(job.salaryMax)} / year`;
+}
+
+export function draftFromEvidence(job, profile, ids) {
+  const evidence = profile.achievements.filter(item => ids.includes(item.id));
+  return [`${job.role} | ${job.company}`, '', ...evidence.map(item => `• ${item.text}`)].join('\n');
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safe = /^[\s]*[=+@-]|^[\t\r\n]/.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+export function jobsCsv(jobs) {
+  const rows = [
+    ['Role', 'Company', 'Location', 'Working language', 'Employment type', 'Stage', 'Posting status', 'Pay evidence', 'Pay basis', 'Pay min EUR/year', 'Pay max EUR/year', 'Original URL', 'Checked date', 'Requirements', 'Decision note'],
+    ...jobs.map(job => [job.role, job.company, job.location, job.language, job.employment, job.stage, job.open, job.salaryType, job.salaryBasis, job.salaryMin, job.salaryMax, job.url, job.checked, job.mustHaves, job.note]),
+  ];
+  return `\uFEFF${rows.map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}

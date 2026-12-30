@@ -1,0 +1,37 @@
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+
+const source = new URL('../src/', import.meta.url);
+const destination = new URL('../dist/', import.meta.url);
+await mkdir(destination, { recursive: true });
+for (const directory of ['web', 'domain', 'server']) {
+  await cp(new URL(`${directory}/`, source), new URL(`${directory}/`, destination), { recursive: true });
+}
+await cp(new URL('domain/', source), new URL('web/domain/', destination), { recursive: true });
+
+const read = path => readFile(new URL(path, source), 'utf8');
+const [page, styles, app, demo, domain, listings, live] = await Promise.all([
+  read('web/index.html'), read('web/styles.css'), read('web/app.mjs'),
+  read('web/demo.mjs'), read('domain/fieldbook.mjs'), read('domain/listings.mjs'), read('web/live.mjs'),
+]);
+const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.from(code).toString('base64')}`;
+
+// The standalone file uses the same ES modules without loading another file or a server.
+const moduleNames = {
+  '../domain/fieldbook.mjs': 'fieldbook-domain',
+  '../domain/listings.mjs': 'fieldbook-listings',
+  './demo.mjs': 'fieldbook-demo',
+  './live.mjs': 'fieldbook-live',
+};
+const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
+  Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
+const imports = {
+  'fieldbook-domain': moduleUrl(domain), 'fieldbook-listings': moduleUrl(listings),
+  'fieldbook-demo': inlineModule(demo), 'fieldbook-live': inlineModule(live), 'fieldbook-app': inlineModule(app),
+};
+const standalone = page
+  .replace('<link rel="stylesheet" href="/styles.css">', () => `<style>\n${styles}\n</style>`)
+  .replace('<script type="module" src="/app.mjs"></script>', () =>
+    `<script type="importmap">${JSON.stringify({ imports })}</script>\n    <script type="module">import 'fieldbook-app';</script>`);
+
+await writeFile(new URL('Fieldbook.html', destination), standalone);
+console.log('Built Fieldbook in dist/. Open dist/Fieldbook.html without a server.');
