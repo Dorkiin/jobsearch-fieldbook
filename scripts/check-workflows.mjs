@@ -6,7 +6,7 @@ try {
   const page = await browser.newPage();
   const button = name => page.getByRole('button', { name, exact: true });
   await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { document.title = text; } } });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { document.title = JSON.stringify(text); } } });
     const job = { id: 'one', role: 'Designer', company: 'think-cell', stage: 'Saved', application: 'Actual draft', proof: 'example' };
     localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
       profile: { roles: '', achievements: [{ id: 'example', text: 'Built reports' }] }, jobs: [job],
@@ -25,7 +25,7 @@ try {
   await button('Insert achievement').click();
   assert.equal(await page.getByLabel('CV draft').inputValue(), 'Actual draft\n\nBuilt reports');
   await button('Copy draft').click();
-  const copied = await page.title();
+  const copied = JSON.parse(await page.title());
   await button('Interview prep').click();
   await page.locator('#interview-round').selectOption('Technical');
   const matched = await page.getByText('2 reports matched from the saved index').count();

@@ -117,6 +117,7 @@ function render() {
 }
 
 function discoveryView() {
+  const roles = filteredLiveRows();
   const role = searchRole || state.profile.roles.split(',')[0].trim();
   const city = searchCity || state.profile.location || 'Berlin';
   return `<header class="page-heading"><div><h1>Find jobs</h1><p>Full-time Berlin jobs from ${feeds.length} employers, screened for English</p></div><button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></header>
@@ -124,8 +125,8 @@ function discoveryView() {
       <div class="section-line"><h2 id="live-heading">Employer listings</h2><button class="button secondary" data-action="refresh-live" aria-disabled="${liveLoading}">${liveLoading ? 'Checking employers…' : 'Refresh listings'}</button></div>
       <label class="field">Job title or company<input id="live-query" type="search" value="${escape(liveQuery)}" placeholder="e.g. data analyst"></label>
       ${searchControls()}
-      <div id="live-status" role="status" aria-live="polite">${liveStatus()}</div>
-      <div id="live-list">${liveList()}</div>
+      <div id="live-status" role="status" aria-live="polite">${liveStatus(roles.length)}</div>
+      <div id="live-list">${liveList(roles)}</div>
       <details class="feed-checks"><summary>Employers checked</summary>${feeds.map(feed => { const update = liveCache[feed.key]; return `<div><span>${escape(feed.company)}</span><strong>${update?.error ? 'Unavailable' : !currentFeed(update) ? 'Not checked recently' : update.partial ? 'Partially checked' : 'Checked'}</strong></div>`; }).join('')}</details>
     </section>
     <details class="other-searches"${openSearchSites ? ' open' : ''}>
@@ -179,28 +180,28 @@ function filteredLiveRows() {
   return filterLiveJobs(liveCandidates(liveRows(), includeUnconfirmed, liveQuery), liveFilters);
 }
 
-function liveStatus() {
+function liveStatus(count = 0) {
   const entries = Object.values(liveCache);
   const checked = entries.filter(currentFeed).length;
   const unavailable = entries.filter(entry => entry.error).length;
   const partial = entries.filter(entry => entry.partial && currentFeed(entry)).length;
   if (liveLoading || !entries.length) return `<p class="muted">Checking ${feeds.length} employers…</p>`;
   if (!checked) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
-  const count = filteredLiveRows().length;
   return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'} · ${checked} of ${feeds.length} employers checked in the last hour${partial ? ` · ${partial} partially checked` : ''}${unavailable ? ` · ${unavailable} unavailable` : ''}</p>`;
 }
 
+const postedDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Berlin' });
+
 function formatPosted(value) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) || !value ? '' : new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Berlin' }).format(date);
+  return Number.isNaN(date.getTime()) || !value ? '' : postedDate.format(date);
 }
 
-function liveList() {
-  const roles = filteredLiveRows();
+function liveList(roles) {
   if (!roles.length) {
     if (liveLoading || !Object.keys(liveCache).length) return '';
     if (!Object.values(liveCache).some(currentFeed)) return '';
-    if (!liveRows().length) return '<p class="list-message">No matching jobs from the employers checked.</p>';
+    if (!Object.values(liveCache).some(entry => currentFeed(entry) && entry.jobs.length)) return '<p class="list-message">No matching jobs from the employers checked.</p>';
     return `<p class="list-message">${liveQuery.trim() ? 'No jobs match your search. Try a broader title or clear the search.' : 'No jobs match these filters. Try including postings with unclear working language.'}</p>`;
   }
   const active = roles.find(job => job.feedId === liveSelected) ?? roles[0];
@@ -252,8 +253,9 @@ async function updateLiveFeeds() {
 
 function showLiveFilterResults() {
   const listScroll = root.querySelector('.live-results-list')?.scrollTop ?? 0;
-  root.querySelector('#live-list').innerHTML = liveList();
-  root.querySelector('#live-status').innerHTML = liveStatus();
+  const roles = filteredLiveRows();
+  root.querySelector('#live-list').innerHTML = liveList(roles);
+  root.querySelector('#live-status').innerHTML = liveStatus(roles.length);
   const list = root.querySelector('.live-results-list');
   if (list) list.scrollTop = listScroll;
 }
@@ -450,9 +452,16 @@ function applicationHandoff(job) {
   </div>`;
 }
 
+function reportMatches(job) {
+  const reports = companyReportMatches(job);
+  return reports.length ? `<details class="subsection"><summary>${reports.length} reports matched from the saved index</summary>
+        <p class="muted">Fieldbook includes these public anecdotes in your brief. The pilot index covers think-cell.</p>
+        <ul>${reports.map(report => `<li>${escape(report.background)} · ${escape(report.date)} · <a href="${escape(report.source)}" target="_blank" rel="noopener noreferrer">Read the source</a></li>`).join('')}</ul></details>`
+        : '<p class="muted">No matching reports in the pilot index.</p>';
+}
+
 function interview(job) {
   const proof = state.profile.achievements.find(item => item.id === job.proof);
-  const reports = companyReportMatches(job);
   return `<div class="detail-body"><div class="application-grid"><div class="application-reference"><h3>Rehearse one example</h3>
     ${job.requirement ? `<p class="paragraph"><strong>Requirement</strong><br>${escape(job.requirement)}</p>` : '<button class="button text-button" data-panel="application">Choose a requirement from the posting</button>'}
     ${proof ? `<p class="paragraph"><strong>Your evidence</strong><br>${escape(proof.text)}</p>` : ''}
@@ -473,10 +482,7 @@ function interview(job) {
     </form></div>
     <section class="subsection"><h3>Mock interview</h3>
       <p class="muted">Prepare a brief for your AI tool. Use voice if your tool supports it.</p>
-      ${reports.length ? `<details class="subsection"><summary>${reports.length} reports matched from the saved index</summary>
-        <p class="muted">Fieldbook includes these public anecdotes in your brief. The pilot index covers think-cell.</p>
-        <ul>${reports.map(report => `<li>${escape(report.background)} · ${escape(report.date)} · <a href="${escape(report.source)}" target="_blank" rel="noopener noreferrer">Read the source</a></li>`).join('')}</ul></details>`
-        : '<p class="muted">No matching reports in the pilot index.</p>'}
+      <div id="report-matches">${reportMatches(job)}</div>
       <button class="button secondary" data-action="review-practice-brief">Review practice brief</button>
     </section>
   </div>`;
@@ -1138,13 +1144,13 @@ document.addEventListener('click', async event => {
     field.focus();
   }
   if (action === 'copy') {
-    const field = root.querySelector('#application-form textarea');
+    const field = root.querySelector('#application-form textarea[name=application]');
     const draft = field?.value ?? state.jobs.find(item => item.id === selected)?.application ?? '';
     if (!draft.trim()) { field?.focus(); return toast('Write a CV bullet first.'); }
     try { await navigator.clipboard.writeText(draft); toast('Draft copied'); }
     catch {
       if (!field) { panel = 'application'; render(); }
-      const editor = root.querySelector('#application-form textarea');
+      const editor = root.querySelector('#application-form textarea[name=application]');
       editor.select();
       toast('Draft selected. Use your keyboard to copy it.');
     }
@@ -1193,7 +1199,9 @@ document.addEventListener('submit', event => {
       const entries = state[key] ??= [];
       const entry = { name, company: value('company'), email: value('email'), url: value('url'), notes: value('notes') };
       if (entry.url && !sourceUrl(entry.url)) return toast('Enter an HTTP or HTTPS website.');
-      const existing = entries.find(item => item.name.toLowerCase() === name.toLowerCase());
+      const existing = entries.find(item => item.name.toLowerCase() === name.toLowerCase()
+        && (key === 'companies' || (item.company === entry.company && item.email === entry.email && item.notes === entry.notes)));
+      if (existing && key === 'people') return toast('This contact is already saved.');
       if (existing) Object.assign(existing, entry);
       else entries.push(entry);
       directoryOpen = false;
@@ -1303,7 +1311,10 @@ root.addEventListener('input', event => {
       : 'Choose work you can explain in an interview.';
     field.form.querySelector('[data-action="draft"]').hidden = !field.value || field.value === 'gap';
   }
-  if (field.name === 'round') root.querySelector('#round-prompt').textContent = roundPrompt(field.value);
+  if (field.name === 'round') {
+    root.querySelector('#round-prompt').textContent = roundPrompt(field.value);
+    root.querySelector('#report-matches').innerHTML = reportMatches(job);
+  }
   if (['requirement', 'proof', 'submitted', 'interview', 'round'].includes(field.name) && job.rehearsal === 'Rehearsed') {
     job.rehearsal = 'Needs another pass';
     const rehearsal = root.querySelector('[name="rehearsal"]');
