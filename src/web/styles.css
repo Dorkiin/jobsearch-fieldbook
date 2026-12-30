@@ -132,7 +132,6 @@ textarea { resize: vertical; line-height: 1.46; }
 .draft-field { margin-top: 0; }
 summary { cursor: pointer; font-weight: 650; font-size: .88rem; }
 details .paragraph { margin-top: 8px; }
-.profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .profile-panel { padding: 20px; }
 .source-list { display: grid; margin-top: 17px; border-top: 1px solid var(--rule); }
 .source-list a { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 2px; text-decoration: none; border-bottom: 1px solid var(--rule); }
@@ -179,7 +178,7 @@ dialog::backdrop { background: #2e2e267d; }
   .export-button .icon { display: none; }
   .main { padding-top: 11px; }
   .page-heading { align-items: center; padding-bottom: 16px; margin-bottom: 16px; }
-  .workbench, .profile-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .workbench { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .live-row { align-items: start; }
   .tabs { gap: 15px; }
 }
@@ -257,6 +256,11 @@ dialog::backdrop { background: #2e2e267d; }
 .job-steps .tab:hover { background: #f5f6ef; }
 .job-steps .tab.active { background: #e7eee2; }
 .step-actions { display: flex; justify-content: end; border-top: 1px solid var(--rule); margin-top: 20px; padding-top: 16px; }
+.cv-workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.master-cv textarea { min-height: 270px; }
+.cv-preferences { max-width: 680px; margin-top: 20px; }
+.cv-preferences summary { min-height: 24px; }
+.start-cv { margin-top: 10px; }
 
 @media (min-width: 1100px) {
   .layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); min-height: 100vh; }
@@ -279,4 +283,7 @@ dialog::backdrop { background: #2e2e267d; }
   .job-steps .tab { min-height: 44px; padding-inline: 3px; font-size: .79rem; }
   #job-stage { min-height: 44px; }
   .step-actions { justify-content: start; }
+  .cv-workspace { grid-template-columns: 1fr; gap: 16px; }
+  .master-cv textarea { min-height: 230px; }
+  .cv-page-heading { flex-wrap: wrap; }
 }
