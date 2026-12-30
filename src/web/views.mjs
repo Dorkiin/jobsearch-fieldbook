@@ -1,5 +1,5 @@
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
-import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { languageLabels } from '../domain/listings.mjs';
 import { feeds } from './live.mjs';
 
@@ -301,9 +301,10 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const sections = { overview, application, apply: applicationHandoff, interview };
     const source = sourceUrl(job.url);
     return `
-      <header class="role-header"><div class="role-top"><span class="company-name">${escape(job.company)}</span><div class="role-actions">${source ? `<a class="button text-button" href="${escape(source)}" target="_blank" rel="noopener noreferrer">Original posting ${icon('external-link')}</a>` : ''}<button class="button text-button" data-action="edit">Edit job</button></div></div>
-        <div class="role-title"><h2 tabindex="-1">${escape(job.role)}</h2><select id="job-stage" aria-label="Job stage">${options(stages, job.stage)}</select></div>
-        <p class="role-meta">${escape(job.location)}${job.arrangement && job.arrangement !== 'Unspecified' ? ` <span>·</span> ${escape(job.arrangement)}` : ''}</p>
+      <header class="role-header">
+        <div class="role-title"><h2 tabindex="-1">${escape(job.role)}</h2></div>
+        <div class="role-actions">${source ? `<a class="button text-button" href="${escape(source)}" target="_blank" rel="noopener noreferrer">Original posting ${icon('external-link')}</a>` : ''}<button class="button text-button" data-action="edit">Edit job</button></div>
+        <p class="role-meta">${escape([job.company, job.location, job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(', '))}</p>
       </header>
       <nav class="tabs job-steps" aria-label="Application workflow">${tabs.map(([id, label]) => `<button class="tab ${ui.panel === id ? 'active' : ''}" data-panel="${id}"${ui.panel === id ? ' aria-current="step"' : ''}>${label}</button>`).join('')}</nav>
       ${sections[ui.panel](job)}`;
@@ -318,22 +319,36 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       Applied: ['interview', 'Prepare for an interview'],
       Interview: ['interview', 'Practise interview answers'],
     }[job.stage];
-    return `<div class="detail-body">
-      <section class="screening" aria-labelledby="screening-title"><div class="section-line"><h3 id="screening-title">Before you apply</h3>${pill(pay.text, pay.tone)}</div>
-        <div class="fact-grid">
-          <div><span>Compensation</span><strong>${escape(salaryLabel(job))}</strong><small>${escape(job.salaryType)}${job.salaryType !== 'Unknown' && job.salaryBasis !== 'Unspecified' ? `, ${escape(job.salaryBasis)}` : ''}</small>${sourceUrl(job.salaryUrl) ? `<a class="source-link" href="${escape(sourceUrl(job.salaryUrl))}" target="_blank" rel="noopener noreferrer">Pay source ${icon('external-link')}</a>` : ''}</div>
-          <div><span>${job.languageEvidence ? 'Language evidence' : 'Working language'}</span><strong>${escape(languageLabels[job.languageEvidence] || job.language || 'Unclear')}</strong><small>${escape(job.employment)}</small></div>
-          <div><span>Posting status</span><strong>${escape(job.feedId && ['Verified open', 'Listed by employer'].includes(job.open) ? 'Seen in employer feed' : job.open)}</strong><small>${job.checked ? `Checked ${escape(job.checked)}` : 'No date recorded'}</small></div>
-        </div>
-        ${checks.length ? `<div class="screening-flags">${checks.map(check => pill(check.text, check.tone)).join('')}</div>` : ''}
-      </section>
-      ${next && job.open !== 'Closed' ? `<div class="next-action"><div><strong>Next step</strong><p>${next[0] === 'interview' ? 'Rehearse an example from the CV you used.' : pay.tone === 'red' ? 'The listed salary is below your minimum.' : checks.length ? 'Check the flagged details before spending time on your CV.' : pay.text === 'Ask for pay range' ? 'If salary is a deal-breaker, ask for the range before tailoring your CV.' : 'Match your experience to the role.'}</p></div><button class="button ${pay.tone === 'red' && next[0] === 'application' ? 'secondary' : 'primary'}" data-panel="${next[0]}">${next[1]}</button></div>` : ''}
-      <section class="subsection"><h3>Requirements from the posting</h3><p class="paragraph">${escape(job.mustHaves || 'No requirements section available. Read the posting to check what the employer asks for.')}</p></section>
-      ${job.posting ? `<details class="subsection"><summary>Saved job description</summary><p class="paragraph">${escape(job.posting)}</p></details>` : ''}
-      <form id="decision-form" class="subsection">
-        <label class="field">Decision notes<textarea name="note" rows="3" placeholder="Why pursue, clarify, or pass?">${escape(job.note)}</textarea></label>
-      </form>
-    </div>`;
+    const floor = money(state.profile.floor);
+    const difference = job.salaryMin - state.profile.floor;
+    const comparison = pay.text === 'Meets your floor' && difference > 0
+      ? `${money(difference)} above your floor of ${floor}`
+      : pay.text.endsWith('your floor') ? `${pay.text} of ${floor}` : pay.text;
+    const salary = pay.text === 'Ask for pay range' ? '' : salaryLabel(job).replace('–', ' to ').replace(' / year', '');
+    const evidence = [job.salaryBasis !== 'Unspecified' && job.salaryBasis,
+      job.salaryType === 'Employer-posted' ? 'posted by the employer' : job.salaryType !== 'Unknown' && job.salaryType].filter(Boolean).join(', ');
+    const status = job.feedId && ['Verified open', 'Listed by employer'].includes(job.open) ? 'Seen in employer feed' : job.open;
+    const row = (label, content) => `<div class="margin-row"><dt>${label}</dt><dd>${content}</dd></div>`;
+    return `<dl class="overview" aria-label="Before you apply">
+      ${row('Stage', `<div class="stage-choice" role="group" aria-label="Job stage">${stages.map(stage =>
+        `<button data-set-stage="${stage}" aria-pressed="${stage === job.stage}">${stage}</button>`).join('')}</div>
+        <select id="job-stage" aria-label="Job stage">${options(stages, job.stage)}</select>`)}
+      ${row('Pay', `${salary ? `<strong class="pay-range">${escape(salary)}</strong>` : 'Pay not posted.'}
+        ${escape(comparison)}. ${evidence ? escape(evidence) + '.' : ''}
+        ${sourceUrl(job.salaryUrl) ? `<a href="${escape(sourceUrl(job.salaryUrl))}" target="_blank" rel="noopener noreferrer">Pay source ${icon('external-link')}</a>` : ''}`)}
+      ${row('Details', `${escape([languageLabels[job.languageEvidence] || job.language || 'Unclear', job.employment?.toLowerCase()].filter(Boolean).join(', '))}.
+        ${escape(status)}. ${job.checked ? `Checked ${escape(job.checked)}` : 'No date recorded'}.`)}
+      ${checks.length ? row('To check', checks.map(check => escape(check.text) + '.').join(' ')) : ''}
+      ${next && job.open !== 'Closed' ? row('Next step', `<div class="next-action"><p>${next[0] === 'interview' ? 'Rehearse an example from the CV you used.' : pay.tone === 'red' ? 'The listed salary is below your minimum.' : checks.length ? 'Check the flagged details before spending time on your CV.' : pay.text === 'Ask for pay range' ? 'If salary is a deal-breaker, ask for the range before tailoring your CV.' : 'Match your experience to the role.'}</p>
+        <button class="button ${pay.tone === 'red' && next[0] === 'application' ? 'secondary' : 'primary'}" data-panel="${next[0]}">${next[1]}</button></div>`) : ''}
+      ${row('Dates', `<div class="dates">${[['Saved','savedDate'], ['Applied','appliedDate'], ['Follow up','followUp']].map(([label,key]) =>
+        `<div><small>${label}</small>${dateCell(job, key)}</div>`).join('')}</div>`)}
+      ${row('Requirements', `<p class="paragraph">${escape(job.mustHaves || 'No requirements section available. Read the posting to check what the employer asks for.')}</p>
+        ${job.posting ? `<details><summary>Saved job description</summary><p class="paragraph">${escape(job.posting)}</p></details>` : ''}`)}
+      ${row('<label for="job-note">Your notes</label>', `<form id="decision-form">
+        <textarea id="job-note" name="note" rows="3" placeholder="Why pursue, clarify, or pass?">${escape(job.note)}</textarea>
+      </form>`)}
+    </dl>`;
   }
 
   function application(job) {
@@ -622,6 +637,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <div class="two">${input('location', 'Location', 'text', 'required')}${input('language', 'Working language')}</div>
         <div class="two"><label class="field">Work arrangement<select name="arrangement">${options(['Unspecified', 'Hybrid', 'On-site', 'Remote from Germany'], job.arrangement)}</select></label><label class="field">Employment type<select name="employment">${options(['Full-time', 'Part-time', 'Contract', 'Unspecified'], job.employment)}</select></label></div>
         <div class="two"><label class="field">Posting status<select name="open">${options(['Unchecked', 'Listed by employer', 'Verified open', 'Closed'], job.open === 'Verified open' && job.feedId ? 'Listed by employer' : job.open)}</select></label>${input('checked', 'Date checked', 'date')}</div>
+        ${job.id ? input('savedDate', 'Date saved', 'date') : ''}
         <div class="two">${input('appliedDate', 'Date applied', 'date')}${input('followUp', 'Follow-up date', 'date')}</div>
         <div class="two"><label class="field">Pay evidence<select name="salaryType">${options(salaryTypes, job.salaryType)}</select></label><label class="field">Pay basis<select name="salaryBasis">${options(salaryBases, job.salaryBasis)}</select></label></div>
         <div class="two">${input('salaryMin', 'Annual pay from (€)', 'number', 'min="1" step="1"')}${input('salaryMax', 'Annual pay to (€)', 'number', 'min="1" step="1"')}</div>

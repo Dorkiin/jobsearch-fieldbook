@@ -240,3 +240,49 @@ dialog .joined .field { min-height: 68px; }
   .tracker-heading .primary { padding-inline: 6px; }
   .pipeline button { font-size: 13px; }
 }
+
+/* Application review */
+.job-return { margin: -14px 0 24px; }
+.role-header { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 14px; margin-bottom: 16px; }
+.role-actions, .next-action { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.role-meta { grid-column: 1 / -1; color: var(--ink-muted); }
+.overview { margin: 0; }
+.margin-row { display: grid; grid-template-columns: var(--margin-column) 1fr; }
+.margin-row dt { font: 400 16px/24px var(--font-sans); color: var(--ink-muted); padding: 2px 18px 0 0; }
+.margin-row dd { margin: 0; padding: 0 0 18px 26px; border-left: 2px solid var(--elevation-4); }
+.margin-row:first-child dd { padding-block: 4px 12px; }
+.margin-row:has(.stage-choice, .pay-range, .dates, .next-action) dt { padding-top: 12px; }
+.stage-choice, .dates { display: flex; width: fit-content; max-width: 100%; border: 1px solid; border-radius: 4px; overflow: clip; }
+.stage-choice:has(:focus-visible), .dates:has(:focus-visible) { overflow: visible; }
+.stage-choice button, .dates > div { padding: 0 18px; min-height: 44px; }
+.stage-choice button + button, .dates > div + div { border-left: 1px solid var(--border); }
+.stage-choice [aria-pressed=true] { background: var(--selected); font-weight: 500; }
+.dates > div { display: grid; padding-block: 6px; font-weight: 500; }
+.dates .add-date { min-height: 26px; font-weight: 400; }
+#job-stage { display: none; width: auto; font: 400 17px/24px var(--font-sans); }
+.pay-range { display: block; font-size: 34px; line-height: 40px; }
+.paragraph { white-space: pre-wrap; max-width: 70ch; }
+#job-note { max-width: 732px; font: 400 17px/27px var(--font-sans); }
+.workbench .margin-row { display: block; }
+.workbench .margin-row dd { padding-left: 0; border: 0; }
+.workbench .role-header { display: block; }
+.workbench .role-title h2 { font-size: 34px; line-height: 40px; }
+@media (max-width: 900px), (min-width: 1100px) and (max-width: 1240px) {
+  .stage-choice button, .dates > div { padding-inline: 9px; }
+}
+@media (max-width: 700px) {
+  .job-return { margin: 0 0 19px; }
+  .role-header:has(a) .role-actions { grid-row: 3; grid-column: 1 / -1; }
+  .role-header:has(a) .role-title { grid-column: 1 / -1; }
+  .margin-row { grid-template-columns: var(--margin-column-phone) 1fr; }
+  .margin-row dt { padding-right: 4px; font-size: 15px; }
+  .margin-row dd { padding: 0 0 20px 13px; }
+  .margin-row:first-child dd { padding-bottom: 20px; }
+  .stage-choice { display: none; }
+  #job-stage { display: block; }
+  .pay-range { font-size: 24px; line-height: 34px; letter-spacing: -.02em; }
+  .dates { width: 100%; flex-direction: column; }
+  .dates > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 0 12px; }
+  .dates > div + div { border: none; border-top: 1px solid var(--border); }
+  .dates .add-date { min-height: 44px; }
+}

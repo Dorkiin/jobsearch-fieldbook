@@ -31,3 +31,20 @@ test('stage groups run from interview to passed with newest first and dissolve o
   assert.deepEqual(order(), ['0', '1', '2', '3', '4', '5']);
   assert.doesNotMatch(table(), /class="sr-only">Saved/);
 });
+
+test('review compares the bottom of the posted range with the floor only when met', () => {
+  const state = structuredClone(examples);
+  const job = state.jobs[0];
+  const ui = { ...createSession({}), selected: job.id };
+  const page = createViews(ui, state, 'demo', false, false);
+  for (const [low, high, expected] of [
+    [88000, 102000, '€3,000 above your floor of €85,000'],
+    [85000, 95000, 'Meets your floor of €85,000'],
+    [81000, 85000, 'Could meet your floor of €85,000'],
+    [62000, 74000, 'Below your floor of €85,000'],
+    [null, null, 'Pay not posted'],
+  ]) {
+    Object.assign(job, { salaryMin: low, salaryMax: high });
+    assert.ok(page.detailView().includes(String(expected)), String(expected));
+  }
+});

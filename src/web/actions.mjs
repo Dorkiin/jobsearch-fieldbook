@@ -316,6 +316,9 @@ export async function click(event) {
     Object.assign(ui, { liveFilters: {}, includeUnconfirmed: false, liveDetailOpen: false });
     return render('#live-query');
   }
+  if (button.dataset.setStage) {
+    return markStage(button.dataset.setStage, 'Job stage updated', `[data-set-stage="${button.dataset.setStage}"]`);
+  }
   if (button.dataset.date) {
     const owner = selectedJob(button.dataset.owner);
     showDialog(views().showJobForm(owner));
