@@ -41,10 +41,10 @@ export function importDialog(profile, replacing, save) {
   });
   panel.showModal();
 
-  function reviewText(text, warning = '') {
+  function reviewText(text, warning = '', wraps = new Set()) {
     if (!text.trim()) { status.textContent = 'Add text before reviewing.'; return; }
     try {
-      draft = mapCv(text, recordId);
+      draft = mapCv(text, recordId, wraps);
     } catch (error) {
       status.textContent = error.message;
       return;
@@ -86,7 +86,7 @@ export function importDialog(profile, replacing, save) {
     status.textContent = 'Reading your CV…';
     try {
       const result = await readCv(file);
-      if (panel.open) reviewText(result.text, result.warning);
+      if (panel.open) reviewText(result.text, result.warning, result.wraps);
     } catch (error) {
       status.textContent = error.message;
       panel.querySelector('details').open = true;

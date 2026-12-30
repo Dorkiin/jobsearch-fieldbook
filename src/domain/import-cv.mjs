@@ -40,7 +40,7 @@ const headingFor = line => Object.keys(headings).find(key => headings[key].test(
 const bullet = /^[-•▪●*]\s*/;
 
 // Keep uncertain text verbatim. Section headers and spacing remain in the comparison copy.
-export function mapCv(source, makeId) {
+export function mapCv(source, makeId, wraps = new Set()) {
   const cv = { importSource: source };
   const notes = new Set();
   const extra = [];
@@ -72,6 +72,11 @@ export function mapCv(source, makeId) {
     const following = lines[index + 1] || '';
     if (index <= skipThrough) continue;
     const heading = headingFor(line);
+    const append = text => {
+      if (!text) return line;
+      if (!wraps.has(index) || bullet.test(line) || dateStart.test(line)) return text + '\n' + line;
+      return text + (/\p{L}-$/u.test(text) ? '' : ' ') + line;
+    };
     if (heading) {
       section = heading;
       employerFirst = /^earlier experience/i.test(line) || section === 'education';
@@ -85,7 +90,7 @@ export function mapCv(source, makeId) {
       section = 'unmapped';
       extra.push(line);
     } else if (section === 'unmapped') extra.push(line);
-    else if (section === 'summary') cv.summary = [cv.summary, line].filter(Boolean).join('\n');
+    else if (section === 'summary') cv.summary = append(cv.summary);
     else if (section === 'skills') {
       const split = line.indexOf(': ');
       (cv.skills ??= []).push({ id: makeId(), title: split > 0 ? line.slice(0, split) : '',
@@ -94,12 +99,15 @@ export function mapCv(source, makeId) {
       const header = entryHeader(line, employerFirst);
       const third = lines[index + 2] || '';
       const tenure = /^\d+ (?:yrs?|years?|mos?|months?)\b/i.test(following);
-      const employerHeading = /^.+\s+[—–-]\s+.+, .+$/.test(line);
+      const employerHeading = /^(.+)\s+[—–-]\s+(.+, .+)$/.exec(line);
       if (section === 'roles' && !bullet.test(line) && employerHeading && !header.dates &&
           (tenure || group && !bullet.test(following) && dateStart.test(third))) {
-        group = { employer: line, tenure: tenure ? following : '' };
+        group = { employer: employerHeading[1], location: employerHeading[2] };
         entry = undefined;
-        if (tenure) skipThrough = index + 1;
+        if (tenure) {
+          skipThrough = index + 1;
+          notes.add('Employer tenure is kept in the extracted text, separate from achievements.');
+        }
         notes.add('Check positions under each shared employer heading.');
         continue;
       }
@@ -139,8 +147,8 @@ export function mapCv(source, makeId) {
           if (header.organisation) group = undefined;
           if (group && (datedTitle || header.title && header.dates)) {
             entry.organisation = group.employer;
-            entry.details = group.tenure;
-            group.tenure = '';
+            entry.dates = (header.dates || following) + ' · ' + group.location;
+            if (!header.dates) skipThrough = index + 1;
           }
           continue;
         }
@@ -149,6 +157,7 @@ export function mapCv(source, makeId) {
       else if (!bullet.test(line) && !entry.title) entry.title = line;
       else if (!bullet.test(line) && !entry.organisation && !entry.details && !entry.dates && line.length < 85)
         entry.organisation = line;
+      else if (section === 'roles') entry.details = append(entry.details);
       else entry.details = [entry.details, line].filter(Boolean).join('\n');
     }
   }

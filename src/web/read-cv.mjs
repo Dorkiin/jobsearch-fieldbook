@@ -1,13 +1,45 @@
 // The build maps these local modules into the standalone HTML as well.
 const reader = name => import('./readers/' + name + '.mjs');
 
+// PDF bullets may be drawn shapes. Keep physical lines for comparison and
+// suggest continuations only where a full line flows into a nearby baseline.
+export function pdfLines(items) {
+  const rows = [];
+  let row;
+  let right = 0;
+  for (const item of items) {
+    if (typeof item.str !== 'string') continue;
+    const [, , , , x, y] = item.transform;
+    if (row && Math.abs(y - row.y) > 4) row = undefined;
+    if (!row && item.str.trim()) {
+      row = { text: '', x, y, height: item.height, end: x };
+      rows.push(row);
+    }
+    if (row) {
+      const gap = x - row.end;
+      row.text += (gap > 12 ? '\t' : gap > 1 ? ' ' : '') + item.str;
+      row.end = x + item.width;
+      right = Math.max(right, row.end);
+    }
+    if (item.hasEOL) row = undefined;
+  }
+  return rows.map(({ text, x, y, height }, index) => {
+    const prev = rows[index - 1];
+    const wrapped = !!prev && !/[.!?]\s*$/.test(prev.text) && Math.abs(prev.x - x) <= 2
+      && prev.y > y && prev.y - y <= 1.5 * height && Math.abs(prev.height - height) < 1
+      && prev.end - prev.x >= 20 * height && right - prev.end <= 5 * height;
+    return { text: text.trim(), wrapped };
+  });
+}
+
 async function pdfText(data) {
   const pdf = await reader('pdf');
   // Preload PDF.js's worker module locally, including when opened from file://.
   globalThis.pdfjsWorker = await reader('pdf.worker');
   const task = pdf.getDocument({ data, isEvalSupported: false, useWorkerFetch: false,
     disableFontFace: true, isOffscreenCanvasSupported: false, stopAtErrors: true });
-  const pages = [];
+  const lines = [];
+  const wraps = new Set();
   const empty = [];
   try {
     const doc = await task.promise;
@@ -15,23 +47,15 @@ async function pdfText(data) {
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
       const { items } = await page.getTextContent();
-      let text = '', last;
-      for (const item of items) {
-        if (typeof item.str !== 'string') continue;
-        if (last && !text.endsWith('\n')) {
-          const gap = item.transform[4] - last.transform[4] - last.width;
-          if (Math.abs(item.transform[5] - last.transform[5]) > 4) text += '\n';
-          else if (gap > 12) text += '\t';
-          else if (gap > 1) text += ' ';
-        }
-        text += item.str + (item.hasEOL ? '\n' : '');
-        last = item;
+      const rows = pdfLines(items);
+      if (!rows.length) empty.push(i);
+      for (const row of rows) {
+        if (row.wrapped) wraps.add(lines.length);
+        lines.push(row.text);
       }
-      if (!text.trim()) empty.push(i);
-      pages.push(text.trim());
       page.cleanup();
     }
-    return { text: pages.join('\n\n'), warning: empty.length
+    return { text: lines.join('\n'), wraps, warning: empty.length
       ? 'No readable text on pages ' + empty.join(', ') + '. Use OCR or add those pages manually before saving.'
       : 'Check reading order, columns and any text in images against the PDF.' };
   } finally {
@@ -75,7 +99,7 @@ async function officeText(data, word) {
   const names = Object.keys(files);
   const ordered = [...names.filter(n => n.startsWith('word/header')), main,
     ...names.filter(n => n !== main && !n.startsWith('word/header'))];
-  return { text: ordered.map(name => paragraphs(files[name], word)).join('\n\n'),
+  return { wraps: new Set(), text: ordered.map(name => paragraphs(files[name], word)).join('\n\n'),
     warning: 'Check tables, headers, footers and any text in images against the original file.' };
 }
 
