@@ -195,8 +195,8 @@ function csvCell(value) {
 
 export function jobsCsv(jobs) {
   const rows = [
-    ['Role', 'Company', 'Location', 'Working language', 'Employment type', 'Stage', 'Posting status', 'Pay evidence', 'Pay basis', 'Pay min EUR/year', 'Pay max EUR/year', 'Original URL', 'Checked date', 'Requirements', 'Decision note'],
-    ...jobs.map(job => [job.role, job.company, job.location, job.language, job.employment, job.stage, job.open, job.salaryType, job.salaryBasis, job.salaryMin, job.salaryMax, job.url, job.checked, job.mustHaves, job.note]),
+    ['Role', 'Company', 'Location', 'Working language', 'Employment type', 'Stage', 'Posting status', 'Pay evidence', 'Pay basis', 'Pay min EUR/year', 'Pay max EUR/year', 'Original URL', 'Checked date', 'Requirements', 'Decision note', 'Date saved', 'Date applied', 'Follow-up date'],
+    ...jobs.map(job => [job.role, job.company, job.location, job.language, job.employment, job.stage, job.open, job.salaryType, job.salaryBasis, job.salaryMin, job.salaryMax, job.url, job.checked, job.mustHaves, job.note, job.savedDate, job.appliedDate, job.followUp]),
   ];
   return `\uFEFF${rows.map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }

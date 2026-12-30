@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { descriptionLanguage, isBerlin, isFullTime, liveCandidates, plainText, workingLanguage } from '../src/domain/listings.mjs';
+import { descriptionLanguage, filterLiveJobs, isBerlin, isFullTime, liveCandidates, plainText, workingLanguage } from '../src/domain/listings.mjs';
+
+test('job filters combine evidence and sort undisclosed salary last', () => {
+  const hybrid = { role: 'Analytics Engineer', company: 'A', published: '2026-12-27', arrangement: 'Hybrid', salaryMax: 90000, posting: 'Uses SQL and Power BI' };
+  const remote = { role: 'Data Engineer', company: 'B', published: '2026-12-29', arrangement: 'Remote from Germany', posting: 'Uses Python' };
+  const older = { ...hybrid, role: 'BI Engineer', published: '2026-11-27', salaryMax: 75000 };
+  const rows = [remote, older, hybrid];
+  assert.deepEqual(filterLiveJobs(rows, { days: '7', salary: '80000', arrangements: ['Hybrid'], include: 'sql', exclude: 'python' }, Date.parse('2026-12-30')), [hybrid]);
+  assert.deepEqual(filterLiveJobs(rows, { sort: 'lowest' }), [older, hybrid, remote]);
+});
 
 test('requires a Berlin location and excludes similarly named locations', () => {
   assert.equal(isBerlin('Berlin (Germany)'), true);

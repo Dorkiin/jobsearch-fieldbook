@@ -67,3 +67,31 @@ export function liveCandidates(rows, includeUnconfirmed = false, query = '') {
   return rows.filter(job => (job.languageEvidence === 'confirmed' || (includeUnconfirmed && job.languageEvidence === 'english-ad'))
     && terms.every(term => `${job.role} ${job.company}`.toLowerCase().includes(term)));
 }
+
+export function filterLiveJobs(rows, filters, now = Date.now()) {
+  const terms = value => String(value ?? '').toLowerCase().split(',').map(term => term.trim()).filter(Boolean);
+  const include = terms(filters.include);
+  const exclude = terms(filters.exclude);
+  const ageLimit = Number(filters.days) * 86400000;
+  const minimum = Number(filters.salary);
+  const company = String(filters.company ?? '').trim().toLowerCase();
+  return rows.filter(job => {
+    const posted = Date.parse(job.published);
+    const maxPay = Number(job.salaryMax) || 0;
+    const text = `${job.role} ${job.mustHaves ?? ''} ${job.posting ?? ''}`.toLowerCase();
+    return (!ageLimit || (Number.isFinite(posted) && posted <= now && now - posted <= ageLimit))
+      && (!filters.arrangements?.length || filters.arrangements.includes(job.arrangement))
+      && (!filters.disclosed || maxPay > 0) && (!minimum || maxPay >= minimum)
+      && (!company || job.company.toLowerCase().includes(company))
+      && (!filters.ats || job.ats === filters.ats)
+      && include.every(term => text.includes(term)) && exclude.every(term => !text.includes(term));
+  }).sort((a, b) => {
+    if (filters.sort === 'highest' || filters.sort === 'lowest') {
+      const aPay = Number(a.salaryMax) || 0;
+      const bPay = Number(b.salaryMax) || 0;
+      const payOrder = Number(!aPay) - Number(!bPay) || (filters.sort === 'highest' ? bPay - aPay : aPay - bPay);
+      if (payOrder) return payOrder;
+    }
+    return (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0) || a.role.localeCompare(b.role) || a.company.localeCompare(b.company);
+  });
+}

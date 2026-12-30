@@ -18,6 +18,14 @@ const validId = value => /^[\d-]+$/.test(String(value ?? ''));
 const roleDescription = (sections = {}) => [sections.qualifications?.text, sections.jobDescription?.text, sections.additionalInformation?.text]
   .filter(Boolean).map(plainText).join('\n\n');
 
+function arrangementFromPosting(text) {
+  const normal = text.replace(/\s+/g, ' ');
+  if (/\b(?:remote from germany|remote within germany|remote anywhere in germany)\b/i.test(normal)) return 'Remote from Germany';
+  if (/\b(?:hybrid (?:working model|role|work arrangement|workplace)|workplace(?: type)?\s*:\s*hybrid)\b/i.test(normal)) return 'Hybrid';
+  if (/\b(?:on[ -]site (?:role|position)|workplace(?: type)?\s*:\s*on[ -]site|this (?:role|position) (?:is|requires) on[ -]site)\b/i.test(normal)) return 'On-site';
+  return 'Unspecified';
+}
+
 async function load(url, format = 'json') {
   const response = await fetch(url, { signal: AbortSignal.timeout(12000), credentials: 'omit', referrerPolicy: 'no-referrer' });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -36,7 +44,8 @@ function fromPublicFeed(source, raw) {
   return {
     feedId: `${source.key}:${raw.id}`,
     role: raw.title.trim(), company: source.company, ats: source.ats,
-    url: sourceUrl(raw.url), location: 'Berlin', arrangement: raw.arrangement ?? 'Unspecified',
+    url: sourceUrl(raw.url), location: 'Berlin',
+    arrangement: raw.arrangement && raw.arrangement !== 'Unspecified' ? raw.arrangement : arrangementFromPosting(raw.description),
     employment: 'Full-time', languageEvidence,
     language: languageEvidence === 'confirmed' ? 'English' : '',
     open: 'Listed by employer', checked: berlinDate.format(new Date()), published: raw.published ?? '',
