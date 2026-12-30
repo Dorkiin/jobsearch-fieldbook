@@ -38,6 +38,13 @@ try {
     await page.locator('#master-cv-text').fill('Built SQL dashboards');
     await tap('#master-cv-form button');
     await check('editor');
+    await tap('.cv-achievements summary');
+    const input = page.locator('#evidence-form textarea');
+    await input.fill('Built SQL dashboards');
+    await tap('#evidence-form button');
+    assert.ok(await input.isVisible());
+    assert.equal(await input.inputValue(), '');
+    assert.ok(await input.evaluate(el => el === document.activeElement));
     for (const section of ['preview', 'checks', 'match', 'letter', 'master']) {
       await tap('.cv-tabs [data-cv-section=' + section + ']');
       await check(section);
@@ -74,7 +81,25 @@ try {
     for (const panel of ['overview', 'application', 'apply', 'interview']) {
       await tap('.job-steps [data-panel=' + panel + ']');
       await check(panel);
-      if (panel === 'application') await page.getByLabel('CV draft').fill('Mobile draft');
+      if (panel === 'application') {
+        const draft = page.getByLabel('CV draft');
+        await action('use-master-cv');
+        await page.locator('select[name=proof]').selectOption({ label: 'Built SQL dashboards' });
+        await action('draft');
+        assert.equal(await draft.inputValue(), 'Built SQL dashboards');
+        assert.equal(await draft.evaluate(el => el instanceof HTMLTextAreaElement && el.value.slice(el.selectionStart, el.selectionEnd)), 'Built SQL dashboards');
+        await tap('.step-actions [data-panel=apply]');
+        assert.ok(await draft.isVisible());
+        const claim = page.locator('[name=claimChecked]');
+        await claim.check();
+        await draft.fill('Mobile draft');
+        assert.equal(await claim.isChecked(), false);
+        await tap('.job-steps [data-panel=apply]');
+        assert.ok(await draft.isVisible());
+        await claim.check();
+        await tap('.step-actions [data-panel=apply]');
+        assert.ok(await page.locator('#submitted-form').isVisible());
+      }
     }
     await action('review-practice-brief');
     await check('brief');

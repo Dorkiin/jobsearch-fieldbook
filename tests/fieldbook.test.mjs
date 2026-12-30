@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+import { achievementMatch, canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+
+test('achievement selection uses original offsets and tolerates bullet and spacing changes', () => {
+  const draft = 'Experience\n- Built  C++ tools\nfor 25 users.\nNext';
+  const match = achievementMatch(draft, '\u2022 built C++ tools for 25 users');
+  assert.equal(match?.index, draft.indexOf('Built'));
+  assert.equal(match?.[0], 'Built  C++ tools\nfor 25 users.');
+  assert.equal(achievementMatch(draft, 'Built C++ tools for 2'), null);
+  assert.equal(achievementMatch(draft, 'Built C++ tools for 50 users'), null);
+});
 
 test('interview brief prefers the sent CV text and falls back to the role draft for a filename', () => {
   const job = {

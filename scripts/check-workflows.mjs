@@ -33,6 +33,9 @@ try {
   const copied = JSON.parse(await page.title());
   await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('denied'); }; });
   await button('Apply').click();
+  assert.ok(await page.locator('[name=claimChecked]').isVisible());
+  await page.locator('[name=claimChecked]').check();
+  await button('Apply').click();
   await button('Copy draft').click();
   assert.equal(await page.locator('textarea[name=application]').evaluate(field =>
     field instanceof HTMLTextAreaElement && field.value.slice(field.selectionStart, field.selectionEnd)), copied);

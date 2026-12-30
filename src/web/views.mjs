@@ -3,6 +3,11 @@ import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, 
 import { languageLabels } from '../domain/listings.mjs';
 import { feeds } from './live.mjs';
 
+export function claimStatus(job) {
+  if (!job.application?.trim()) return 'Add a draft to review your claims.';
+  return job.claimChecked === true ? 'Claims reviewed' : 'Draft needs review';
+}
+
 const icons = {
   book: '▤', jobs: '▦', profile: '◉', export: '⇩', plus: '+', arrow: '↗', search: '⌕', check: '✓', close: '×', pin: '◈',
 };
@@ -310,7 +315,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           </div>
           <label class="field">CV draft<textarea name="application" rows="10" placeholder="Paste or write a CV for this job.">${escape(job.application)}</textarea></label>
           <details><summary>See a worked example</summary><p class="paragraph"><strong>Requirement</strong> Build reliable SQL models.<br><strong>Experience</strong> Used SQL models and data checks to automate weekly sales reporting. Reconciliation went from two hours to 30 minutes.<br><strong>CV bullet</strong> Built SQL models and data checks for weekly sales reports, cutting reconciliation from two hours to 30 minutes.</p></details>
-          <label class="practice-check"><input type="checkbox" name="claimChecked"${job.claimChecked ? ' checked' : ''}> I can back up every claim.</label>
+          <p class="muted" id="claim-status" role="status">${claimStatus(job)}</p>
+          <label class="practice-check"><input type="checkbox" name="claimChecked" aria-describedby="claim-status"${job.claimChecked === true ? ' checked' : ''}> I can back up every claim.</label>
           <div class="form-actions"><button type="button" class="button secondary" data-action="copy">Copy draft</button></div>
         </div>
       </form>
