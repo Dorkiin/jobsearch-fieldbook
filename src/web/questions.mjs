@@ -2,6 +2,10 @@ import { answerFor, applicationQuestions, posting, validAnswer } from '../domain
 
 // Session-only answers belong to one in-memory job. Never serialize them into the tracker.
 const temporary = new WeakMap();
+const reviewed = new WeakMap();
+export function confirmedQuestions(panel) {
+  return reviewed.get(panel);
+}
 
 export async function showQuestions(panel, job, profile, save) {
   const url = job.url;
@@ -53,6 +57,7 @@ export async function showQuestions(panel, job, profile, save) {
   }
   const forms = new Map();
   function refresh() {
+    const answers = {};
     summary.replaceChildren();
     let remaining = 0;
     for (const plan of plans) {
@@ -70,6 +75,7 @@ export async function showQuestions(panel, job, profile, save) {
       }
       forms.get(plan)?.remove();
       forms.delete(plan);
+      answers[name] = value;
       const title = document.createElement('dt');
       title.textContent = label;
       const answer = document.createElement('dd');
@@ -93,6 +99,7 @@ export async function showQuestions(panel, job, profile, save) {
       ? remaining + ' required ' + (remaining === 1 ? 'answer' : 'answers') + ' left in Fieldbook.'
       : 'Check the employer form for any remaining steps.';
     summary.parentElement.hidden = !summary.childElementCount;
+    reviewed.set(panel,Object.freeze(answers));
   }
   function questionForm(plan) {
     const {key,label,choices,scope,signature} = plan;
