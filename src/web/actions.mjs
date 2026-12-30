@@ -2,7 +2,7 @@ import { recordId, editJob, stageChange, removeAchievement, saveContact, createS
 import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv } from '../domain/fieldbook.mjs';
 import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds } from './live.mjs';
-import { claimStatus, createViews } from './views.mjs';
+import { claimStatus, refreshEmployers, createViews } from './views.mjs';
 
 import { importDialog } from './import-dialog.mjs';
 
@@ -473,7 +473,11 @@ const commands = {
     const field = textArea(action === 'use-master-cv' ? '#application-form textarea[name="application"]' : '#submitted-form textarea');
     const form = field?.form;
     const data = form ? new FormData(form) : null;
-    const selection = form?.querySelector('[name="cvItem"]') ? { entries: new Set(data.getAll('cvItem')), lines: new Set(data.getAll('cvLine')) } : undefined;
+    const selection = form?.querySelector('[name="cvItem"]') ? {
+      entries: new Set(data.getAll('cvItem')), lines: new Set(data.getAll('cvLine')),
+      edits: new Map([...form.querySelectorAll('textarea[data-draft-line]')].flatMap(el =>
+        el instanceof HTMLTextAreaElement ? [[el.dataset.draftLine, el.value.trim()]] : [])),
+    } : undefined;
     const content = action === 'use-master-cv' ? cvText(cvDocument(state.profile, selection)) : selectedJob()?.application;
     if (action === 'use-master-cv' && !content.trim()) return toast('Select at least one entry to start the draft.');
     if (field && !field.value.trim() && content?.trim()) writeField(field, content);
@@ -631,6 +635,7 @@ export function input(event) {
       const cvEntry = field.closest('[data-cv-entry]').getAttribute('data-cv-entry');
       const entry = content[editorSection].find(item => item.id === cvEntry);
       if (entry) entry[field.dataset.cvField] = value;
+      if (field.dataset.cvField === 'organisation') refreshEmployers(field.closest('[data-editor-section]'));
     }
     if (field.dataset.cvStyle) (state.profile.cvStyle ??= {})[field.dataset.cvStyle] = value;
     scheduleSave();
@@ -652,10 +657,17 @@ export function input(event) {
     return;
   }
   if (field.name === 'cvItem') {
-    for (const line of field.closest('.cv-choice').querySelectorAll('[name="cvLine"]')) if (line instanceof HTMLInputElement) line.disabled = !checked;
+    for (const line of field.closest('.cv-choice').querySelectorAll('[name="cvLine"]')) {
+      if (!(line instanceof HTMLInputElement)) continue;
+      line.disabled = !checked;
+      line.closest('.cv-choice-line').querySelector('textarea').disabled = !checked || !line.checked;
+    }
     return;
   }
-  if (field.name === 'cvLine') return;
+  if (field.name === 'cvLine') {
+    field.closest('.cv-choice-line').querySelector('textarea').disabled = !checked;
+    return;
+  }
   const letter = ['cover-notes', 'cover-letter-form'].includes(field.form?.id);
   const autoSaveForms = ['application-form', 'submitted-form', 'interview-form'];
   const decisionNote = field.form?.id === 'decision-form' && field.name === 'note';

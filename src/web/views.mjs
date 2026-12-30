@@ -3,6 +3,16 @@ import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, 
 import { languageLabels } from '../domain/listings.mjs';
 import { feeds } from './live.mjs';
 
+export function refreshEmployers(section) {
+  let previous = '';
+  for (const field of section.querySelectorAll('[data-cv-field="organisation"]')) {
+    const heading = field.closest('fieldset').previousElementSibling;
+    if (!heading?.classList.contains('cv-employer')) return;
+    heading.hidden = !field.value || field.value === previous;
+    heading.textContent = previous = field.value;
+  }
+}
+
 export function claimStatus(job) {
   if (!job.application?.trim()) return 'Add a draft to review your claims.';
   return job.claimChecked === true ? 'Claims reviewed' : 'Draft needs review';
@@ -374,7 +384,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const masterCv = cvText(master);
     const choices = master.sections.flatMap(section => section.entries.map(entry => ({
       id: entry.id,
-      label: entry.title || entry.organisation || section.label,
+      employer: section.key === 'roles' ? entry.organisation : '',
+      label: [entry.title || entry.organisation || section.label, entry.dates].filter(Boolean).join(' · '),
       lines: cvDetailLines(entry, section.key),
     })));
     if (master.sections.length && master.pasted) choices.push({ id: 'pasted', label: 'Pasted CV text' });
@@ -390,8 +401,15 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         </div>
         <div class="draft-editor"><h3>Tailor a copy of your CV</h3><p class="muted">Edits here apply to this job’s draft. Put the most relevant experience first.</p>
           <div class="start-cv"${job.application?.trim() ? ' hidden' : ''}>
-            ${choices.length ? `<details class="cv-selection"><summary>Choose what to include</summary>${choices.map(entry => `<div class="cv-choice"><label class="practice-check"><input type="checkbox" name="cvItem" value="${escape(entry.id)}" checked> ${escape(entry.label)}</label>
-              ${entry.lines?.map((line, index) => `<label class="practice-check cv-choice-line"><input type="checkbox" name="cvLine" value="${escape(entry.id)}:${index}" checked> ${escape(line)}</label>`).join('') || ''}</div>`).join('')}</details>` : ''}
+            ${choices.length ? `<details class="cv-selection"><summary>Choose what to include</summary>${choices.map((entry, pos) => `${entry.employer && choices[pos-1]?.employer !== entry.employer ? `<h4 class="cv-employer">${escape(entry.employer)}</h4>` : ''}<div class="cv-choice"><label class="practice-check"><input type="checkbox" name="cvItem" value="${escape(entry.id)}" checked> ${escape(entry.label)}</label>
+              ${entry.lines?.map((line, index) => {
+                const key = escape(entry.id + ':' + index);
+                return `<div class="cv-choice-line">
+                  <label class="practice-check"><input type="checkbox" name="cvLine" value="${key}" checked>Include achievement ${index + 1}</label>
+                  <textarea rows="2" data-draft-line="${key}" aria-label="Edit achievement ${index+1} for ${escape(entry.label)}">${escape(line)}</textarea>
+                  <details><summary>Compare with master CV</summary><p>${escape(line)}</p></details>
+                </div>`;
+              }).join('') || ''}</div>`).join('')}</details>` : ''}
             ${masterCv ? '<button type="button" class="button secondary" data-action="use-master-cv">Start with my CV</button>' : '<button type="button" class="button text-button" data-action="open-master-cv">Add a master CV</button>'}
           </div>
           <label class="field">CV draft<textarea name="application" rows="10" placeholder="Paste or write a CV for this job.">${escape(job.application)}</textarea></label>
@@ -564,7 +582,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function cvEditorSection(section, entries) {
     return `<section class="cv-section" data-editor-section="${section.key}">
       <h3>${section.label}</h3><div>
-      ${entries.map((entry, index) => `<fieldset class="cv-entry" data-cv-entry="${escape(entry.id)}"><legend>${section.label} entry ${index + 1}</legend><div class="joined">
+      ${entries.map((entry, index) => `${section.key === 'roles' ? `<h4 class="cv-employer" ${!entry.organisation || entries[index-1]?.organisation === entry.organisation ? 'hidden' : ''}>${escape(entry.organisation)}</h4>` : ''}<fieldset class="cv-entry" data-cv-entry="${escape(entry.id)}"><legend>${section.label} entry ${index + 1}</legend><div class="joined">
         <div class="two">${section.fields.slice(0, 3).map((label, field) => label ? `<label class="field">${label}<input data-cv-field="${cvEntryFields[field]}" maxlength="100000" value="${escape(entry[cvEntryFields[field]])}"></label>` : '').join('')}</div>
         <label class="field">${section.fields[3]}<textarea data-cv-field="details" rows="3" maxlength="100000"${['roles', 'projects'].includes(section.key) ? ' placeholder="One achievement per line"' : ''}>${escape(entry.details)}</textarea></label>
         </div><button class="button text-button" type="button" data-remove-cv-entry="${escape(entry.id)}">Remove entry</button>
@@ -579,7 +597,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       ${doc.name || doc.contacts.length || doc.target ? `<header>${doc.name ? `<h2>${escape(doc.name)}</h2>` : ''}${doc.contacts.length ? `<p class="cv-contact">${escape(doc.contacts.join(' · '))}</p>` : ''}${doc.target ? `<p class="cv-target">${escape(doc.target)}</p>` : ''}</header>` : ''}
       ${doc.summary ? `<p class="cv-body-text">${escape(doc.summary)}</p>` : ''}
       ${doc.sections.map(section => `<section class="cv-paper-section"><h3>${section.label}</h3>
-        ${section.entries.map(entry => `<div class="cv-paper-entry"><div class="cv-entry-head"><strong>${escape([entry.title, entry.organisation].filter(value => value?.trim()).join(' · '))}</strong>${entry.dates?.trim() ? `<span>${escape(entry.dates)}</span>` : ''}</div>${entry.details?.trim() ? `<p class="cv-body-text">${escape(entry.details)}</p>` : ''}</div>`).join('')}
+        ${section.entries.map((entry, i) => `${section.key === 'roles' && entry.organisation && entry.organisation !== section.entries[i-1]?.organisation ? `<strong class="cv-employer">${escape(entry.organisation)}</strong>` : ''}<div class="cv-paper-entry"><div class="cv-entry-head"><strong>${escape([entry.title, section.key === 'roles' ? '' : entry.organisation].filter(value => value?.trim()).join(' · '))}</strong>${entry.dates?.trim() ? `<span>${escape(entry.dates)}</span>` : ''}</div>${entry.details?.trim() ? `<p class="cv-body-text">${escape(entry.details)}</p>` : ''}</div>`).join('')}
         </section>`).join('')}
       ${doc.pasted ? `<p class="cv-body-text cv-pasted">${escape(doc.pasted)}</p>` : ''}
       ${!cvText(doc) ? '<p class="muted">Your CV preview will appear here as you add content.</p>' : ''}

@@ -15,7 +15,8 @@
     "lint": "eslint src scripts tests",
     "typecheck": "tsc",
     "verify:browser": "node scripts/check-workflows.mjs && node scripts/check-mobile.mjs && node scripts/check-import.mjs",
-    "verify:webkit": "node scripts/check-mobile.mjs --webkit"
+    "verify:webkit": "node scripts/check-mobile.mjs --webkit",
+    "benchmark:cv": "npm run build && node --test tests/import-cv.test.mjs && node scripts/benchmark/run.mjs && node scripts/benchmark/run.mjs --simulate"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

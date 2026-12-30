@@ -1,7 +1,7 @@
-import { mapCv } from '../domain/import-cv.mjs';
+import { mapCv, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
 import { readCv } from './read-cv.mjs';
 import { recordId } from './session.mjs';
-import { createViews } from './views.mjs';
+import { createViews, refreshEmployers } from './views.mjs';
 import { cvSections, cvDocument, cvText } from '../domain/fieldbook.mjs';
 
 export function importDialog(profile, replacing, save) {
@@ -35,7 +35,12 @@ export function importDialog(profile, replacing, save) {
   const footer = panel.querySelector('footer');
   let draft;
   let views;
-  panel.onclose = () => panel.remove();
+  let started = performance.now();
+  const controller = new AbortController();
+  panel.onclose = () => {
+    controller.abort();
+    panel.remove();
+  };
   panel.addEventListener('keydown', event => {
     if (event.key === 'Escape') event.stopPropagation();
   });
@@ -49,10 +54,15 @@ export function importDialog(profile, replacing, save) {
       status.textContent = error.message;
       return;
     }
+    draft.cv.importStats = { ms:Math.round(performance.now()-started), fallback:'unused', inputTokens:0, outputTokens:0, apiCostUsd:0 };
+    status.textContent = warning;
+    showDraft();
+  }
+
+  function showDraft() {
     views = createViews({}, { profile: { ...profile, ...draft } }, 'personal', false, false);
     panel.classList.add('reviewing');
     footer.hidden = false;
-    status.textContent = warning;
     review.innerHTML = `<ul class="import-notes">${draft.notes.map(note => `<li>${note}</li>`).join('')}</ul>
       <div class="cv-builder">
         <div class="master-cv">
@@ -64,14 +74,72 @@ export function importDialog(profile, replacing, save) {
           <div class="import-paper"></div>
         </section>
       </div>`;
-    review.querySelector('pre').textContent = text;
+    review.querySelector('pre').textContent = draft.cv.importSource;
     review.querySelector('textarea').value = draft.masterCv;
     updatePreview();
+    if (draft.pending.length && document.querySelector('meta[name=local-cv-assist]')) offerHelp();
     panel.scrollTop = 0;
     const heading = panel.querySelector('h2');
     heading.textContent = 'Review import';
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
+  }
+
+  function offerHelp() {
+    const fragments = fragmentsFor(draft.pending);
+    if (!fragments.length) return;
+    const block = document.createElement('section');
+    block.className = 'import-source';
+    block.innerHTML = `<details><summary>Review text for optional local model</summary><pre></pre></details>
+      <label class="practice-check"><input type="checkbox" data-consent> Send only these lines to the local Ollama service for this import.</label>
+      <button type="button" class="button secondary" data-assist disabled>Suggest structure</button>
+      <p role="status">You can edit the fields yourself instead.</p>`;
+    review.prepend(block);
+    const parts = fragments.map(f => f.text);
+    block.querySelector('pre').textContent = parts.join('\n');
+    const check = block.querySelector('input');
+    const suggest = block.querySelector('button');
+    const progress = block.querySelector('p');
+    check.oninput = event => { event.stopPropagation(); suggest.disabled = !check.checked; };
+    suggest.onclick = async () => {
+      if (!check.checked || controller.signal.aborted) return;
+      suggest.disabled = check.disabled = true;
+      const stats = draft.cv.importStats;
+      stats.fallback = 'attempted';
+      stats.inputTokens = stats.outputTokens = null;
+      const before = JSON.stringify(draft);
+      const then = performance.now();
+      const timeout = setTimeout(() => controller.abort(), Math.min(60000, 89000 - stats.ms));
+      progress.textContent = 'Checking the selected lines. You can still edit manually.';
+      try {
+        const response = await fetch('/api/cv-assist', {
+          method:'POST', signal:controller.signal, headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({consent:true, fragments:parts}),
+        });
+        if (!response.ok || !panel.open) throw Error();
+        const prediction = await response.json();
+        if (!panel.open || before !== JSON.stringify(draft)) throw Error();
+        const roles = groundedRoles(fragments, prediction.labels, recordId);
+        if ((draft.cv.roles?.length ?? 0) + roles.length > 200) throw Error();
+        stats.inputTokens = prediction.inputTokens ?? null;
+        stats.outputTokens = prediction.outputTokens ?? null;
+        stats.fallback = 'suggested';
+        draft.cv.roles = [...(draft.cv.roles || []), ...roles];
+        draft.masterCv = draft.masterCv.slice(0, -draft.pending.map(p=>p.line).join('\n').length).trimEnd();
+        draft.pending = [];
+        draft.notes = draft.notes.filter(note=>!note.startsWith('Experience needs') && !note.startsWith('No experience') && (draft.masterCv || !note.startsWith('Unmapped')));
+        draft.notes.push('Model suggestion needs review. Compare each role and achievement with the source before confirming.');
+        showDraft();
+        status.textContent = 'Suggested structure ready for review.';
+      } catch {
+        progress.textContent = 'No suggestion applied. Review the original text and edit manually.';
+        stats.fallback = 'failed';
+      } finally {
+        clearTimeout(timeout);
+        stats.ms += Math.round(performance.now()-then);
+        status.setAttribute('data-assist-result', stats.fallback);
+      }
+    };
   }
 
   function updatePreview() {
@@ -83,14 +151,19 @@ export function importDialog(profile, replacing, save) {
     if (!file) return;
     picker.disabled = true;
     panel.querySelector('[data-map]').setAttribute('disabled', '');
+    started = performance.now();
     status.textContent = 'Reading your CV…';
+    let timer;
     try {
-      const result = await readCv(file);
+      const result = await Promise.race([readCv(file), new Promise((_,reject) => {
+        timer = setTimeout(() => reject(Error('Reading timed out. Paste your CV text below.')), 89000);
+      })]);
       if (panel.open) reviewText(result.text, result.warning, result.wraps);
     } catch (error) {
       status.textContent = error.message;
       panel.querySelector('details').open = true;
     } finally {
+      clearTimeout(timer);
       picker.value = '';
       picker.disabled = false;
       panel.querySelector('[data-map]').removeAttribute('disabled');
@@ -100,12 +173,15 @@ export function importDialog(profile, replacing, save) {
   review.addEventListener('input', event => {
     const field = event.target;
     if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+    if (field.hasAttribute('data-consent')) return;
+    review.querySelector('[data-assist]')?.closest('section')?.remove();
     const { cvProfile, cvField } = field.dataset;
     if (cvProfile) draft.cv[cvProfile] = field.value;
     else if (cvField) {
       const key = field.closest('[data-editor-section]').getAttribute('data-editor-section');
       const id = field.closest('[data-cv-entry]').getAttribute('data-cv-entry');
       draft.cv[key].find(entry => entry.id === id)[cvField] = field.value;
+      if (cvField === 'organisation') refreshEmployers(field.closest('[data-editor-section]'));
     } else draft.masterCv = field.value;
     updatePreview();
   });
@@ -117,7 +193,7 @@ export function importDialog(profile, replacing, save) {
     if (!button) return;
     const data = button.dataset;
     if ('cancel' in data) return panel.close();
-    if ('map' in data) return reviewText(manual.value);
+    if ('map' in data) { started = performance.now(); return reviewText(manual.value); }
     if ('preview' in data) {
       const preview = review.querySelector('.import-preview');
       preview.scrollIntoView({ block: 'start' });
@@ -141,6 +217,7 @@ export function importDialog(profile, replacing, save) {
     }
     const section = button.closest('[data-editor-section]');
     if (!section) return;
+    review.querySelector('[data-assist]')?.closest('section')?.remove();
     const key = section.getAttribute('data-editor-section');
     const entries = draft.cv[key] ??= [];
     if (data.addCvEntry) entries.push({ id: recordId() });
