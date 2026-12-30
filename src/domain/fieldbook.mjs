@@ -11,6 +11,65 @@ export const defaultProfile = {
   achievements: [],
 };
 
+export const cvSections = [
+  { key: 'roles', label: 'Experience', add: 'Add role', fields: ['Role', 'Employer', 'Dates and location', 'Achievements'] },
+  { key: 'education', label: 'Education', add: 'Add education', fields: ['Qualification', 'Institution', 'Dates and location', 'Details'] },
+  { key: 'skills', label: 'Skills and languages', add: 'Add skill group', fields: ['Group', '', '', 'Skills or languages'] },
+  { key: 'projects', label: 'Projects', add: 'Add project', fields: ['Project', 'Organisation', 'Dates', 'Details'] },
+  { key: 'certifications', label: 'Certifications and awards', add: 'Add credential', fields: ['Credential', 'Issuer', 'Date', 'Details'] },
+  { key: 'community', label: 'Volunteering and publications', add: 'Add entry', fields: ['Title', 'Organisation', 'Dates', 'Details'] },
+];
+
+export const cvEntryFields = ['title', 'organisation', 'dates', 'details'];
+
+export function cvDetailLines(entry, sectionKey) {
+  if (sectionKey !== 'roles' && sectionKey !== 'projects') return [];
+  return (entry.details ?? '').split('\n').map(line => line.trim()).filter(Boolean);
+}
+
+export function cvDocument(profile, selection) {
+  const content = profile.cv ?? {};
+  const items = (section) => (content[section.key] ?? []).filter(entry =>
+    (!selection || selection.entries.has(entry.id)) && cvEntryFields.some(field => entry[field]?.trim()))
+    .map(entry => {
+      const lines = cvDetailLines(entry, section.key);
+      if (!selection?.lines || !lines.length) return entry;
+      return { ...entry, details: lines.filter((_, index) => selection.lines.has(`${entry.id}:${index}`)).join('\n') };
+    });
+  return {
+    name: content.name?.trim() ?? '',
+    contacts: [content.email, content.phone, content.location, content.link].filter(value => value?.trim()),
+    target: content.target?.trim() ?? '',
+    summary: content.summary?.trim() ?? '',
+    sections: cvSections.map(section => ({ ...section, entries: items(section) })).filter(section => section.entries.length),
+    pasted: content.includePasted === false || (selection && !selection.entries.has('pasted')) ? '' : profile.masterCv?.trim() ?? '',
+  };
+}
+
+export function cvText(document) {
+  const sections = document.sections.map(section => [
+    section.label,
+    ...section.entries.map(entry => [
+      [entry.title, entry.organisation].filter(value => value?.trim()).join(' · '),
+      entry.dates,
+      entry.details,
+    ].filter(value => value?.trim()).join('\n')),
+  ].join('\n'));
+  return [document.name, document.contacts.join(' · '), document.target, document.summary, ...sections, document.pasted]
+    .filter(Boolean).join('\n\n');
+}
+
+export function cvContentChecks(document) {
+  const checks = [];
+  if (!document.name) checks.push('Add your name to the document header.');
+  if (!document.contacts.some(value => value.includes('@'))) checks.push('Add an email address recruiters can use.');
+  if (!document.sections.some(section => section.key === 'roles' || section.key === 'projects')) checks.push('Include experience or projects that show what you can do.');
+  const longEntries = document.sections.flatMap(section => section.entries).filter(entry =>
+    entry.details?.split('\n').some(line => line.trim().split(/\s+/).length > 45));
+  if (longEntries.length) checks.push('Review long lines in your experience or project details for readability.');
+  return checks;
+}
+
 const skillTerms = [
   ['SQL', 'sql'], ['Python', 'python'], ['R', 'R programming|R language'],
   ['Excel', 'excel'], ['Power BI', 'power bi|powerbi'], ['Tableau', 'tableau'],

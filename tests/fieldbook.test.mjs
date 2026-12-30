@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalUrl, compareCvSkills, defaultProfile, draftFromEvidence, findDuplicate, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+import { canonicalUrl, compareCvSkills, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+
+test('CV selection keeps the original pasted text and can omit unselected experience from a job draft', () => {
+  const profile = { masterCv: 'Existing CV', cv: { name: 'Candidate', roles: [
+    { id: 'one', title: 'Engineer', details: 'Built reports.\nModelled data.' },
+    { id: 'two', title: 'Designer', details: 'Designed interfaces.' },
+  ] } };
+  assert.match(cvText(cvDocument(profile)), /Existing CV/);
+  const selected = cvText(cvDocument(profile, { entries: new Set(['one']), lines: new Set(['one:0']) }));
+  assert.match(selected, /Candidate[\s\S]+Built reports/);
+  assert.doesNotMatch(selected, /Designed interfaces|Existing CV|Modelled data/);
+  assert.equal(profile.cv.roles.length, 2);
+  assert.equal(cvText(cvDocument({ masterCv: 'Existing CV' })), 'Existing CV');
+});
 
 test('CV comparison includes posting evidence and uses aliases without substring matches', () => {
   const matches = compareCvSkills('Required: SQL, Python, data modelling and PostgreSQL. Azure optional.', 'Built reporting in SQL and used Postgres for data modeling. Studied Micropython.');

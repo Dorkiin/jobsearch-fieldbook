@@ -1,4 +1,4 @@
-import { compareCvSkills, defaultProfile, findDuplicate, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { compareCvSkills, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, defaultProfile, findDuplicate, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { examples } from './demo.mjs';
 import { languageLabels, liveCandidates } from '../domain/listings.mjs';
 import { feeds, refreshLiveFeeds } from './live.mjs';
@@ -291,7 +291,14 @@ function overview(job) {
 
 function application(job) {
   const evidence = state.profile.achievements;
-  const masterCv = state.profile.masterCv?.trim();
+  const master = cvDocument(state.profile);
+  const masterCv = cvText(master);
+  const choices = master.sections.flatMap(section => section.entries.map(entry => ({
+    id: entry.id,
+    label: entry.title || entry.organisation || section.label,
+    lines: cvDetailLines(entry, section.key),
+  })));
+  if (master.sections.length && master.pasted) choices.push({ id: 'pasted', label: 'Pasted CV text' });
   return `<div class="detail-body">
     <form id="application-form" class="application-grid">
       <div class="application-reference"><h3>Match one requirement</h3>
@@ -303,7 +310,11 @@ function application(job) {
         <details${evidence.length ? '' : ' open'}><summary>Add a reusable achievement</summary><label class="field">New achievement<textarea data-new-proof rows="2" maxlength="1000"></textarea></label><button type="button" class="button secondary" data-action="add-proof">Save and select achievement</button></details>
       </div>
       <div class="draft-editor"><h3>Tailor a copy of your CV</h3><p class="muted">Edits here apply to this job’s draft. Put the most relevant experience first.</p>
-        ${masterCv ? `<button type="button" class="button secondary start-cv" data-action="use-master-cv"${job.application?.trim() ? ' hidden' : ''}>Start with my CV</button>` : `<button type="button" class="button text-button start-cv" data-action="open-master-cv"${job.application?.trim() ? ' hidden' : ''}>Add a master CV</button>`}
+        <div class="start-cv"${job.application?.trim() ? ' hidden' : ''}>
+          ${choices.length ? `<details class="cv-selection"><summary>Choose what to include</summary>${choices.map(entry => `<div class="cv-choice"><label class="practice-check"><input type="checkbox" name="cvItem" value="${escape(entry.id)}" checked> ${escape(entry.label)}</label>
+            ${entry.lines?.map((line, index) => `<label class="practice-check cv-choice-line"><input type="checkbox" name="cvLine" value="${escape(entry.id)}:${index}" checked> ${escape(line)}</label>`).join('') || ''}</div>`).join('')}</details>` : ''}
+          ${masterCv ? '<button type="button" class="button secondary" data-action="use-master-cv">Start with my CV</button>' : '<button type="button" class="button text-button" data-action="open-master-cv">Add a master CV</button>'}
+        </div>
         <label class="field">CV draft<textarea name="application" rows="10" placeholder="Paste or write a CV for this job.">${escape(job.application)}</textarea></label>
         <details><summary>See a worked example</summary><p class="paragraph"><strong>Requirement</strong> Build reliable SQL models.<br><strong>Experience</strong> Used SQL models and data checks to automate weekly sales reporting. Reconciliation went from two hours to 30 minutes.<br><strong>CV bullet</strong> Built SQL models and data checks for weekly sales reports, cutting reconciliation from two hours to 30 minutes.</p></details>
         <label class="practice-check"><input type="checkbox" name="claimChecked"${job.claimChecked ? ' checked' : ''}> I can back up every claim.</label>
@@ -320,7 +331,7 @@ function applicationHandoff(job) {
   return `<div class="detail-body">
     <div class="application-grid">
       <section class="application-reference"><h3>Tailored CV draft</h3>
-        ${job.application?.trim() ? `<details><summary>Preview draft</summary><p class="paragraph">${escape(job.application)}</p></details><button class="button secondary" data-action="copy">Copy draft</button>` : '<p class="muted">You can tailor your CV using the requirements and your saved achievements.</p>'}
+        ${job.application?.trim() ? `<details><summary>Preview draft</summary><p class="paragraph">${escape(job.application)}</p></details><button class="button secondary" data-action="copy">Copy draft</button><button class="button text-button" data-action="print-draft">Print or save PDF</button>` : '<p class="muted">You can tailor your CV using the requirements and your saved achievements.</p>'}
         <button class="button text-button" data-panel="application">${job.application?.trim() ? 'Edit CV draft' : 'Tailor CV'}</button>
       </section>
       <form id="submitted-form">
@@ -366,29 +377,89 @@ function roundPrompt(round) {
 }
 
 function profileView() {
-  const tabs = `<nav class="tabs cv-tabs" aria-label="CV workspace"><button class="tab${cvSection === 'master' ? ' active' : ''}" data-cv-section="master"${cvSection === 'master' ? ' aria-current="page"' : ''}>Master CV</button><button class="tab${cvSection === 'match' ? ' active' : ''}" data-cv-section="match"${cvSection === 'match' ? ' aria-current="page"' : ''}>Job match</button></nav>`;
-  if (cvSection === 'match') return `<header class="page-heading cv-page-heading"><div><h1>My CV</h1></div></header>${tabs}${jobMatchView()}`;
-  const profile = state.profile;
+  const tabs = [['master', 'Content'], ['preview', 'Preview'], ['checks', 'Checks'], ['match', 'Job match']];
+  const sections = { master: cvEditor, preview: cvPreview, checks: cvChecks, match: jobMatchView };
   return `${returnToJobCv ? '<button class="button text-button" data-action="back-to-job-cv">← Back to job CV</button>' : ''}
-  <header class="page-heading cv-page-heading"><div><h1>My CV</h1><p>Keep one master CV and tailor a separate copy for each job.</p></div>
-    ${returnToJobCv ? '' : '<button class="button secondary" data-view="jobs">Open tracker →</button>'}
-  </header>
-  ${tabs}
-  <div class="cv-workspace">
-    <section class="profile-panel master-cv"><h2>Master CV</h2><form id="master-cv-form">
-      <div class="field"><label for="master-cv-text">CV text</label><textarea id="master-cv-text" name="masterCv" rows="15" maxlength="40000" placeholder="Paste your experience, education, and skills.">${escape(masterCvInput ?? profile.masterCv)}</textarea></div>
-      <div class="form-actions"><button class="button primary" type="submit">${returnToJobCv ? 'Save CV and return to job' : 'Save master CV'}</button><span class="saved-local" id="master-cv-status">${masterCvInput === undefined ? 'Stored in this browser as plain text' : 'Unsaved changes'}</span></div></form></section>
-    <section class="profile-panel cv-achievements"><h2>Reusable achievements</h2><p class="muted">Save examples you can use when tailoring or preparing for an interview.</p>
+  <header class="page-heading cv-page-heading"><div><h1>My CV</h1></div></header>
+  <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${cvSection === id ? ' active' : ''}" data-cv-section="${id}"${cvSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
+  ${sections[cvSection]()}`;
+}
+
+function cvEditor() {
+  const profile = state.profile;
+  const content = profile.cv ?? {};
+  const fields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['location', 'Location'], ['link', 'Portfolio or profile URL'], ['target', 'Target title']];
+  return `<div class="cv-builder">
+    <div class="profile-panel master-cv">
+      <details class="cv-edit-section" open><summary>Contact and profile</summary>
+        <div class="two">${fields.map(([id, label]) => `<label class="field">${label}<input data-cv-profile="${id}" maxlength="240" value="${escape(content[id])}"></label>`).join('')}</div>
+        <label class="field">Professional summary<textarea data-cv-profile="summary" rows="3" maxlength="3000">${escape(content.summary)}</textarea></label>
+      </details>
+      ${cvSections.map(section => cvEditorSection(section, content[section.key] ?? [])).join('')}
+      <details class="cv-edit-section" ${profile.masterCv || masterCvInput ? 'open' : ''}><summary>Paste an existing CV</summary><form id="master-cv-form">
+        <div class="field"><label for="master-cv-text">CV text</label><textarea id="master-cv-text" name="masterCv" rows="7" maxlength="40000" placeholder="Paste your experience, education, and skills.">${escape(masterCvInput ?? profile.masterCv)}</textarea></div>
+        <label class="practice-check"><input type="checkbox" data-cv-profile="includePasted"${content.includePasted === false ? '' : ' checked'}> Include pasted text in the CV</label>
+      <div class="form-actions"><button class="button primary" type="submit">${returnToJobCv ? 'Save CV and return to job' : 'Save master CV'}</button><span class="saved-local" id="master-cv-status">${masterCvInput === undefined ? 'Stored in this browser as plain text' : 'Unsaved changes'}</span></div></form>
+      </details>
+    </div>
+    <section class="cv-preview-pane" aria-label="Live CV preview"><div id="cv-preview-paper">${cvPaper()}</div><span class="saved-local">CV content is stored in this browser.</span></section>
+  </div>
+  <div class="cv-extras">
+    <details class="profile-panel cv-achievements"><summary>Reusable achievements</summary><p class="muted">Save examples you can use when tailoring or preparing for an interview.</p>
       <ul class="achievement-list">${profile.achievements.map(item => `<li>${escape(item.text)}<button class="button icon-button" aria-label="Remove achievement" data-remove-evidence="${escape(item.id)}">${icon('close')}</button></li>`).join('')}</ul>
       <form id="evidence-form"><label class="field">New achievement<textarea name="text" rows="4" required maxlength="1000"></textarea></label><button class="button secondary" type="submit">Add achievement</button></form>
-    </section>
-  </div>
+    </details>
   <details class="profile-panel cv-preferences"><summary>Job preferences</summary><form id="profile-form">
     <label class="field">Target roles<input name="roles" value="${escape(profile.roles)}"></label>
     <label class="field">Location<input name="location" value="${escape(profile.location)}"></label>
     <label class="field">Working language<input name="language" value="${escape(profile.language)}"></label>
     <div class="two"><label class="field">Minimum annual pay (€)<input type="number" min="0" step="1" name="floor" value="${profile.floor || ''}"></label><label class="field">Pay basis<select name="basis">${options(salaryBases.slice(1), profile.basis)}</select></label></div>
-    <button class="button secondary" type="submit">Save preferences</button></form></details>`;
+    <button class="button secondary" type="submit">Save preferences</button></form></details></div>`;
+}
+
+function cvEditorSection(section, entries) {
+  return `<details class="cv-edit-section" data-editor-section="${section.key}"${entries.length ? ' open' : ''}>
+    <summary>${section.label}</summary>
+    ${entries.map((entry, index) => `<fieldset class="cv-entry" data-cv-entry="${escape(entry.id)}"><legend>${section.label} entry ${index + 1}</legend>
+      <div class="two">${section.fields.slice(0, 3).map((label, field) => label ? `<label class="field">${label}<input data-cv-field="${cvEntryFields[field]}" maxlength="240" value="${escape(entry[cvEntryFields[field]])}"></label>` : '').join('')}</div>
+      <label class="field">${section.fields[3]}<textarea data-cv-field="details" rows="3" maxlength="5000"${['roles', 'projects'].includes(section.key) ? ' placeholder="One achievement per line"' : ''}>${escape(entry.details)}</textarea></label>
+      <button class="button text-button" type="button" data-remove-cv-entry="${escape(entry.id)}">Remove entry</button>
+    </fieldset>`).join('')}
+    <button class="button secondary" type="button" data-add-cv-entry="${section.key}">+ ${section.add}</button>
+  </details>`;
+}
+
+function cvPaper(doc = cvDocument(state.profile)) {
+  const style = state.profile.cvStyle ?? {};
+  return `<article class="cv-paper" data-type="${escape(style.type || 'Sans serif')}" data-density="${escape(style.density || 'Standard')}" data-heading="${escape(style.heading || 'Left')}">
+    ${doc.name || doc.contacts.length || doc.target ? `<header>${doc.name ? `<h2>${escape(doc.name)}</h2>` : ''}${doc.contacts.length ? `<p class="cv-contact">${escape(doc.contacts.join(' · '))}</p>` : ''}${doc.target ? `<p class="cv-target">${escape(doc.target)}</p>` : ''}</header>` : ''}
+    ${doc.summary ? `<p class="cv-body-text">${escape(doc.summary)}</p>` : ''}
+    ${doc.sections.map(section => `<section class="cv-paper-section"><h3>${section.label}</h3>
+      ${section.entries.map(entry => `<div class="cv-paper-entry"><div class="cv-entry-head"><strong>${escape([entry.title, entry.organisation].filter(value => value?.trim()).join(' · '))}</strong>${entry.dates?.trim() ? `<span>${escape(entry.dates)}</span>` : ''}</div>${entry.details?.trim() ? `<p class="cv-body-text">${escape(entry.details)}</p>` : ''}</div>`).join('')}
+      </section>`).join('')}
+    ${doc.pasted ? `<p class="cv-body-text cv-pasted">${escape(doc.pasted)}</p>` : ''}
+    ${!cvText(doc) ? '<p class="muted">Your CV preview will appear here as you add content.</p>' : ''}
+  </article>`;
+}
+
+function cvPreview() {
+  const style = state.profile.cvStyle ?? {};
+  return `<div class="cv-builder cv-preview-view"><section class="profile-panel"><h2>Presentation</h2>
+    <label class="field">Typeface<select data-cv-style="type">${options(['Sans serif', 'Serif'], style.type)}</select></label>
+    <label class="field">Spacing<select data-cv-style="density">${options(['Standard', 'Compact'], style.density)}</select></label>
+    <label class="field">Header alignment<select data-cv-style="heading">${options(['Left', 'Centred'], style.heading)}</select></label>
+    <button class="button primary" data-action="print-cv"${cvText(cvDocument(state.profile)) ? '' : ' disabled'}>Print or save PDF</button>
+    </section><section class="cv-preview-pane" aria-label="CV print preview" id="cv-preview-paper">${cvPaper()}</section></div>`;
+}
+
+function cvChecks() {
+  const doc = cvDocument(state.profile);
+  const checks = cvContentChecks(doc);
+  return `<div class="cv-builder"><section class="profile-panel"><h2>CV checks</h2>
+    ${doc.pasted ? '<p class="muted">These checks read the structured sections. Review the pasted text in the preview.</p>' : ''}
+    ${checks.length ? `<ul class="cv-checks">${checks.map(check => `<li>${escape(check)}</li>`).join('')}</ul>` : '<p class="muted">The structured CV passes these basic content checks.</p>'}
+    <button class="button secondary" data-cv-section="master">Edit CV content</button>
+    </section><section class="cv-preview-pane" aria-label="CV preview">${cvPaper()}</section></div>`;
 }
 
 function trackedMatchResults() {
@@ -421,7 +492,7 @@ function matchEvidence() {
   if (!job) return '<h2>CV evidence</h2><p class="muted">Choose a tracked job or paste a posting to see which skills it shares with your CV.</p>';
   const posting = job.posting?.trim() || job.mustHaves?.trim();
   const draft = job.application?.trim();
-  const cv = draft || state.profile.masterCv?.trim();
+  const cv = draft || cvText(cvDocument(state.profile));
   const title = `<h2>${escape(job.role)}</h2><p class="muted">${escape(job.company)}</p>`;
   const tailor = job.id
     ? `<button class="button primary" data-tailor-job="${escape(job.id)}">${draft ? 'Continue tailoring' : 'Tailor CV for this job'}</button>`
@@ -554,6 +625,38 @@ function updateMatchEvidence() {
   results.focus();
 }
 
+function updateCvPreview() {
+  const preview = root.querySelector('#cv-preview-paper');
+  if (preview) preview.innerHTML = cvPaper();
+}
+
+function updateCvEntries(button, idToRemove) {
+  const details = button.closest('[data-editor-section]');
+  const key = details.dataset.editorSection;
+  const section = cvSections.find(item => item.key === key);
+  const content = state.profile.cv ??= {};
+  const entries = content[key] ??= [];
+  const nextId = idToRemove ? '' : crypto.randomUUID();
+  content[key] = idToRemove ? entries.filter(entry => entry.id !== idToRemove) : [...entries, { id: nextId }];
+  persist();
+  details.outerHTML = cvEditorSection(section, content[key]);
+  const updated = root.querySelector(`[data-editor-section="${key}"]`);
+  updated.open = true;
+  const focus = nextId ? updated.querySelector(`[data-cv-entry="${nextId}"] input`) : updated.querySelector('[data-add-cv-entry]');
+  focus?.focus();
+  updateCvPreview();
+}
+
+function printCv(doc) {
+  document.querySelector('.cv-print-sheet')?.remove();
+  const sheet = document.createElement('div');
+  sheet.className = 'cv-print-sheet';
+  sheet.innerHTML = cvPaper(doc);
+  document.body.append(sheet);
+  window.addEventListener('afterprint', () => sheet.remove(), { once: true });
+  window.print();
+}
+
 function exportCsv() {
   const url = URL.createObjectURL(new Blob([jobsCsv(state.jobs)], { type: 'text/csv;charset=utf-8' }));
   const anchor = document.createElement('a');
@@ -567,7 +670,7 @@ function exportCsv() {
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob } = button.dataset;
+  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry } = button.dataset;
   if (nextView) {
     if (nextView === 'discover' && mode === 'demo') enterWorkspace('personal');
     view = nextView;
@@ -586,6 +689,13 @@ document.addEventListener('click', async event => {
     cvSection = nextCvSection;
     render();
     root.querySelector(`.cv-tabs [data-cv-section="${nextCvSection}"]`)?.focus();
+    return;
+  }
+  if (addCvEntry || removeCvEntry) { updateCvEntries(button, removeCvEntry); return; }
+  if (action === 'print-cv') { printCv(); return; }
+  if (action === 'print-draft') {
+    const job = state.jobs.find(item => item.id === selected);
+    if (job?.application?.trim()) printCv({ contacts: [], sections: [], pasted: job.application });
     return;
   }
   if (matchJob) {
@@ -699,7 +809,11 @@ document.addEventListener('click', async event => {
   if (action === 'use-master-cv' || action === 'record-cv-draft') {
     const field = root.querySelector(action === 'use-master-cv' ? '#application-form textarea[name="application"]' : '#submitted-form textarea');
     const currentJob = state.jobs.find(item => item.id === selected);
-    const content = action === 'use-master-cv' ? state.profile.masterCv : currentJob?.application;
+    const form = field?.form;
+    const data = form ? new FormData(form) : null;
+    const selection = form?.querySelector('[name="cvItem"]') ? { entries: new Set(data.getAll('cvItem')), lines: new Set(data.getAll('cvLine')) } : undefined;
+    const content = action === 'use-master-cv' ? cvText(cvDocument(state.profile, selection)) : currentJob?.application;
+    if (action === 'use-master-cv' && !content.trim()) return toast('Select at least one entry to start the draft.');
     if (field && !field.value.trim() && content?.trim()) {
       field.value = content;
       field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -775,6 +889,7 @@ document.addEventListener('submit', event => {
       form.querySelector('#master-cv-status').textContent = 'Stored in this browser as plain text';
       persist('Master CV saved');
       if (returnToJobCv) showJobCv();
+      else updateCvPreview();
       break;
     case 'profile-form':
       state.profile = { ...state.profile, roles: value('roles'), location: value('location'), language: value('language'), floor: Number(value('floor')), basis: value('basis') };
@@ -800,6 +915,21 @@ root.addEventListener('input', event => {
   if (event.target.id === 'job-search') { query = event.target.value; updateList(); }
   if (event.target.id === 'live-query') { liveQuery = event.target.value; showLiveFilterResults(); }
   const field = event.target;
+  if (field.dataset.cvProfile || field.dataset.cvField || field.dataset.cvStyle) {
+    const value = field.type === 'checkbox' ? field.checked : field.value;
+    const content = state.profile.cv ??= {};
+    if (field.dataset.cvProfile) content[field.dataset.cvProfile] = value;
+    if (field.dataset.cvField) {
+      const { editorSection } = field.closest('[data-editor-section]').dataset;
+      const { cvEntry } = field.closest('[data-cv-entry]').dataset;
+      const entry = content[editorSection].find(item => item.id === cvEntry);
+      if (entry) entry[field.dataset.cvField] = value;
+    }
+    if (field.dataset.cvStyle) (state.profile.cvStyle ??= {})[field.dataset.cvStyle] = value;
+    persist();
+    updateCvPreview();
+    return;
+  }
   if (field.id === 'match-search') {
     matchQuery = field.value;
     root.querySelector('#match-options').innerHTML = trackedMatchResults();
@@ -814,6 +944,11 @@ root.addEventListener('input', event => {
     root.querySelector('#master-cv-status').textContent = masterCvInput === undefined ? 'Stored in this browser as plain text' : 'Unsaved changes';
     return;
   }
+  if (field.name === 'cvItem') {
+    for (const line of field.closest('.cv-choice').querySelectorAll('[name="cvLine"]')) line.disabled = !field.checked;
+    return;
+  }
+  if (field.name === 'cvLine') return;
   const autoSaveForms = ['application-form', 'submitted-form', 'interview-form'];
   const decisionNote = field.form?.id === 'decision-form' && field.name === 'note';
   if ((!autoSaveForms.includes(field.form?.id) && !decisionNote) || !field.name) return;

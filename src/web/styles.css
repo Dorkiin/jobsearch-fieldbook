@@ -256,8 +256,6 @@ dialog::backdrop { background: #2e2e267d; }
 .job-steps .tab:hover { background: #f5f6ef; }
 .job-steps .tab.active { background: #e7eee2; }
 .step-actions { display: flex; justify-content: end; border-top: 1px solid var(--rule); margin-top: 20px; padding-top: 16px; }
-.cv-workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-.master-cv textarea { min-height: 270px; }
 .cv-preferences { max-width: 680px; margin-top: 20px; }
 .cv-preferences summary { min-height: 24px; }
 .start-cv { margin-top: 10px; }
@@ -280,6 +278,37 @@ dialog::backdrop { background: #2e2e267d; }
 .match-skills dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 10px; margin: 6px 0 0; font-size: .86rem; line-height: 1.4; }
 .match-skills dt { font-weight: 650; }
 .match-skills dd { margin: 0; color: var(--muted); }
+.cv-builder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 20px; align-items: start; }
+.cv-builder.cv-preview-view { grid-template-columns: minmax(250px, .7fr) minmax(0, 1fr); }
+.cv-edit-section { border-bottom: 1px solid var(--rule); padding: 10px 0 12px; }
+.cv-edit-section:last-child { border-bottom: 0; }
+.cv-edit-section > summary { cursor: pointer; font-size: .99rem; font-weight: 650; color: var(--ink); }
+.cv-edit-section > summary::marker { color: var(--blue); }
+.cv-edit-section > .button { margin-top: 10px; }
+.cv-entry { min-width: 0; border: 0; padding: 0 0 8px; margin: 12px 0; border-bottom: 1px solid var(--rule); }
+.cv-entry legend { color: var(--muted); font-size: .82rem; padding: 0; }
+.cv-preview-pane { min-width: 0; }
+.cv-preview-pane .saved-local { display: block; margin-top: 8px; }
+.cv-paper { width: min(100%, 620px); aspect-ratio: 210 / 297; padding: clamp(16px, 3vw, 36px); border: 1px solid var(--rule); background: white; font-family: Arial, sans-serif; font-size: .87rem; line-height: 1.45; color: #242924; overflow-wrap: anywhere; }
+.cv-paper[data-type="Serif"] { font-family: Georgia, serif; }
+.cv-paper[data-density="Compact"] { line-height: 1.28; }
+.cv-paper[data-heading="Centred"] header { text-align: center; }
+.cv-paper h2 { font-family: inherit; font-size: 1.55rem; font-weight: 700; margin-bottom: 4px; color: #28533e; }
+.cv-paper h3 { font-size: .92rem; color: #28533e; margin-bottom: 8px; border-bottom: 1px solid #daded6; padding-bottom: 4px; }
+.cv-contact { font-size: .82em; }
+.cv-target { margin-top: 8px; font-weight: 700; }
+.cv-paper-section, .cv-pasted { margin-top: 16px; }
+.cv-entry-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
+.cv-entry-head span { color: #4a544b; font-size: .85em; }
+.cv-paper-entry + .cv-paper-entry, .cv-paper header + .cv-body-text { margin-top: 9px; }
+.cv-body-text { white-space: pre-wrap; }
+.cv-pasted:only-child { margin-top: 0; }
+.cv-extras { max-width: 680px; margin-top: 20px; }
+.cv-checks { padding-left: 1.25em; font-size: .9rem; line-height: 1.6; }
+.cv-selection { margin: 0 0 10px; padding: 9px 10px; background: #f5f6ef; }
+.cv-selection .practice-check { margin-block: 4px; padding-block: 3px; }
+.cv-choice .cv-choice-line { margin-inline-start: 20px; }
+.cv-print-sheet { display: none; }
 
 @media (min-width: 1100px) {
   .layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); min-height: 100vh; }
@@ -302,8 +331,16 @@ dialog::backdrop { background: #2e2e267d; }
   .job-steps .tab { min-height: 44px; padding-inline: 3px; font-size: .79rem; }
   #job-stage { min-height: 44px; }
   .step-actions { justify-content: start; }
-  .cv-workspace { grid-template-columns: 1fr; gap: 16px; }
+  .cv-builder, .cv-builder.cv-preview-view { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .match-workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .master-cv textarea { min-height: 230px; }
   .cv-page-heading { flex-wrap: wrap; }
+}
+
+@page { size: A4; margin: 16mm; }
+@media print {
+  body > :not(.cv-print-sheet) { display: none !important; }
+  .cv-print-sheet { display: block; }
+  .cv-paper { border: 0; width: auto; aspect-ratio: auto; padding: 0; font-size: 10.5pt; }
+  .cv-paper-section h3, .cv-entry-head { break-after: avoid; }
+  .cv-paper-entry { break-inside: avoid; }
 }
