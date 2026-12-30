@@ -111,7 +111,17 @@ input:not([type=checkbox]), select, textarea { width: 100%; max-width: 100%; pad
 .joined .field:focus-within, .live-search-box:focus-within { outline: 2px solid var(--ink); outline-offset: -2px; }
 textarea { resize: vertical; font-weight: 400; }
 @supports (field-sizing: content) {
-  textarea[data-impact-answer] { field-sizing: content; min-height: calc(3lh + 18px); max-height: max(3lh, 38dvh); resize: none; }
+  textarea {
+    field-sizing: content;
+    min-height: min(calc(var(--editor-rows, 3) * 1lh + 18px), 42dvh);
+    max-height: max(4lh + 18px, 46dvh);
+    resize: none;
+  }
+  textarea[rows="2"] { --editor-rows: 2; }
+  textarea[rows="4"] { --editor-rows: 4; }
+  textarea[rows="7"], textarea[rows="8"] { --editor-rows: 7; }
+  textarea[rows="10"], textarea[rows="14"] { --editor-rows: 10; }
+  .joined .field textarea { min-height: calc(var(--editor-rows, 3) * 1lh); }
 }
 textarea::-webkit-resizer {
   background: linear-gradient(135deg, transparent 46%, var(--border) 46% 54%, transparent 54% 66%, var(--border) 66% 74%, transparent 74%) center / 10px 10px no-repeat;
@@ -126,12 +136,12 @@ input[type=checkbox] { accent-color: var(--accent); flex: none; width: 18px; hei
 .joined .field { padding: 8px 14px 5px; background: white; min-height: 64px; }
 .joined .field :is(input:not([type=checkbox]),select,textarea) { padding: 0; border: 0; min-height: 28px; background: transparent; outline: none; }
 .joined .field:focus-within { background: var(--page); z-index: 1; }
-summary { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 500; }
+summary { display: flex; list-style: none; gap: 10px; align-items: center; min-height: 44px; font-weight: 500; }
 summary::-webkit-details-marker { display: none; }
 summary::before { content: ''; width: 8px; height: 8px; margin: 0 6px 0 3px; border: solid var(--ink-muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); flex: none; }
 details[open] > summary::before { transform: rotate(45deg); }
 body:has(dialog[open]) { overflow: hidden; }
-dialog { width: min(620px,96%); max-width: none; max-height: 90dvh; border: 0; border-radius: 4px; padding: 0; color: inherit; }
+dialog { width: min(620px,96%); max-width: none; max-height: 90dvh; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 80px; border: 0; border-radius: 8px; padding: 0; color: inherit; }
 dialog::backdrop { background: rgb(26 21 9 / 44%); }
 .dialog-header, .dialog-footer { position: sticky; z-index: 2; background: white; padding: 14px 20px; }
 .dialog-header { top: 0; border-bottom: 1px solid var(--rule); }
@@ -545,33 +555,22 @@ dialog .joined .field { min-height: 68px; }
 .cv-import .import-preview { position: sticky; top: 76px; max-height: 65dvh; overflow: auto; }
 .cv-import .dialog-body { overflow-wrap: anywhere; }
 
-/* Preserve native scrolling and the platform picker on touch devices. */
+/* Use one scrollbar treatment for the page, dialogs and nested editors. */
 @media (pointer: fine) and (forced-colors: none) {
-  :root { scrollbar-color: var(--border) var(--surface-muted); }
-  .live-results-list { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+  * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
   @supports selector(::-webkit-scrollbar-thumb) {
-    .live-results-list { scrollbar-width: auto; scrollbar-color: auto; }
-    .live-results-list::-webkit-scrollbar { width: 10px; }
-    .live-results-list::-webkit-scrollbar-track { background: transparent; }
-    .live-results-list::-webkit-scrollbar-thumb {
-      border: 2px solid var(--surface-paper);
-      border-radius: 10px;
-      background: var(--border);
-    }
-    .live-results-list::-webkit-scrollbar-button { display: none; }
-  }
-
-  @supports not (scrollbar-color: auto) {
-    ::-webkit-scrollbar { width: 14px; height: 14px; }
-    ::-webkit-scrollbar-track { background: var(--surface-muted); }
+    /* Chromium ignores these parts when standard scrollbar styling is active. */
+    * { scrollbar-width: auto; scrollbar-color: auto; }
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
     ::-webkit-scrollbar-thumb {
-      border: 3px solid var(--surface-muted);
-      border-radius: 12px;
-      background: var(--border);
+      border: 3px solid transparent;
+      border-radius: 99px;
+      background: var(--border) padding-box;
     }
-    ::-webkit-scrollbar-thumb:hover { background: var(--ink-muted); }
-    ::-webkit-scrollbar-corner { background: var(--surface-muted); }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--ink-muted); }
+    ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
   }
 }
 
@@ -595,7 +594,17 @@ dialog .joined .field { min-height: 68px; }
   textarea, input:is([type=search], [type=number]) { appearance: none; }
   input[type=number] { -moz-appearance: textfield; }
   input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance: none; margin: 0; }
-  input[type=search]::-webkit-search-cancel-button { cursor: pointer; filter: grayscale(1); }
+  input[type=search]::-webkit-search-cancel-button {
+    appearance: none;
+    width: 26px;
+    height: 28px;
+    border-radius: 4px;
+    background:
+      linear-gradient(45deg, transparent 44%, var(--ink-muted) 44% 56%, transparent 56%) center / 10px 10px no-repeat,
+      linear-gradient(-45deg, transparent 44%, var(--ink-muted) 44% 56%, transparent 56%) center / 10px 10px no-repeat;
+    cursor: pointer;
+  }
+  input[type=search]::-webkit-search-cancel-button:hover { background-color: var(--surface-muted); }
   input[type=date]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .75; }
   input[type=checkbox] {
     appearance: none;
@@ -672,7 +681,6 @@ input::file-selector-button {
 }
 input::file-selector-button:hover { background: var(--rule); }
 .cv-import .dialog-footer { justify-content: space-between; }
-.cv-import :is(input,textarea,button) { scroll-margin-block: 88px; }
 
 /* Workspace surfaces */
 .cv-tabs {
@@ -729,7 +737,6 @@ input::file-selector-button:hover { background: var(--rule); }
   background: var(--surface-paper);
 }
 .cv-preview-pane .cv-paper { width: 100%; }
-.workbench .list-panel #job-list, .cv-preview-pane { scrollbar-color: var(--border) transparent; }
 @media (min-width: 961px) {
   .master-cv + .cv-preview-pane { max-height: calc(100dvh - 92px); overflow: auto; scrollbar-gutter: stable; }
 }
@@ -759,14 +766,14 @@ input::file-selector-button:hover { background: var(--rule); }
 
 @media (max-width: 900px) {
   .cv-import .cv-builder { grid-template-columns: minmax(0, 1fr); }
-  .cv-import .import-preview { position: static; max-height: none; scroll-margin-top: 80px; }
+  .cv-import .import-preview { position: static; max-height: none; }
   .cv-import .dialog-footer { padding: 8px; gap: 4px; }
   .cv-import .dialog-footer button { padding-inline: 8px; font-size: 15px; }
 }
 
 .cv-employer { margin: 16px 0 6px; overflow-wrap: anywhere; }
 .cv-paper .cv-employer { display: block; margin-top: .65em; break-after: avoid; }
-.cv-choice-line textarea { width: 100%; min-height: 4.5em; field-sizing: content; resize: vertical; }
+.cv-choice-line textarea { width: 100%; }
 .cv-choice-line details { font-size: .9em; overflow-wrap: anywhere; }
 .cv-tabs { flex-wrap: wrap; row-gap: 0; }
 .answer-summary dd { margin: 2px 0 12px; overflow-wrap: anywhere; }

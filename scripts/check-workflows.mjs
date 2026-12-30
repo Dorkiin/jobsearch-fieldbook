@@ -62,6 +62,16 @@ try {
   await page.locator('#live-query').fill('analyst');
   assert.equal(await page.locator('[data-live-option]').count(), 1);
   assert.match(await page.locator('#live-status').innerText(), /1 job, /);
+  const saveSearch = page.locator('[data-action=save-search]');
+  await saveSearch.click();
+  const searchDialog = page.getByRole('dialog', { name: 'Save this search' });
+  await searchDialog.getByRole('textbox').press('Escape');
+  await searchDialog.waitFor({ state: 'hidden' });
+  assert.ok(await saveSearch.evaluate(el => el === document.activeElement));
+  await saveSearch.click();
+  await searchDialog.getByRole('textbox').fill('Analytics shortlist');
+  await searchDialog.getByRole('button', { name: 'Save search' }).click();
+  assert.equal(await page.locator('#saved-search option').filter({ hasText: 'Analytics shortlist' }).count(), 1);
   await button('Tracker').click();
   const addDate = page.locator('[data-owner="two"][data-date="followUp"]');
   await addDate.click();
