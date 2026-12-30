@@ -161,7 +161,7 @@ function renderJob(scroll = false) {
   if (scroll) window.scrollTo(0, 0);
   const focusDetail = ui.searchOrigin || ui.matchOrigin || ui.trackerView === 'table' || narrowScreen.matches;
   const target = focusDetail ? root.querySelector('.role-title h2') : root.querySelector(`[data-job="${CSS.escape(ui.selected ?? '')}"]`);
-  focusElement(target, { preventScroll: !focusDetail });
+  focusElement(target, { preventScroll: scroll || !focusDetail });
 }
 
 function searchPosition(button) {
@@ -218,6 +218,7 @@ function updateMatchEvidence(id) {
   const results = root.querySelector('#match-evidence');
   results.innerHTML = views().matchEvidence();
   focusElement(results);
+  if (narrowScreen.matches) results.scrollIntoView({ block: 'start' });
 }
 
 function updateCvPreview() {
@@ -269,6 +270,7 @@ export async function click(event) {
   if (nextView) {
     if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
     Object.assign(ui, { view: nextView, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });
+    if (ui.view === 'discover') ui.liveDetailOpen = false;
     if (ui.view === 'profile') ui.cvSection = 'master';
     if (ui.view === 'jobs') ui.trackerSection = 'jobs';
     ui.mobileDetail = false;
@@ -298,6 +300,10 @@ export async function click(event) {
     showLiveFilterResults();
     const active = narrowScreen.matches && ui.liveDetailOpen
       ? root.querySelector('.live-detail > h3') : root.querySelector('[data-live-option][aria-pressed="true"]');
+    if (narrowScreen.matches && ui.liveDetailOpen) {
+      window.scrollTo(0, 0);
+      return focusElement(active, { preventScroll: true });
+    }
     return focusElement(active);
   }
   if (action === 'clear-live-filters') {
@@ -320,7 +326,7 @@ export async function click(event) {
     ui.trackerBackSection = ui.trackerSection;
     if (ui.trackerSection !== 'jobs') { ui.trackerSection = 'jobs'; ui.filter = 'All jobs'; ui.query = ''; }
     Object.assign(ui, { selected: job, panel: resumePanel(selectedJob(job)), mobileDetail: true });
-    return renderJob();
+    return renderJob(narrowScreen.matches);
   }
   if (nextPanel) { ui.panel = nextPanel; render(`.tab[data-panel="${nextPanel}"]`); return; }
   if (removeEvidence) {
@@ -341,6 +347,22 @@ function markStage(stage, message, focus = '.role-title h2') {
 }
 
 const commands = {
+  'paste-cv'() {
+    const field = textArea('#master-cv-text');
+    field.closest('details').open = true;
+    field.focus();
+    field.scrollIntoView({ block: 'center' });
+  },
+  filters() {
+    const button = root.querySelector('[data-action=filters]');
+    ui.filtersOpen = !ui.filtersOpen;
+    button.setAttribute('aria-expanded', String(ui.filtersOpen));
+    button.textContent = ui.filtersOpen ? 'Hide filters' : 'Sort and filter';
+    if (!ui.filtersOpen) {
+      focusElement(button, { preventScroll: true });
+      button.scrollIntoView({ block: 'nearest' });
+    }
+  },
   'download-original'() {
     const raw = originalData();
     if (typeof raw === 'string') download(raw, 'application/json', 'fieldbook-' + mode + '-original.json');
@@ -611,6 +633,12 @@ export function input(event) {
 export function change(event) {
   const field = event.target;
   if (!(field instanceof HTMLSelectElement || field instanceof HTMLInputElement)) return;
+  if (field.id === 'mobile-sort') {
+    const [key, order] = field.value.split(':');
+    ui.trackerSort = { key, ascending: order === 'true' };
+    updateList();
+    return focusElement('#mobile-sort', { preventScroll: true });
+  }
   if (field.id === 'letter-job') {
     ui.letterJobId = field.value;
     render('#letter-job');

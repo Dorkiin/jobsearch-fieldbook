@@ -37,6 +37,7 @@ export function createSession(liveCache) {
     liveFilters: {},
     liveSelected: '',
     liveDetailOpen: false,
+    filtersOpen: false,
     advancedFiltersOpen: false,
     openSearchSites: false,
     cvSection: 'master',

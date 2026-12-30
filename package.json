@@ -14,7 +14,8 @@
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
     "lint": "eslint src scripts tests",
     "typecheck": "tsc",
-    "verify:browser": "node scripts/check-workflows.mjs"
+    "verify:browser": "node scripts/check-workflows.mjs && node scripts/check-mobile.mjs",
+    "verify:webkit": "node scripts/check-mobile.mjs --webkit"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
