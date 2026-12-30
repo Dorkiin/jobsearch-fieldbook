@@ -107,13 +107,17 @@ try {
       await dialog.locator('[data-add-cv-entry=roles]').click();
       await dialog.locator('[data-editor-section=roles] [data-remove-cv-entry]').last().click();
       const confirm = dialog.locator('[data-confirm]');
-      page.once('dialog', d => d.dismiss());
       await confirm.click();
+      const decision = page.getByRole('dialog', { name: 'Replace master CV?' });
+      await decision.getByRole('button', { name: 'Cancel' }).click();
+      await decision.waitFor({ state: 'detached' });
       assert.equal(await name.inputValue(), 'Previous CV');
       if (ext !== 'odt') await dialog.locator('[data-cancel]').click();
       else {
-        page.once('dialog', d => d.accept());
         await confirm.click();
+        await decision.getByRole('button', { name: 'Replace CV' }).click();
+        await dialog.waitFor({ state: 'detached' });
+        assert.equal(await name.inputValue(), 'Ada Example');
       }
     }
     await page.reload();

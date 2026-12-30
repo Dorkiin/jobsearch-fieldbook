@@ -1,4 +1,5 @@
 import { contactHints, rehearse } from './rehearsal.mjs';
+import { confirmDecision } from './decision-dialog.mjs';
 import { plainText } from '../domain/listings.mjs';
 import { answerFor, applicationQuestions, posting, validAnswer } from '../domain/answers.mjs';
 
@@ -152,7 +153,7 @@ export async function showQuestions(panel, job, profile, save) {
       option.append(remember,' Remember ' + where);
       field.after(option);
     }
-    form.onsubmit = event => {
+    form.onsubmit = async event => {
       event.preventDefault();
       event.stopPropagation();
       const value = control.value.trim();
@@ -163,7 +164,9 @@ export async function showQuestions(panel, job, profile, save) {
         const rows = profile.answers ?? [];
         const existing = rows.filter(r => r.key === key && (scope === 'employer'
           ? posting(r.url).employer === posting(url).employer : r.url === row.url));
-        if (existing.length && !window.confirm('Replace the existing library answer for this question?')) return;
+        if (existing.length && !await confirmDecision('Replace the saved answer?',
+          'Fieldbook will use this answer for future applications in the same scope.', 'Replace answer')) return;
+        if (!panel.isConnected || job.url !== url || (profile.answers ?? rows) !== rows) return;
         if (!save([...rows.filter(r => !existing.includes(r)),row])) return;
       } else once.set(signature,value);
       refresh();
