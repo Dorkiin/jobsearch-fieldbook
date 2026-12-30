@@ -9,7 +9,7 @@ try {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { document.title = JSON.stringify(text); } } });
     const job = { id: 'one', role: 'Designer', company: 'think-cell', stage: 'Saved', application: 'Actual draft', proof: 'example' };
     localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
-      profile: { roles: '', achievements: [{ id: 'example', text: 'Built reports' }] }, jobs: [job],
+      profile: { roles: '', achievements: [{ id: 'example', text: 'Built reports' }] }, jobs: [job, { ...job, id: 'two', role: 'Artist', company: 'THINK-CELL' }],
     }));
     const jobs = ['Designer', 'Analyst'].map(role => ({ ...job, role, feedId: role, languageEvidence: 'confirmed' }));
     localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ thinkcell: { jobs, checkedAt: new Date() } }));
@@ -39,6 +39,28 @@ try {
   }
   const people = await page.locator('.directory-list li').count();
   assert.deepEqual({ copied, matched, people }, { copied: 'Actual draft\n\nBuilt reports', matched: 1, people: 2 });
+  await button('Companies').click();
+  assert.equal(await page.locator('.directory-list li').count(), 1);
+  assert.equal(await page.locator('.directory-list [data-job]').count(), 2);
+
+  const empty = await browser.newPage();
+  await empty.goto(page.url());
+  await empty.locator('[data-view=jobs]').first().click();
+  await empty.locator('[data-action=demo]').click();
+  await empty.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
+    profile: { roles: '', achievements: [] }, jobs: [{ id: 'saved', company: 'A', role: 'B', url: 'https://example.com/job' }],
+  })));
+  await empty.locator('[data-action=add]').click();
+  const form = empty.locator('#job-form');
+  await form.locator('[name=company]').fill('A');
+  await form.locator('[name=role]').fill('B');
+  await form.locator('[name=url]').fill('https://example.com/job');
+  await form.locator('[name=location]').fill('Berlin');
+  await form.locator('[type=submit]').click();
+  await empty.getByText(/You already saved/).waitFor();
+  await form.locator('[data-action=cancel]').last().click();
+  await empty.locator('[data-tracker-section=people]').click();
+  assert.equal(await empty.locator('.workspace-note').count(), 1);
 } finally {
   await browser.close();
 }

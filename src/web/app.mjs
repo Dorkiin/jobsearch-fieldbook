@@ -59,9 +59,9 @@ const narrowScreen = matchMedia('(max-width: 700px)');
 const freshnessMs = 60 * 60 * 1000;
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
 
-function loadWorkspace() {
-  const fallback = mode === 'demo' ? structuredClone(examples) : { profile: { ...defaultProfile, roles: '', floor: 0 }, jobs: [] };
-  const data = read(mode, fallback);
+function loadWorkspace(workspace = mode) {
+  const fallback = workspace === 'demo' ? structuredClone(examples) : { profile: { ...defaultProfile, roles: '', floor: 0 }, jobs: [] };
+  const data = read(workspace, fallback);
   return Array.isArray(data.jobs) && Array.isArray(data.profile?.achievements) ? data : fallback;
 }
 
@@ -172,8 +172,7 @@ function currentFeed(entry) {
 }
 
 function liveRows() {
-  return Object.values(liveCache).filter(currentFeed).flatMap(entry => entry.jobs)
-    .sort((a, b) => String(b.published).localeCompare(String(a.published)) || a.role.localeCompare(b.role));
+  return Object.values(liveCache).filter(currentFeed).flatMap(entry => entry.jobs);
 }
 
 function filteredLiveRows() {
@@ -316,7 +315,19 @@ function trackerDirectory() {
   const people = trackerSection === 'people';
   const key = people ? 'people' : 'companies';
   const saved = state[key] ?? [];
-  const entries = people ? saved : [...saved, ...[...new Set(state.jobs.map(job => job.company))].filter(name => !saved.some(item => item.name.toLowerCase() === name.toLowerCase())).map(name => ({ name }))];
+  const byCompany = new Map();
+  for (const job of state.jobs) {
+    const key = job.company.toLowerCase();
+    if (!byCompany.has(key)) byCompany.set(key, []);
+    byCompany.get(key).push(job);
+  }
+  const entries = [...saved];
+  if (!people) {
+    const known = new Set(saved.map(item => item.name.toLowerCase()));
+    for (const [key, jobs] of byCompany) {
+      if (!known.has(key)) entries.push({ name: jobs[0].company });
+    }
+  }
   const label = people ? 'person' : 'company';
   return `<section class="profile-panel directory-panel">
     <div class="section-line"><h2>${people ? 'People' : 'Companies'}</h2><button class="button primary" data-action="add-directory">Add a ${label}</button></div>
@@ -325,7 +336,7 @@ function trackerDirectory() {
       <label class="field">Notes<textarea name="notes" rows="3" maxlength="2000"></textarea></label><div class="form-actions"><button type="submit" class="button primary">Save ${label}</button><button type="button" class="button text-button" data-action="cancel-directory">Cancel</button></div></form>` : ''}
     ${entries.length ? `<ul class="directory-list">${entries.map(item => {
       const company = people ? item.company : item.name;
-      const jobs = company ? state.jobs.filter(job => job.company.toLowerCase() === company.toLowerCase()) : [];
+      const jobs = byCompany.get(company?.toLowerCase()) ?? [];
       return `<li><strong>${escape(item.name)}</strong>${people && item.company ? `<p class="muted">${escape(item.company)}</p>` : ''}
         ${item.email ? `<p class="muted">${escape(item.email)}</p>` : ''}${sourceUrl(item.url) ? `<a href="${escape(sourceUrl(item.url))}" target="_blank" rel="noopener noreferrer">Website ${icon('arrow')}</a>` : ''}
         ${item.notes ? `<p class="paragraph">${escape(item.notes)}</p>` : ''}
@@ -736,12 +747,14 @@ function saveJob(form) {
   const min = Number(input.salaryMin || input.salaryMax) || null;
   const max = Number(input.salaryMax || input.salaryMin) || null;
   if (input.salaryType !== 'Unknown' && (!min || !max || min > max)) return problem('Enter a valid pay amount or range.');
-  if (mode === 'demo' && !input.id) { mode = 'personal'; state = loadWorkspace(); }
-  const current = state.jobs.find(job => job.id === input.id);
+  const switchWorkspace = mode === 'demo' && !input.id;
+  const destination = switchWorkspace ? loadWorkspace('personal') : state;
+  const current = destination.jobs.find(job => job.id === input.id);
   const job = { ...current, ...input, id: current?.id ?? crypto.randomUUID(), stage: current?.stage ?? 'Saved', salaryMin: input.salaryType === 'Unknown' ? null : min, salaryMax: input.salaryType === 'Unknown' ? null : max };
   if (!current) job.savedDate = today();
-  const duplicate = findDuplicate(state.jobs, job);
+  const duplicate = findDuplicate(destination.jobs, job);
   if (duplicate) return problem(`You already saved ${duplicate.role} at ${duplicate.company}.`);
+  if (switchWorkspace) enterWorkspace('personal', destination);
   if (view === 'discover') searchOrigin = searchPosition();
   state.jobs = current ? state.jobs.map(item => item.id === job.id ? job : item) : [job, ...state.jobs];
   selected = job.id;
@@ -1157,9 +1170,9 @@ document.addEventListener('click', async event => {
   }
 });
 
-function enterWorkspace(workspace) {
+function enterWorkspace(workspace, data = loadWorkspace(workspace)) {
   mode = workspace;
-  state = loadWorkspace();
+  state = data;
   selected = state.jobs[0]?.id;
   filter = 'All jobs';
   query = '';

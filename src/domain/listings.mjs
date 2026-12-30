@@ -27,7 +27,7 @@ export function workingLanguage(adLanguage, text = '') {
     if (/\b(?:language (?:courses|classes|lessons)|sprachkurse|for learning german)\b/i.test(line)) continue;
     const optional = germanOptional.test(line);
     optionalGerman ||= optional;
-    if (germanLevel.test(line) || ((germanSignal.test(line) || bilingual.test(line)) && !optional)) return 'german-required';
+    if (germanLevel.test(optional ? line.replace(germanOptional, '') : line) || ((germanSignal.test(line) || bilingual.test(line)) && !optional)) return 'german-required';
     english ||= englishSignal.test(line);
   }
   if (english || (ad === 'en' && optionalGerman)) return 'confirmed';
@@ -78,13 +78,14 @@ export function filterLiveJobs(rows, filters, now = Date.now()) {
   return rows.filter(job => {
     const posted = Date.parse(job.published);
     const maxPay = Number(job.salaryMax) || 0;
+    if (ageLimit && (!Number.isFinite(posted) || posted > now || now - posted > ageLimit)) return false;
+    if (filters.arrangements?.length && !filters.arrangements.includes(job.arrangement)) return false;
+    if ((filters.disclosed && !maxPay) || (minimum && maxPay < minimum)) return false;
+    if (company && !job.company.toLowerCase().includes(company)) return false;
+    if (filters.ats && job.ats !== filters.ats) return false;
+    if (!include.length && !exclude.length) return true;
     const text = `${job.role} ${job.mustHaves ?? ''} ${job.posting ?? ''}`.toLowerCase();
-    return (!ageLimit || (Number.isFinite(posted) && posted <= now && now - posted <= ageLimit))
-      && (!filters.arrangements?.length || filters.arrangements.includes(job.arrangement))
-      && (!filters.disclosed || maxPay > 0) && (!minimum || maxPay >= minimum)
-      && (!company || job.company.toLowerCase().includes(company))
-      && (!filters.ats || job.ats === filters.ats)
-      && include.every(term => text.includes(term)) && exclude.every(term => !text.includes(term));
+    return include.every(term => text.includes(term)) && exclude.every(term => !text.includes(term));
   }).sort((a, b) => {
     if (filters.sort === 'highest' || filters.sort === 'lowest') {
       const aPay = Number(a.salaryMax) || 0;
