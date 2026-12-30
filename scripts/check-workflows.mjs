@@ -71,7 +71,9 @@ try {
   await saveSearch.click();
   await searchDialog.getByRole('textbox').fill('Analytics shortlist');
   await searchDialog.getByRole('button', { name: 'Save search' }).click();
-  assert.equal(await page.locator('#saved-search option').filter({ hasText: 'Analytics shortlist' }).count(), 1);
+  const savedOption = page.locator('#saved-search option').filter({ hasText: 'Analytics shortlist' });
+  await savedOption.waitFor({ state: 'attached' });
+  assert.equal(await savedOption.count(), 1);
   await button('Tracker').click();
   const addDate = page.locator('[data-owner="two"][data-date="followUp"]');
   await addDate.click();
