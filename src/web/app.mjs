@@ -1,4 +1,4 @@
-import { compareCvSkills, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, defaultProfile, findDuplicate, interviewBrief, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, defaultProfile, findDuplicate, interviewBrief, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { examples } from './demo.mjs';
 import { filterLiveJobs, languageLabels, liveCandidates } from '../domain/listings.mjs';
 import { feeds, refreshLiveFeeds } from './live.mjs';
@@ -452,6 +452,7 @@ function applicationHandoff(job) {
 
 function interview(job) {
   const proof = state.profile.achievements.find(item => item.id === job.proof);
+  const reports = companyReportMatches(job);
   return `<div class="detail-body"><div class="application-grid"><div class="application-reference"><h3>Rehearse one example</h3>
     ${job.requirement ? `<p class="paragraph"><strong>Requirement</strong><br>${escape(job.requirement)}</p>` : '<button class="button text-button" data-panel="application">Choose a requirement from the posting</button>'}
     ${proof ? `<p class="paragraph"><strong>Your evidence</strong><br>${escape(proof.text)}</p>` : ''}
@@ -472,6 +473,10 @@ function interview(job) {
     </form></div>
     <section class="subsection"><h3>Mock interview</h3>
       <p class="muted">Prepare a brief for your AI tool. Use voice if your tool supports it.</p>
+      ${reports.length ? `<details class="subsection"><summary>${reports.length} reports matched from the saved index</summary>
+        <p class="muted">Fieldbook includes these public anecdotes in your brief. The pilot index covers think-cell.</p>
+        <ul>${reports.map(report => `<li>${escape(report.background)} · ${escape(report.date)} · <a href="${escape(report.source)}" target="_blank" rel="noopener noreferrer">Read the source</a></li>`).join('')}</ul></details>`
+        : '<p class="muted">No matching reports in the pilot index.</p>'}
       <button class="button secondary" data-action="review-practice-brief">Review practice brief</button>
     </section>
   </div>`;

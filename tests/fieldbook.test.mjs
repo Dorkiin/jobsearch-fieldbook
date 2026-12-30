@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canonicalUrl, compareCvSkills, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+import { canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
 
 test('interview brief prefers the sent CV text and falls back to the role draft for a filename', () => {
   const job = {
@@ -28,7 +28,17 @@ test('interview brief distinguishes company reports from the job description', (
   const brief = interviewBrief({ ...job, companyReports: reports }).markdown;
   assert.ok(brief.includes(reports));
   assert.match(brief, /anecdotal context/);
-  assert.match(brief, /## Job description\n\nBuild reporting\.\n\n## Company research/);
+  assert.match(brief, /## Job description\n\nBuild reporting\.\n\n## Additional company research/);
+});
+
+test('company report matching uses the employer and role and keeps source types distinct', () => {
+  const job = { company: 'think-cell Software GmbH', role: 'Analytics Engineer', posting: 'Build dbt models.', round: 'Technical' };
+  assert.deepEqual(companyReportMatches(job).map(report => [report.kind, report.date]),
+    [['Employee', '2026-01'], ['Candidate', '2026-09']]);
+  assert.match(interviewBrief(job).markdown, /saved public report summaries/);
+  assert.match(interviewBrief(job).markdown, /glassdoor\.com/);
+  assert.deepEqual(companyReportMatches({ ...job, company: 'Different Employer' }), []);
+  assert.deepEqual(companyReportMatches({ ...job, role: 'Designer', posting: '', round: '' }), []);
 });
 
 test('CV selection keeps the original pasted text and can omit unselected experience from a job draft', () => {
