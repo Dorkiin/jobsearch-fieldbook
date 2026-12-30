@@ -34,7 +34,7 @@ export async function refreshLiveFeeds(cache = {}) {
   if (location.protocol !== 'file:') {
     try {
       const response = await fetch('/api/listings', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-      if (response.status !== 404) {
+      if (response.status !== 404 || document.querySelector('meta[name="fieldbook-shared"]')) {
         if (!response.ok) throw Error('Shared listings unavailable');
         const entries = await response.json();
         return feeds.map(({ key }) => retainSnapshot(cache[key], entries.find(entry => entry.key === key) || { key }));
