@@ -165,7 +165,7 @@ const skillTerms = [
   ['Terraform', 'terraform'], ['JavaScript', 'javascript'], ['TypeScript', 'typescript'],
   ['A/B testing', 'a/b test(?:ing|s)?|ab tests?'],
   ['Stakeholder management', 'stakeholder management|stakeholder-management'],
-].map(([label, aliases]) => [label, new RegExp(`(?<![\\p{L}\\p{N}])(?:${aliases})(?![\\p{L}\\p{N}])`, 'iu')]);
+].map(([label, aliases]) => ({ label, term: new RegExp(`(?<![\\p{L}\\p{N}])(?:${aliases})(?![\\p{L}\\p{N}])`, 'iu') }));
 
 function skillExcerpt(text, term) {
   const hit = term.exec(text);
@@ -181,7 +181,7 @@ function skillExcerpt(text, term) {
 export function compareCvSkills(posting, cv) {
   const listingText = posting.normalize('NFKC');
   const cvText = cv.normalize('NFKC');
-  return skillTerms.flatMap(([label, term]) => {
+  return skillTerms.flatMap(({ label, term }) => {
     const listing = skillExcerpt(listingText, term);
     return listing ? [{ label, listing, cv: skillExcerpt(cvText, term) }] : [];
   });
