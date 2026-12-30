@@ -45,7 +45,7 @@ try {
     assert.ok(await input.isVisible());
     assert.equal(await input.inputValue(), '');
     assert.ok(await input.evaluate(el => el === document.activeElement));
-    for (const section of ['preview', 'checks', 'match', 'letter', 'master']) {
+    for (const section of ['preview', 'checks', 'match', 'letter', 'answers', 'master']) {
       await tap('.cv-tabs [data-cv-section=' + section + ']');
       await check(section);
     }

@@ -1,3 +1,4 @@
+import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answers.mjs';
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
 import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { languageLabels } from '../domain/listings.mjs';
@@ -432,7 +433,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           ${job.application?.trim() ? `<details><summary>Preview draft</summary><p class="paragraph">${escape(job.application)}</p></details><button class="button secondary" data-action="copy">Copy draft</button><button class="button text-button" data-action="print-draft">Print or save PDF</button>` : '<p class="muted">You can tailor your CV using the requirements and your saved achievements.</p>'}
           <button class="button text-button" data-panel="application">${job.application?.trim() ? 'Edit CV draft' : 'Tailor CV'}</button>
           <button class="button text-button" data-action="open-cover-letter">${job.coverLetter?.trim() ? 'Open cover letter' : 'Write cover letter'}</button>
-        </section>
+            ${!applied && job.open !== 'Closed' ? answerSummary(job.url) : ''}
+          </section>
         <form id="submitted-form" data-vacancy="${escape(job.id)}">
           <h3>${applied ? 'Application recorded' : 'Submit to the employer'}</h3>
           ${job.open === 'Closed' ? '<p class="muted">This posting is marked closed.</p>' : ''}
@@ -507,13 +509,56 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function profileView() {
     const tabs = [['master', 'Content'], ['preview', 'Preview'], ['checks', 'Checks'], ['match', 'Job match'], ['letter', 'Cover letter']];
-    const sections = { master: cvEditor, preview: cvPreview, checks: cvChecks, match: jobMatchView, letter: coverLetterView };
+    tabs.push(['answers', 'Application answers']);
+    const sections = { master: cvEditor, preview: cvPreview, checks: cvChecks, match: jobMatchView, letter: coverLetterView, answers: answerLibrary };
     return `${ui.returnToJobCv ? `<button class="button text-button" data-action="back-to-job-cv">${icon('arrow-left')} Back to job CV</button>` : ''}
     ${ui.letterOrigin && ui.cvSection === 'letter' ? `<button class="button text-button" data-action="back-from-cover-letter">${icon('arrow-left')} Back to application</button>` : ''}
     <header class="page-heading cv-page-heading"><div><h1>My CV</h1></div>
       ${ui.cvSection === 'master' ? '<button class="button secondary phone-only" data-action="paste-cv">Paste CV</button>' : ''}</header>
     <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${ui.cvSection === id ? ' active' : ''}" aria-label="${label}" data-cv-section="${id}"${ui.cvSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
     ${sections[ui.cvSection]()}`;
+  }
+
+  function answerSummary(url) {
+    const rows = state.profile.answers ?? [];
+    const fields = [...basicAnswers, ...scopedAnswers.map(s => [s.key, s.label])];
+    const items = fields.map(([key,label]) => {
+      const value = answerFor(rows,key,url);
+      return value ? `<dt>${escape(label)}</dt><dd>${escape(value)}</dd>` : '';
+    }).join('');
+    return items ? `<details class="answer-summary"><summary>Confirmed answers for this application</summary>
+      <p class="muted">Check these against the employer’s questions. Nothing has been sent.</p>
+      <dl>${items}</dl></details>` : '';
+  }
+
+  function answerLibrary() {
+    const rows = state.profile.answers ?? [];
+    function entry(key, label, type, url = '', options = undefined) {
+      const row = rows.find(r => r.key === key && r.url === url);
+      const value = escape(row?.value);
+      const control = options
+        ? `<select data-answer><option value="">Choose an answer</option>${options.map(o => `<option ${row?.value === o ? 'selected' : ''}>${escape(o)}</option>`).join('')}</select>`
+        : `<input data-answer type="${type}" maxlength="300" value="${value}">`;
+      return `<fieldset class="answer-row" data-key="${key}" data-url="${escape(url)}" ${damaged ? 'disabled' : ''}>
+        <label class="field">${escape(label)}${control}</label>
+        <label><input type="checkbox" data-confirm-answer ${row?.confirmed ? 'checked' : ''} ${!value ? 'disabled' : ''}> Confirm for reuse</label>
+        ${url ? '<button type="button" class="button text-button" data-action="remove-answer">Remove</button>' : ''}
+      </fieldset>`;
+    }
+    return `<div class="cv-builder">
+      <section class="profile-panel"><h2>Application answers</h2>
+      <p class="muted">Saved in this browser. Confirm each answer you want to reuse. Editing clears confirmation. Clear a field to delete its answer.</p>
+      ${basicAnswers.map(([key,label,type]) => entry(key,label,type || 'text')).join('')}</section>
+      <section class="profile-panel"><h2>Employer and job questions</h2>
+      <p class="muted">Choose where an answer applies. You still review each application before sharing.</p>
+      <form id="add-answer"><label class="field">Greenhouse job URL<input required type="url" name="url" placeholder="https://job-boards.greenhouse.io/…"></label>
+      <label class="field">Question<select name="key">${scopedAnswers.map(s => `<option value="${s.key}">${s.scope === 'job' ? 'Job' : 'Employer'} · ${escape(s.label)}</option>`).join('')}</select></label>
+      <button class="button secondary" ${damaged ? 'disabled' : ''}>Add question</button></form>
+      ${rows.filter(row=>row.url).map(row=>{
+        const spec = scopedAnswers.find(s=>s.key===row.key);
+        const scope = spec.scope === 'job' ? 'Job · ' + row.url.split('/').slice(-3).join('/') : 'Employer · ' + posting(row.url).board;
+        return `<p class="muted">${escape(scope)}</p>` + entry(row.key,spec.label,'text',row.url,spec.options);
+      }).join('')}</section></div>`;
   }
 
   function coverLetterView() {

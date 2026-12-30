@@ -45,6 +45,12 @@ export async function verify(page, browser, db) {
   }
   await page.reload();
   assert.equal(await page.locator('[data-cv-profile=name]').inputValue(), 'Robin Example');
+  await button('Application answers').click();
+  for (const [key, value] of [['first_name','Robin'],['last_name','Example']]) {
+    const row = page.locator('.answer-row[data-key="'+key+'"]');
+    await row.locator('[data-answer]').fill(value);
+    await row.locator('[data-confirm-answer]').check();
+  }
   await button('Tracker').click();
   await button('Analytics Engineer').click();
   await button('Tailor CV').click();
@@ -75,8 +81,9 @@ export async function verify(page, browser, db) {
   assert.ok(review.includes('Meets floor') && review.includes('Location · Berlin'));
   assert.ok(review.includes(lines[5]) && review.includes(lines[6]));
   assert.equal(draft.split('\n').filter(line => line.startsWith('-')).length, 2);
-  await modal.getByLabel('First name').fill('Robin');
-  await modal.getByLabel('Last name').fill('Example');
+  assert.equal(await modal.getByLabel('First name').inputValue(), 'Robin');
+  assert.equal(await modal.getByLabel('Last name').inputValue(), 'Example');
+  assert.ok(await button('Submit to sandbox').isDisabled());
   await modal.locator('select').selectOption('No');
   assert.match(await modal.innerText(), /requirement unmet/);
   assert.ok(await button('Submit to sandbox').isDisabled());

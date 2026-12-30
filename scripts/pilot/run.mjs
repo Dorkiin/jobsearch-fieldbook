@@ -51,9 +51,10 @@ async function session(execute, simulate = false) {
           import * as store from './workspace.mjs';
           import { render } from './actions.mjs';
           import { cvText, cvDocument } from './domain/fieldbook.mjs';
+          import { answerFor } from './domain/answers.mjs';
           import { mount, privacy } from './ui.mjs';
           if (${beta}) privacy(store, window.endSession);
-          mount(store, render, profile => cvText(cvDocument(profile)), window.submitMock, ${JSON.stringify(examples.jobs[0])});
+          mount(store, render, profile => cvText(cvDocument(profile)), window.submitMock, ${JSON.stringify(examples.jobs[0])}, answerFor);
           document.title = 'Fieldbook · Fictional sandbox';
         ` });
       }

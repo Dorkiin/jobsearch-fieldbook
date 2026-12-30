@@ -1,3 +1,4 @@
+import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
 import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv } from '../domain/fieldbook.mjs';
 import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
@@ -280,6 +281,7 @@ export async function click(event) {
     return importDialog(profile, replacing, ({ cv, masterCv }) => {
       if (waiting || damaged.has(mode) || state.profile !== profile) return false;
       state.profile = { ...profile, cv, masterCv };
+      if (profile.answers) state.profile.answers = profile.answers.map(row => ({ ...row, confirmed: false }));
       if (!persist('CV imported')) {
         state.profile = profile;
         return false;
@@ -301,6 +303,12 @@ export async function click(event) {
     focusElement('#main-content', { preventScroll: true });
     if (ui.view === 'discover' && !Object.values(ui.liveCache).some(currentFeed)) updateLiveFeeds();
     return;
+  }
+  if (action === 'remove-answer' && !waiting && !damaged.has(mode)) {
+    const { key, url } = button.closest('.answer-row').dataset;
+    state.profile.answers = state.profile.answers.filter(row => row.key !== key || row.url !== url);
+    persist('Answer removed');
+    return render('#add-answer input');
   }
   if (nextCvSection) {
     ui.cvSection = nextCvSection;
@@ -565,6 +573,19 @@ export function submit(event) {
   const data = new FormData(form);
   const value = name => String(data.get(name) ?? '').trim();
   switch (form.getAttribute('id')) {
+    case 'add-answer': {
+      if (damaged.has(mode)) return;
+      const key = value('key'), url = value('url');
+      const row = { key, url, value: '', confirmed: false };
+      const spec = scopedAnswers.find(s => s.key === key);
+      if (!spec || !validAnswer(row)) return toast('Use the matching employer’s Greenhouse job link without tracking parameters.');
+      const rows = state.profile.answers ??= [];
+      if (rows.some(r => r.key === key && (r.url === url ||
+        (spec.scope === 'employer' && posting(r.url).employer === posting(url).employer)))) return toast('This question is already in your library.');
+      rows.unshift(row);
+      persist();
+      return render('.answer-row[data-key="' + key + '"] [data-answer]');
+    }
     case 'search-form':
       Object.assign(ui, { searchRole: value('role'), searchCity: value('city'), openSearchSites: true });
       render('.source-list a');
@@ -623,6 +644,24 @@ function updateList() {
 export function input(event) {
   const field = event.target;
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
+  const entry = field.closest('.answer-row');
+  if (entry instanceof HTMLElement) {
+    if (waiting || damaged.has(mode)) return;
+    const control = entry.querySelector('[data-answer]');
+    const confirm = entry.querySelector('[data-confirm-answer]');
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement) || !(confirm instanceof HTMLInputElement)) return;
+    const { key, url } = entry.dataset;
+    const value = control.value.trim();
+    confirm.disabled = !value || !control.validity.valid;
+    if (field !== confirm || confirm.disabled) confirm.checked = false;
+    const rows = state.profile.answers ??= [];
+    const index = rows.findIndex(r => r.key === key && r.url === url);
+    const row = {key, url, value, confirmed: confirm.checked};
+    if (index >= 0) rows.splice(index, 1, ...(url || value ? [row] : []));
+    else if (url || value) rows.push(row);
+    scheduleSave();
+    return;
+  }
   if (field.id === 'job-search') { ui.query = field.value; return updateList(); }
   if (field.id === 'live-query') { ui.liveQuery = field.value; ui.liveDetailOpen = false; return showLiveFilterResults(); }
   const checked = field instanceof HTMLInputElement && field.checked;

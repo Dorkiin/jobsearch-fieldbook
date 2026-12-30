@@ -32,7 +32,7 @@ function evidence(parent, title, text) {
   add(details, 'p', text, 'paragraph').style.whiteSpace = 'pre-wrap';
 }
 
-function reviewPacket(store, job, master, execute, render) {
+function reviewPacket(store, job, master, execute, render, answerFor) {
   const dialog = modal('Review & submit · Fictional sandbox');
   const profile = store.state.profile;
   const snapshot = () => JSON.stringify([store.state.profile, store.state.jobs.find(j => j.id === job.id)]);
@@ -53,7 +53,7 @@ function reviewPacket(store, job, master, execute, render) {
   for (const [key, label] of [['first_name', 'First name'], ['last_name', 'Last name'], ['email', 'Email']]) {
     const input = add(add(dialog, 'label', label, 'field'), 'input');
     input.type = key === 'email' ? 'email' : 'text';
-    input.value = key === 'email' ? profile.cv?.email || '' : '';
+    input.value = answerFor(profile.answers ?? [], key) ?? (key === 'email' ? profile.cv?.email || '' : '');
     input.required = true;
     fields[key] = input;
   }
@@ -103,7 +103,7 @@ function reviewPacket(store, job, master, execute, render) {
   };
 }
 
-export function mount(store, render, master, execute, reference) {
+export function mount(store, render, master, execute, reference, answerFor) {
   const banner = add(document.body, 'div', 'Fictional sandbox · No employer connection');
   banner.style.cssText = 'position:fixed;bottom:0;right:0;background:#ffe48b;color:#222;padding:4px 12px;z-index:10;pointer-events:none';
   const root = document.querySelector('#app');
@@ -119,7 +119,7 @@ export function mount(store, render, master, execute, reference) {
     } else if (job.sandboxReceipt) add(section, 'p', job.sandboxReceipt);
     else if (!job.application?.trim() || job.claimChecked !== true || !['Saved','Shortlisted'].includes(job.stage)) {
       add(section, 'p', 'A reviewed draft is required for sandbox submission.');
-    } else button(section, 'Review & submit in sandbox', () => reviewPacket(store, job, master(store.state.profile), execute, render));
+    } else button(section, 'Review & submit in sandbox', () => reviewPacket(store, job, master(store.state.profile), execute, render, answerFor));
   }).observe(root, { childList: true, subtree: true });
 }
 
