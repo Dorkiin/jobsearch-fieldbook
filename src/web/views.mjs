@@ -74,7 +74,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function searchControls() {
     const field = (name, label, values) => `<label class="field">${label}<select name="${name}">${values.map(([value, text]) => `<option value="${value}"${ui.liveFilters[name] === value ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
     const saved = state.savedSearches ?? [];
-    return `<form id="live-filter-form">
+    return `<button class="button secondary phone-only" data-action="filters" aria-expanded="${Boolean(ui.filtersOpen)}" aria-controls="live-filter-form">${ui.filtersOpen ? 'Hide filters' : 'Sort and filter'}</button>
+    <form id="live-filter-form">
       <div class="search-controls">
         ${field('sort', 'Sort', [['newest', 'Newest first'], ['highest', 'Highest salary first'], ['lowest', 'Lowest salary first']])}
         ${field('days', 'Date posted', [['', 'Any time'], ['1', 'Past day'], ['7', 'Past week'], ['14', 'Past two weeks'], ['30', 'Past month']])}
@@ -91,6 +92,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         </div>
         <label class="live-option"><input id="live-unconfirmed" type="checkbox" ${ui.includeUnconfirmed ? 'checked' : ''}> Include English postings with unclear working language</label>
       </details>
+      <button type="button" class="button primary phone-only mobile-results" data-action="filters">Show results</button>
     </form>
     <div class="search-tools">
       <button class="button text-button" data-action="clear-live-filters">Clear filters</button>
@@ -184,8 +186,11 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const value = job => job[ui.trackerSort.key] ?? '';
     rows.sort((a, b) => direction * (ui.trackerSort.key === 'salaryMax'
       ? Number(value(a)) - Number(value(b)) : String(value(a)).localeCompare(String(value(b)))) || a.role.localeCompare(b.role));
-    return `<div class="table-wrap" tabindex="0" aria-label="Scrollable jobs table"><table class="tracker-table"><thead><tr>${columns.map(([key, label]) => `<th scope="col"${ui.trackerSort.key === key ? ` aria-sort="${ui.trackerSort.ascending ? 'ascending' : 'descending'}"` : ''}><button data-sort-job="${key}">${label}${ui.trackerSort.key === key ? ui.trackerSort.ascending ? ' ↑' : ' ↓' : ''}</button></th>`).join('')}</tr></thead>
-      <tbody>${rows.map(job => `<tr><th scope="row"><button class="table-job" data-job="${escape(job.id)}">${escape(job.role)}</button>${job.submitted?.trim() || job.application?.trim() ? `<small>${job.submitted?.trim() ? 'CV version recorded' : 'CV draft'}</small>` : ''}</th><td>${escape(job.company)}</td><td>${escape(job.stage)}</td><td>${escape(salaryLabel(job))}</td><td>${escape(formatPosted(job.savedDate) || 'Unknown')}</td><td>${escape(formatPosted(job.appliedDate) || '')}</td><td>${escape(formatPosted(job.followUp) || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<label class="phone-only mobile-sort">Sort by
+      <select id="mobile-sort">${columns.map(([key, label]) => [true, false].map(ascending =>
+        `<option value="${key}:${ascending}"${key === ui.trackerSort.key && ascending === ui.trackerSort.ascending ? ' selected' : ''}>${label} ${ascending ? '↑' : '↓'}</option>`).join('')).join('')}</select>
+    </label><div class="table-wrap" tabindex="0" aria-label="Scrollable jobs table"><table class="tracker-table"><thead><tr>${columns.map(([key, label]) => `<th scope="col"${ui.trackerSort.key === key ? ` aria-sort="${ui.trackerSort.ascending ? 'ascending' : 'descending'}"` : ''}><button data-sort-job="${key}">${label}${ui.trackerSort.key === key ? ui.trackerSort.ascending ? ' ↑' : ' ↓' : ''}</button></th>`).join('')}</tr></thead>
+      <tbody>${rows.map(job => `<tr><th scope="row"><button class="table-job" data-job="${escape(job.id)}">${escape(job.role)}</button>${job.submitted?.trim() || job.application?.trim() ? `<small>${job.submitted?.trim() ? 'CV version recorded' : 'CV draft'}</small>` : ''}</th><td>${escape(job.company)}</td><td class="card-stage">${escape(job.stage)}</td><td>${escape(salaryLabel(job))}</td><td data-label="Saved">${escape(formatPosted(job.savedDate) || 'Unknown')}</td><td data-label="Applied">${escape(formatPosted(job.appliedDate) || '')}</td><td data-label="Follow-up">${escape(formatPosted(job.followUp) || '')}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   function trackerDirectory() {
@@ -397,11 +402,13 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function profileView() {
     const tabs = [['master', 'Content'], ['preview', 'Preview'], ['checks', 'Checks'], ['match', 'Job match'], ['letter', 'Cover letter']];
+    const mobileLabels = { match: 'Match', letter: 'Letter' };
     const sections = { master: cvEditor, preview: cvPreview, checks: cvChecks, match: jobMatchView, letter: coverLetterView };
     return `${ui.returnToJobCv ? '<button class="button text-button" data-action="back-to-job-cv">← Back to job CV</button>' : ''}
     ${ui.letterOrigin && ui.cvSection === 'letter' ? '<button class="button text-button" data-action="back-from-cover-letter">← Back to application</button>' : ''}
-    <header class="page-heading cv-page-heading"><div><h1>My CV</h1></div></header>
-    <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${ui.cvSection === id ? ' active' : ''}" data-cv-section="${id}"${ui.cvSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
+    <header class="page-heading cv-page-heading"><div><h1>My CV</h1></div>
+      ${ui.cvSection === 'master' ? '<button class="button secondary phone-only" data-action="paste-cv">Paste CV</button>' : ''}</header>
+    <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${ui.cvSection === id ? ' active' : ''}" aria-label="${label}" data-cv-section="${id}"${ui.cvSection === id ? ' aria-current="page"' : ''}>${mobileLabels[id] ? `<span class="desktop-label">${label}</span><span class="phone-only">${mobileLabels[id]}</span>` : label}</button>`).join('')}</nav>
     ${sections[ui.cvSection]()}`;
   }
 
@@ -428,11 +435,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function cvEditor() {
     const profile = state.profile;
     const content = profile.cv ?? {};
+    const keyboards = { name: 'text', phone: 'tel', email: 'email', link: 'url' };
     const fields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['location', 'Location'], ['link', 'Portfolio or profile URL'], ['target', 'Target title']];
     return `<div class="cv-builder">
       <div class="profile-panel master-cv">
         <details class="cv-edit-section" open><summary>Contact and profile</summary>
-          <div class="two">${fields.map(([id, label]) => `<label class="field">${label}<input data-cv-profile="${id}" maxlength="240" value="${escape(content[id])}"></label>`).join('')}</div>
+          <div class="two">${fields.map(([id, label]) => `<label class="field">${label}<input data-cv-profile="${id}" ${keyboards[id] ? `inputmode="${keyboards[id]}" autocomplete="${id === 'name' ? 'name' : keyboards[id]}"` : ''} maxlength="240" value="${escape(content[id])}"></label>`).join('')}</div>
           <label class="field">Professional summary<textarea data-cv-profile="summary" rows="3" maxlength="3000">${escape(content.summary)}</textarea></label>
         </details>
         ${cvSections.map(section => cvEditorSection(section, content[section.key] ?? [])).join('')}
