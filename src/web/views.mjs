@@ -216,13 +216,13 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         return `<button data-stage-filter="${stage}" aria-pressed="${ui.filter === stage}">
           <strong class="${count ? '' : 'zero'}">${count}</strong>${stage === 'All jobs' ? 'All<span class="desktop-label"> jobs</span>' : stage}</button>`;
       }).join('')}</nav>
-      <div class="search-strip tracker-tools">
-        <input aria-label="Search saved jobs" id="job-search" type="search" value="${escape(ui.query)}" placeholder="Job title or company">
-        <select id="tracker-view" aria-label="Tracker view">
+      <div class="tracker-tools">
+        <label class="live-search-box">${icon('search')}<span class="sr-only">Search saved jobs</span><input id="job-search" type="search" value="${escape(ui.query)}" placeholder="Job title or company"></label>
+        <label class="field tracker-view-field">View<select id="tracker-view" aria-label="Tracker view">
           <option value="table">Table</option><option value="split"${ui.trackerView === 'split' ? ' selected' : ''}>Split view</option>
-        </select>
-        <select aria-label="Sort by" id="mobile-sort" class="phone-only">${columns.map(([key, , forward, reverse]) =>
-          [true, false].map(ascending => `<option value="${key}:${ascending}"${key === ui.trackerSort.key && ascending === ui.trackerSort.ascending ? ' selected' : ''}>${ascending ? forward : reverse}</option>`).join('')).join('')}</select>
+        </select></label>
+        <label class="field tracker-mobile-sort"><span>Sort by</span><select aria-label="Sort by" id="mobile-sort">${columns.map(([key, , forward, reverse]) =>
+          [true, false].map(ascending => `<option value="${key}:${ascending}"${key === ui.trackerSort.key && ascending === ui.trackerSort.ascending ? ' selected' : ''}>${ascending ? forward : reverse}</option>`).join('')).join('')}</select></label>
       </div>
       ${ui.trackerView === 'table' ? `<div id="job-list">${trackerTable()}</div>` : `<div class="workbench${state.jobs.length ? ' has-jobs' : ''}${ui.mobileDetail ? ' showing-detail' : ''}">
         <section class="list-panel" aria-labelledby="shortlist-heading">
@@ -257,7 +257,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     ).join('')}</tr></thead>
       <tbody>${rows.map((job, i) => {
         const repeated = key === 'stage' && rows[i - 1]?.stage === job.stage;
-        return `<tr><td class="stage-name"><span class="${repeated ? 'sr-only' : job.stage === 'Passed' ? 'passed' : ''}">${escape(job.stage)}</span></td>
+        return `<tr><td class="stage-name"><span class="stage-label${repeated ? ' repeated' : ''}">${escape(job.stage)}</span></td>
           <th scope="row"><button class="table-job" data-job="${escape(job.id)}">${escape(job.role)}</button>${job.submitted?.trim() || job.application?.trim() ? `<small>${job.submitted?.trim() ? 'CV version recorded' : 'CV draft'}</small>` : ''}</th>
           <td>${escape(job.company)}</td><td>${escape(salaryLabel(job))}</td>
           <td>${formatPosted(job.savedDate) || 'Unknown'}</td><td>${formatPosted(job.appliedDate)}</td><td>${dateCell(job, 'followUp')}</td></tr>`;
@@ -509,8 +509,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const sections = { master: cvEditor, preview: cvPreview, checks: cvChecks, match: jobMatchView, letter: coverLetterView };
     return `${ui.returnToJobCv ? `<button class="button text-button" data-action="back-to-job-cv">${icon('arrow-left')} Back to job CV</button>` : ''}
     ${ui.letterOrigin && ui.cvSection === 'letter' ? `<button class="button text-button" data-action="back-from-cover-letter">${icon('arrow-left')} Back to application</button>` : ''}
-    <header class="page-heading cv-page-heading"><div><h1>My CV</h1></div>
-      ${ui.cvSection === 'master' ? '<button class="button secondary phone-only" data-action="paste-cv">Paste CV</button>' : ''}</header>
+    <header class="page-heading cv-page-heading"><h1>My CV</h1></header>
     <nav class="tabs cv-tabs" aria-label="CV workspace">${tabs.map(([id, label]) => `<button class="tab${ui.cvSection === id ? ' active' : ''}" aria-label="${label}" data-cv-section="${id}"${ui.cvSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
     ${sections[ui.cvSection]()}`;
   }
@@ -554,6 +553,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<div class="cv-builder">
       <div class="profile-panel master-cv">
         <div class="import-start"><button class="button primary" data-action="import-cv">Import CV</button>
+          <button class="button text-button phone-only" data-action="paste-cv">Paste CV</button>
           <span class="muted">PDF, DOCX or ODT · Read on this device</span></div>
         ${content.importSource ? `<details class="import-source"><summary>Original extracted text</summary><pre>${escape(content.importSource)}</pre></details>` : ''}
         ${cvFields()}
