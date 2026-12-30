@@ -33,4 +33,6 @@ Start with a spreadsheet. Compare it with your usual search. Track time spent, r
 
 ## Run the app
 
-With Node.js 22 or later, run `npm run dev`. Use **Find jobs → Refresh jobs** to load public employer listings. Run `npm run verify` to test and build.
+With Node.js 22 or later, run `npm run dev`. Use **Find jobs → Refresh jobs** to load public employer listings. Run `npm ci` once, then `npm run verify` to lint, type-check, test and build. Run `npm run verify:browser` with Google Chrome installed to test the built app.
+
+For browser checks, run `node scripts/check-workflows.mjs` after verification. It opens the standalone build in Google Chrome and requires Playwright in the local or parent Node environment.

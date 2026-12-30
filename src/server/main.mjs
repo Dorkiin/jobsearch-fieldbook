@@ -3,13 +3,11 @@ import { readFile } from 'node:fs/promises';
 
 const files = new Map([
   ['/', ['../web/index.html', 'text/html']],
-  ['/app.mjs', ['../web/app.mjs', 'text/javascript']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
-  ['/domain/fieldbook.mjs', ['../domain/fieldbook.mjs', 'text/javascript']],
-  ['/domain/listings.mjs', ['../domain/listings.mjs', 'text/javascript']],
-  ['/demo.mjs', ['../web/demo.mjs', 'text/javascript']],
-  ['/live.mjs', ['../web/live.mjs', 'text/javascript']],
 ]);
+for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings']) {
+  files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
+}
 
 const feedOrigins = 'https://boards-api.greenhouse.io https://api.smartrecruiters.com https://light-art-space-ggmbh.jobs.personio.de https://1komma5grad.jobs.personio.de';
 

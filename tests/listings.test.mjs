@@ -51,3 +51,13 @@ test('shows confirmed roles by default and lets users include unknown working la
   assert.deepEqual(liveCandidates(jobs), [jobs[0]]);
   assert.deepEqual(liveCandidates(jobs, true, 'product'), [jobs[1]]);
 });
+test('optional German levels do not mask separate language requirements', () => {
+  assert.equal(workingLanguage('en', 'Excellent English. German B2, optional.'), 'confirmed');
+  assert.equal(workingLanguage('en', 'German B2, optional. German A2 required.'), 'german-required');
+  assert.equal(workingLanguage('en', 'German B2, optional, but fluent German is required.'), 'german-required');
+  assert.equal(workingLanguage('en', 'German B2, optional, German C1, optional.'), 'confirmed');
+});
+
+test('salary disclosure excludes invalid amounts', () => {
+  assert.deepEqual(filterLiveJobs([{ salaryMax: -1 }], { disclosed: true }), []);
+});

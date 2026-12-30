@@ -1,0 +1,228 @@
+import { defaultProfile, cvEntryFields, cvSections } from '../domain/fieldbook.mjs';
+import { examples } from './demo.mjs';
+
+const keyFor = name => 'jobsearch-fieldbook.v1.' + name;
+const originals = new Map();
+export let waiting = false;
+export let fallback = !globalThis.navigator?.locks;
+let release;
+let generation = 0;
+
+export const damaged = new Set();
+export let saveFailed = false;
+export function onSave(callback) {
+  notify = callback;
+}
+let notify;
+let dirty = false;
+let saveTimer;
+
+function read(key, fallback) {
+  originals.delete(key);
+  try {
+    const raw = localStorage.getItem(keyFor(key));
+    originals.set(key, raw);
+    return raw === null ? fallback : JSON.parse(raw);
+  } catch {
+    damaged.add(key);
+    return fallback;
+  }
+}
+
+export let mode = 'personal';
+export let state;
+
+function write(key, data) {
+  if (localStorage.getItem(keyFor(key)) !== originals.get(key)) return false;
+  const raw = JSON.stringify(data);
+  localStorage.setItem(keyFor(key), raw);
+  originals.set(key, raw);
+  return true;
+}
+
+export function storeFeeds(cache) {
+  const update = () => write('live-feeds', cache);
+  return fallback ? update() : navigator.locks.request(keyFor('live-feeds'), update);
+}
+
+function validJob(job) {
+  return typeof job?.role === 'string' && typeof job.company === 'string';
+}
+
+function usableRows(key, rows, valid) {
+  const clean = Array.isArray(rows) ? rows.filter(valid) : [];
+  if (!Array.isArray(rows) || clean.length !== rows.length) damaged.add(key);
+  return clean;
+}
+
+export function loadFeeds() {
+  const cache = read('live-feeds', {});
+  const feeds = {};
+  for (const [key, entry] of Object.entries(cache ?? {})) {
+    if (entry?.error) feeds[key] = entry;
+    else if (Array.isArray(entry?.jobs)) {
+      feeds[key] = { ...entry, jobs: usableRows('live-feeds', entry.jobs, job => validJob(job) && job.feedId) };
+    } else damaged.add('live-feeds');
+  }
+  return feeds;
+}
+
+export function loadWorkspace(workspace = mode) {
+  const fallback = workspace === 'demo' ? structuredClone(examples) : { profile: { ...defaultProfile, roles: '', floor: 0 }, jobs: [] };
+  damaged.delete(workspace);
+  const data = read(workspace, fallback);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    damaged.add(workspace);
+    return fallback;
+  }
+  const clean = (rows, valid) => usableRows(workspace, rows, valid);
+  const optionalText = value => value == null || typeof value === 'string';
+  const hasId = row => typeof row?.id === 'string' && row.id.length > 0;
+  const record = value => value && typeof value === 'object' && !Array.isArray(value);
+  const jobText = ['location', 'language', 'application', 'submitted', 'posting', 'mustHaves', 'companyReports', 'requirement', 'letterWhy', 'letterProof', 'coverLetter'];
+  data.jobs = clean(data.jobs, job => validJob(job) && hasId(job) && jobText.every(key => optionalText(job[key])));
+  if (!record(data.profile)) damaged.add(workspace);
+  const profile = data.profile = { ...fallback.profile, ...(record(data.profile) ? data.profile : {}) };
+  profile.achievements = clean(profile.achievements, item => hasId(item) && typeof item.text === 'string');
+  function check(object, key, valid, replacement = undefined) {
+    if (object[key] === undefined || valid(object[key])) return;
+    damaged.add(workspace);
+    object[key] = replacement;
+  }
+  for (const key of ['roles', 'location', 'language', 'basis', 'masterCv']) {
+    check(profile, key, value => typeof value === 'string', fallback.profile[key]);
+  }
+  check(profile, 'cvStyle', style => style == null || (record(style) && Object.values(style).every(optionalText)));
+  check(profile, 'cv', value => value == null || record(value));
+  const cv = profile.cv;
+  if (cv) {
+    for (const { key } of cvSections) {
+      if (key in cv) cv[key] = clean(cv[key], entry => hasId(entry) && cvEntryFields.every(field => optionalText(entry[field])));
+    }
+    check(cv, 'includePasted', value => typeof value === 'boolean');
+    for (const key of ['name', 'email', 'phone', 'location', 'link', 'target', 'summary']) check(cv, key, optionalText);
+  }
+  if ('savedSearches' in data) data.savedSearches = clean(data.savedSearches, search =>
+    hasId(search) && typeof search.name === 'string' && typeof search.query === 'string'
+    && record(search.filters)
+    && (search.includeUnconfirmed == null || typeof search.includeUnconfirmed === 'boolean')
+    && Object.entries(search.filters).every(([key, value]) => key === 'arrangements'
+      ? Array.isArray(value) && value.every(item => typeof item === 'string')
+      : typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number'));
+  for (const key of ['people', 'companies']) {
+    if (key in data) data[key] = clean(data[key], item => typeof item?.name === 'string' && optionalText(item.company));
+  }
+  return data;
+}
+
+const conflict = new Error('Another tab changed the saved data. Copy your edits before reloading.');
+export function persist(message = '') {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  try {
+    if (waiting || damaged.has(mode)) throw new Error('Incomplete workspace');
+    if (!write(mode, state)) throw conflict;
+  } catch (error) {
+    dirty = saveFailed = true;
+    notify(false, error === conflict ? conflict : undefined);
+    return false;
+  }
+  const recovered = saveFailed;
+  dirty = saveFailed = false;
+  notify(true, message, recovered);
+  return true;
+}
+
+export function originalData() {
+  return originals.get(mode);
+}
+
+export function continueRecovery() {
+  const raw = originalData();
+  if (waiting || !damaged.has(mode) || typeof raw !== 'string') return;
+  try {
+    if (localStorage.getItem(keyFor(mode)) !== raw) {
+      return 'The saved workspace changed. Copy your edits and reload before recovering.';
+    }
+    const suffix = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const backup = keyFor(mode) + '.backup.' + suffix;
+    if (localStorage.getItem(backup) !== null) return 'Backup already exists. Try again.';
+    localStorage.setItem(backup, raw);
+    if (localStorage.getItem(backup) !== raw) return 'Could not verify the backup. Saving remains paused.';
+  } catch {
+    return 'Could not back up the original data. Saving remains paused.';
+  }
+  damaged.delete(mode);
+  if (!persist('Original backed up. Recovered records saved.')) {
+    damaged.add(mode);
+    return 'Backup created, but recovery could not be saved. Saving remains paused.';
+  }
+}
+
+export function flushChanges() {
+  return !dirty || persist();
+}
+
+export function scheduleSave() {
+  dirty = true;
+  saveTimer ??= setTimeout(flushChanges, 200);
+}
+
+export function leave() {
+  flushChanges();
+  generation++;
+  release?.();
+  release = undefined;
+  waiting = true;
+}
+
+export function followStorage(key, refresh) {
+  if (key === keyFor('live-feeds')) return refresh(true);
+  if (waiting && !dirty && (!key || key === keyFor(mode))) {
+    state = loadWorkspace();
+    refresh();
+  }
+}
+
+/** @returns {Promise<(() => void) | null | undefined>} */
+function acquire(name, immediate) {
+  return new Promise(resolve => {
+    navigator.locks.request(keyFor(name), { ifAvailable: immediate }, lock => {
+      if (!lock) return resolve(null);
+      return new Promise(unlock => resolve(() => unlock(undefined)));
+    }).catch(() => {
+      fallback = true;
+      resolve(undefined);
+    });
+  });
+}
+
+export async function switchWorkspace(workspace, refresh, discard, expected) {
+  const ticket = generation;
+  if (dirty && damaged.has(mode) && discard?.()) {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    dirty = saveFailed = false;
+    notify(true, '', true);
+  }
+  if (workspace !== mode && !flushChanges()) return false;
+  const unlock = fallback ? undefined : await acquire(workspace, true);
+  if (ticket !== generation || (expected && (unlock === null || damaged.has(workspace))) || (workspace !== mode && !flushChanges())) {
+    unlock?.();
+    return false;
+  }
+  const owner = ++generation;
+  release?.();
+  release = unlock;
+  mode = workspace;
+  waiting = unlock === null;
+  if (!dirty) state = expected ?? loadWorkspace();
+  if (waiting) acquire(mode, false).then(grant => {
+    if (owner !== generation) return grant?.();
+    release = grant;
+    waiting = false;
+    if (!dirty) state = loadWorkspace();
+    refresh();
+  });
+  return true;
+}
