@@ -133,10 +133,10 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const entries = Object.values(ui.liveCache);
     const checked = entries.filter(currentFeed).length;
     const unavailable = entries.filter(entry => entry.error).length;
-    const partial = entries.filter(entry => entry.partial && currentFeed(entry)).length;
+    const stale = entries.filter(entry => !currentFeed(entry) && entry.jobs?.length).length;
     if (ui.liveLoading || !entries.length) return `<p class="muted">Checking ${feeds.length} employers…</p>`;
-    if (!checked) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
-    return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'}, ${checked} of ${feeds.length} employers checked in the last hour${partial ? `, ${partial} partially checked` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}</p>`;
+    if (!checked && !stale) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
+    return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'}, ${checked} of ${feeds.length} employers checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}</p>`;
   }
 
   function formatPosted(value) {
@@ -155,7 +155,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<div class="live-workbench${ui.liveDetailOpen ? ' show-live-detail' : ''}">
       <div class="live-results-list" aria-label="Job results">${roles.map(job => {
       const posted = formatPosted(job.published);
-      return `<button class="live-result-button" data-live-option="${escape(job.feedId)}" aria-pressed="${job === active}"><strong>${escape(job.role)}</strong><span>${escape(job.company)}, ${escape(job.arrangement === 'Unspecified' ? 'Berlin' : job.arrangement)}</span><small>${posted ? `Posted ${escape(posted)}` : 'Posting date unavailable'}</small></button>`;
+      return `<button class="live-result-button" data-live-option="${escape(job.feedId)}" aria-pressed="${job === active}"><strong>${escape(job.role)}</strong><span>${escape(job.company)}, ${escape(job.arrangement === 'Unspecified' ? 'Berlin' : job.arrangement)}</span><small>${job.stale ? 'Stale · ' : ''}${posted ? `Posted ${escape(posted)}` : 'Posting date unavailable'}</small></button>`;
     }).join('')}</div>
       ${livePreview(active)}
     </div>`;
@@ -166,6 +166,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<article class="live-detail" data-result="${escape(job.feedId)}">
       <button class="button text-button live-back" data-action="back-to-live-list">${icon('arrow-left')} Back to results</button>
       <h2 tabindex="-1">${escape(job.role)}</h2>
+      ${job.stale ? `<p>Last seen ${escape(job.checked)}. Check the employer posting before applying.</p>` : ''}
       <p class="result-company">${escape(job.company)}, ${escape(job.location || 'Berlin')}</p>
       <div class="form-actions">${alreadySaved ? `<button class="button secondary" data-open-saved="${escape(alreadySaved.id)}">Open saved job</button>` : `<button class="button primary" data-save-live="${escape(job.feedId)}">Save and review</button>`}
         <a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('external-link')}</a></div>
@@ -181,7 +182,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function feedChecks() {
-    return '<summary>Employers checked</summary>' + feeds.map(feed => { const update = ui.liveCache[feed.key]; return `<div><span>${escape(feed.company)}</span><strong>${update?.error ? 'Unavailable' : !currentFeed(update) ? 'Not checked recently' : update.partial ? 'Partially checked' : 'Checked'}</strong></div>`; }).join('');
+    return '<summary>Employers checked</summary>' + feeds.map(feed => { const update = ui.liveCache[feed.key]; return `<div><span>${escape(feed.company)}</span><strong>${update?.jobs?.length && !currentFeed(update) ? 'Stale' : update?.error ? 'Unavailable' : !currentFeed(update) ? 'Not checked recently' : update.partial ? 'Partially checked' : 'Checked'}</strong></div>`; }).join('');
   }
 
   function jobsView() {

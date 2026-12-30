@@ -1,11 +1,14 @@
+import { existsSync } from 'node:fs';
+import { openStore, snapshots } from './store.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
+let store;
 const files = new Map([
   ['/', ['../web/index.html', 'text/html']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);
-for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings']) {
+for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/feeds']) {
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
@@ -28,6 +31,18 @@ const feedOrigins = 'https://boards-api.greenhouse.io https://api.smartrecruiter
 
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
+  if (path === '/api/listings' && ['GET', 'HEAD'].includes(request.method)) {
+    if (!process.env.FIELDBOOK_DB && !existsSync('fieldbook.sqlite')) return response.writeHead(404).end();
+    try {
+      store ??= openStore();
+      const body = JSON.stringify(snapshots(store));
+      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      response.end(request.method === 'HEAD' ? undefined : body);
+    } catch {
+      response.writeHead(503).end('Listings unavailable');
+    }
+    return;
+  }
   const file = files.get(path);
   if (!file || !['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(404).end();

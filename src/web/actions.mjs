@@ -82,7 +82,7 @@ async function updateLiveFeeds() {
   ui.liveLoading = true;
   showRefreshStatus();
   root.querySelector('#live-status').innerHTML = views().liveStatus();
-  const results = await refreshLiveFeeds();
+  const results = await refreshLiveFeeds(ui.liveCache);
   ui.liveCache = Object.fromEntries(results.map(result => [result.key, result]));
   try { if (!await storeFeeds(ui.liveCache)) ui.liveCache = loadFeeds(); }
   catch { toast('This browser couldn’t keep a copy of the listings.'); }
