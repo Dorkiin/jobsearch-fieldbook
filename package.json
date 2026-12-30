@@ -18,6 +18,7 @@
     "verify:webkit": "node scripts/check-mobile.mjs --webkit",
     "beta": "npm run build && node scripts/pilot/run.mjs --beta",
     "pilot": "npm run build && node scripts/pilot/run.mjs",
+    "demo:application": "npm run build && node scripts/pilot/run.mjs --demo",
     "verify:pilot": "npm run build && node scripts/pilot/run.mjs --check",
     "benchmark:cv": "npm run build && node --test tests/import-cv.test.mjs && node scripts/benchmark/run.mjs && node scripts/benchmark/run.mjs --simulate"
   },

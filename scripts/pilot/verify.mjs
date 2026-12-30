@@ -14,7 +14,7 @@ function office(word) {
   return Buffer.from(zipSync({[word ? 'word/document.xml' : 'content.xml']:strToU8(xml)}));
 }
 
-export async function verify(page, browser, db) {
+export async function verify(page, browser, db, capture = null) {
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   assert.equal(await page.locator('meta[name=local-cv-assist]').count(),0);
   const generator = await browser.newPage();
@@ -39,6 +39,7 @@ export async function verify(page, browser, db) {
     assert.match(await modal.locator('.import-preview pre').textContent(),/Analyst @ Example Studio/);
     if (ext !== 'pdf') await modal.locator('[data-cancel]').click();
     else {
+      if (capture) await capture(page, 'Import the PDF', 'Robin Example checks two positions against the original text. Parsing runs locally.');
       page.on('dialog', d=>d.accept());
       await modal.locator('[data-confirm]').click();
     }
@@ -64,9 +65,10 @@ export async function verify(page, browser, db) {
   assert.ok(draft.includes('Example Studio'));
   for (const line of lines.slice(5,7)) assert.ok(draft.includes(line));
   await page.locator('[name=claimChecked]').check();
+  if (capture) await capture(page, 'Tailor the CV', 'Keep two relevant achievements. Remove newsletter editing and the earlier writing position.');
   await button('Apply').click();
   await button('Write cover letter').click();
-  const letter = 'Dear Linden Market team,\n\n' + lines[5].slice(2) + '\n\nRobin Example';
+  const letter = 'Dear Linden Market team,\n\nI am applying for the Analytics Engineer role. At Example Studio, I built SQL models with business teams and added data quality checks. I would welcome the chance to discuss how your team checks its models.\n\nRobin Example';
   await page.locator('[name=coverLetter]').fill(letter);
   await button('Back to application').click();
   await button('Review & submit in sandbox').click();
@@ -87,6 +89,10 @@ export async function verify(page, browser, db) {
   await modal.locator('select').selectOption('No');
   assert.match(await modal.innerText(), /requirement unmet/);
   assert.ok(await button('Submit to sandbox').isDisabled());
+  if (capture) {
+    await modal.evaluate(el=>{el.scrollTop=0;});
+    await capture(page, 'Check the evidence', 'Three requirements have supporting lines. A negative answer to the Berlin hybrid question blocks submission.');
+  }
   await modal.locator('select').selectOption('Yes');
   const approval = modal.locator('input[type=checkbox]');
   await approval.check();
@@ -96,10 +102,15 @@ export async function verify(page, browser, db) {
   assert.ok(await button('Submit to sandbox').isDisabled());
   assert.equal(db.prepare('SELECT count(*) n FROM attempts').get().n, 0);
   await approval.check();
+  if (capture) await capture(page, 'Approve the application', 'Changing a name cleared approval. Robin confirmed the final answers, tailored CV and letter again.');
   const prepared = performance.now();
   await button('Submit to sandbox').click();
   await modal.getByText(/^Confirmed /).waitFor();
   console.log({ preparationMs: Math.round(prepared-start), executionMs: Math.round(performance.now()-prepared) });
+  if (capture) {
+    await modal.getByText(/^Confirmed /).scrollIntoViewIfNeeded();
+    await capture(page, 'Receive confirmation', 'The sandbox issued a receipt. Only now can the application move to Applied.');
+  }
   await button('Close').click();
   await page.reload();
   const job = await page.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).jobs[0]);
@@ -118,8 +129,18 @@ export async function verify(page, browser, db) {
   assert.equal(audit[0].digest, digest);
   assert.equal(audit[0].status, 'Confirmed ' + receipt.receipt);
   assert.equal(job.sandboxReceipt, audit[0].status);
+  await button('Tracker').click();
+  await button('Analytics Engineer').click();
+  await button('Apply').click();
+  await page.getByText(job.sandboxReceipt, {exact:true}).scrollIntoViewIfNeeded();
+  assert.equal(await button('Review & submit in sandbox').count(),0);
+  if (capture) {
+    await capture(page, 'Verify after reload', 'The saved receipt matches the audit record and the sandbox. One application, one receipt.');
+    return {receipt:receipt.receipt,digest,expected};
+  }
   const race = sandbox(browser, ':memory:');
   try {
+    assert.match(await race.submit({...expected, hybrid:'No'}), /Manual review/);
     const results = await Promise.all([race.submit(expected), race.submit(expected)]);
     assert.equal(results.filter(s => s.startsWith('Confirmed ')).length, 1);
     assert.equal(results.filter(s => s.startsWith('Already attempted')).length, 1);

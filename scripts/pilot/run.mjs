@@ -5,10 +5,11 @@ import { sandbox } from './executor.mjs';
 import { examples } from '../../src/web/demo.mjs';
 
 const origin = 'https://fieldbook.invalid';
-const check = process.argv.includes('--check');
+const demo = process.argv.includes('--demo') ? (await import('./report.mjs')).walkthrough() : null;
+const check = !!demo || process.argv.includes('--check');
 const beta = check || process.argv.includes('--beta');
 const browser = await chromium.launch({ channel: 'chrome', headless: check });
-const { submit, db } = sandbox(browser, beta ? ':memory:' : 'fictional-pilot.sqlite');
+const { submit, db } = sandbox(browser, beta ? ':memory:' : 'fictional-pilot.sqlite', demo?.capture);
 let unexpected = 0;
 async function session(execute, simulate = false) {
   const page = await browser.newPage({ serviceWorkers: 'block' });
@@ -79,7 +80,13 @@ async function session(execute, simulate = false) {
 }
 try {
   const page = await session(submit);
-  if (check) {
+  if (demo) {
+    const { verify } = await import('./verify.mjs');
+    await page.setViewportSize({width:1280,height:900});
+    const proof = await verify(page,browser,db,demo.capture);
+    if (unexpected || !proof) throw Error('Demo verification failed');
+    await demo.save(browser,proof);
+  } else if (check) {
     const { verify, verifyPrivacy } = await import('./verify.mjs');
     const other = sandbox(browser, ':memory:');
     try {

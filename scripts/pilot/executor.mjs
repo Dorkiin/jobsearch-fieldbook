@@ -2,10 +2,18 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 const endpoint = 'https://greenhouse.invalid/linden/jobs/101';
-const form = `<h1>Analytics Engineer</h1><h2>Linden Market</h2>
-<form><input required id="first_name"><input required id="last_name"><input required id="email" type="email">
-<input id="resume" required type="file"><input id="cover_letter" type="file">
-<select required id="hybrid"><option></option><option>Yes</option><option>No</option></select>
+const form = `<style>body{font:17px system-ui;color:#192f34;background:#f2f5f6;max-width:560px;margin:4vh auto}
+form{display:grid;gap:12px;padding:24px;background:white;border-radius:12px}
+label{display:grid;gap:4px}input,select,button{padding:9px;font:inherit;border:1px solid #bdc9ce;border-radius:5px}
+button{color:white;background:#165952}</style>
+<h2 style="display:inline;font-size:17px">Linden Market</h2> · Fictional application #101<h1>Analytics Engineer</h1>
+<form>
+<label>First name<input required id="first_name"></label>
+<label>Last name<input required id="last_name"></label>
+<label>Email<input required id="email" type="email"></label>
+<label>CV<input id="resume" required type="file"></label>
+<label>Cover letter<input id="cover_letter" type="file"></label>
+<label>Can you work hybrid in Berlin?<select required id="hybrid"><option></option><option>Yes</option><option>No</option></select></label>
 <button>Submit application</button></form>
 <script>
 document.querySelector('form').onsubmit = async event => {
@@ -19,7 +27,7 @@ document.querySelector('form').onsubmit = async event => {
 };
 </script>`;
 
-export function sandbox(browser, path) {
+export function sandbox(browser, path, capture = null) {
   const db = new DatabaseSync(path);
   db.exec(`CREATE TABLE IF NOT EXISTS attempts (
     candidate TEXT PRIMARY KEY, digest TEXT, started TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -39,7 +47,7 @@ export function sandbox(browser, path) {
     const { first_name, last_name, email, hybrid, resume, cover_letter } = packet;
     if (packet.id !== 'linden' || packet.company !== 'Linden Market' || packet.role !== 'Analytics Engineer'
         || ![first_name, last_name, email, resume].every(v => typeof v === 'string' && v.trim())
-        || !['Yes', 'No'].includes(hybrid) || typeof cover_letter !== 'string') return 'Manual review required.';
+        || hybrid !== 'Yes' || typeof cover_letter !== 'string') return 'Manual review required.';
     const key = 'fictional-candidate/linden/101';
     const digest = createHash('sha256').update(JSON.stringify(packet)).digest('hex');
     const previous = lookup(key);
@@ -65,6 +73,7 @@ export function sandbox(browser, path) {
         return route.abort();
       });
       const page = await context.newPage();
+      if (capture) await page.setViewportSize({width:1280,height:900});
       page.setDefaultTimeout(3000);
       await page.goto(endpoint);
       if (await page.locator('iframe, input, select, textarea, button').count() !== 7
@@ -79,6 +88,7 @@ export function sandbox(browser, path) {
       }
       if (!await page.locator('form').evaluate(el => el instanceof HTMLFormElement && el.checkValidity()))
         return 'Manual review required. Check your answers.';
+      if (capture) await capture(page, 'Sandbox form', 'Playwright filled the approved answers and attached both files in an isolated browser.');
       reserved = !!db.prepare('INSERT OR IGNORE INTO attempts(candidate,digest) VALUES (?,?)').run(key, digest).changes;
       if (!reserved) return 'Already attempted. Check the original receipt.';
       await page.getByRole('button', { name: 'Submit application' }).click();

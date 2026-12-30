@@ -209,7 +209,7 @@ export function mapCv(source, makeId, wraps = new Set()) {
   if (extra.length) notes.add('Unmapped text stays at the end unless you move it.');
   if (cv.roles || cv.education || cv.projects || cv.certifications || cv.community)
     notes.add('Check the suggested titles, employers and dates for each entry.');
-  if (!cv.roles && !cv.projects) notes.add('No experience or project heading recognised. Check the original for missed sections.');
+  if (!pending.length && !cv.roles && !cv.projects) notes.add('No experience or project heading recognised. Check the original for missed sections.');
   return { cv, masterCv: extra.join('\n'), notes: [...notes], pending };
 }
 

@@ -2,6 +2,10 @@
 
 This supersedes earlier MVP notes. Measure qualified applications per candidate-hour. Track interviews per candidate-hour and willingness to pay separately. Neither outcome is established.
 
+## Replay one application
+
+Run `npm run demo:application` with Node 22.13+ and Chrome after installing dependencies. Open `dist/application-demo.pdf` before rebuilding. This scripted run generates a fictional PDF, selects two achievements, checks three requirements, exercises approval and sends one packet to an offline form. The last page contains the exact documents, answers, receipt and packet digest. All inputs are scripted, including the candidate's Berlin preferences and hybrid answer. No cloud model is used. Each run starts with an empty in-memory audit database. Duplicate prevention applies within that session.
+
 ## Try it locally
 
 Use Node 22.13+ and Chrome. Run `npm ci`, then `npm run verify:pilot` for a repeatable, isolated test. Run `npm run pilot` for an interactive session.
