@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { zipSync, strToU8 } from 'fflate';
 import { sandbox } from './executor.mjs';
 import { qualify } from './model.mjs';
@@ -22,9 +23,10 @@ export async function verify(page, browser, db) {
   await generator.close();
   assert.match(qualify(examples.profile, examples.jobs[2], ''), /Unknown[\s\S]*Below floor/);
   const button = name => page.getByRole('button', { name, exact: true });
-  const start = performance.now();
+  let start;
   const modal = page.locator('dialog[open]');
   for (const [ext,buffer] of Object.entries({docx:office(true),odt:office(false),pdf})) {
+    if (ext === 'pdf') start = performance.now();
     await page.locator('[data-action=import-cv]').click();
     await modal.locator('input[type=file]').setInputFiles({name:'fiction.'+ext,mimeType:'application/octet-stream',buffer});
     const roles = modal.locator('[data-editor-section=roles] [data-cv-entry]');
@@ -62,6 +64,9 @@ export async function verify(page, browser, db) {
   await page.locator('[name=coverLetter]').fill(letter);
   await button('Back to application').click();
   await button('Review & submit in sandbox').click();
+  await modal.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(db.prepare('SELECT count(*) n FROM attempts').get().n, 0);
+  await button('Review & submit in sandbox').click();
   assert.equal(await modal.getByText(letter, { exact: true }).count(), 1);
   assert.match(await modal.locator('details').filter({hasText:'Source evidence'}).textContent(),/Analyst @ Example Studio/);
   const review = await modal.innerText();
@@ -81,6 +86,8 @@ export async function verify(page, browser, db) {
   await modal.getByLabel('First name').fill('R');
   assert.ok(await button('Submit to sandbox').isDisabled());
   await modal.getByLabel('First name').fill('Robin');
+  assert.ok(await button('Submit to sandbox').isDisabled());
+  assert.equal(db.prepare('SELECT count(*) n FROM attempts').get().n, 0);
   await approval.check();
   const prepared = performance.now();
   await button('Submit to sandbox').click();
@@ -93,6 +100,24 @@ export async function verify(page, browser, db) {
   assert.equal(job.submitted, draft);
   assert.equal(job.coverLetter, letter);
   assert.equal(db.prepare('SELECT count(*) n FROM receipts').get().n, 1);
+  const expected = { id: 'linden', company: 'Linden Market', role: 'Analytics Engineer',
+    resume: draft, cover_letter: letter, first_name: 'Robin', last_name: 'Example',
+    email: 'robin@example.invalid', hybrid: 'Yes' };
+  const digest = createHash('sha256').update(JSON.stringify(expected)).digest('hex');
+  const audit = db.prepare('SELECT * FROM attempts').all();
+  assert.equal(audit.length, 1);
+  const receipt = db.prepare('SELECT * FROM receipts').get();
+  assert.equal(receipt.digest, digest);
+  assert.equal(audit[0].digest, digest);
+  assert.equal(audit[0].status, 'Confirmed ' + receipt.receipt);
+  assert.equal(job.sandboxReceipt, audit[0].status);
+  const race = sandbox(browser, ':memory:');
+  try {
+    const results = await Promise.all([race.submit(expected), race.submit(expected)]);
+    assert.equal(results.filter(s => s.startsWith('Confirmed ')).length, 1);
+    assert.equal(results.filter(s => s.startsWith('Already attempted')).length, 1);
+    assert.equal(race.db.prepare('SELECT count(*) n FROM receipts').get().n, 1);
+  } finally { race.db.close(); }
   const packet = { id: 'linden', company: 'Linden Market', role: 'Analytics Engineer',
     first_name: 'Robin', last_name: 'Example', email: 'robin@example.invalid', hybrid: 'Yes', resume: draft, cover_letter: 'Example letter' };
   for (const fault of ['challenge', 'lost', 'unknown', '']) {
