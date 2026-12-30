@@ -204,6 +204,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <h2 tabindex="-1">${escape(job.role)}</h2>
       ${job.stale ? `<p>Last seen ${escape(job.checked)}. Check the employer posting before applying.</p>` : ''}
       <p class="result-company">${escape([job.company, job.parent !== job.company && job.parent, listingLocation(job)].filter(Boolean).join(' · '))}</p>
+      ${job.applicationRoute === 'Unverified' ? `<p>${escape(job.requisition)} · Check that the employer’s Apply link still works before tailoring your CV.</p>` : ''}
       ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Fieldbook. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
       <div class="form-actions">${alreadySaved ? `<button class="button secondary" data-open-saved="${escape(alreadySaved.id)}">Open saved job</button>` : `<button class="button primary" data-save-live="${escape(job.feedId)}">Save and review</button>`}
         <a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('external-link')}</a></div>

@@ -16,8 +16,7 @@ export const feeds = [
   { key: 'amazon-de', company: 'Amazon', nationwide: true, ats: 'Amazon Jobs', budget: 32,
     endpoint: 'https://www.amazon.jobs/en/search.json?country=DEU&result_limit=100' },
   { key: 'nvidia-de', company: 'NVIDIA', nationwide: true, ats: 'Workday', budget: 120,
-    board: 'NVIDIAExternalCareerSite', countryFacet: '2fcb99c455831013ea52adc65f5d3254',
-    endpoint: 'https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs' },
+    endpoint: 'https://jobs.nvidia.com/api/pcsx/search?domain=nvidia.com&location=Germany' },
 ];
 
 const berlinDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
@@ -65,6 +64,7 @@ function fromPublicFeed(source, raw, feedId, observed, salary) {
     salaryUrl: hasAnnualEur ? sourceUrl(salary.source) : '',
     ...(retail ? retailFields(source,{...raw,language:adLanguage}) : {}),
     ...(source.nationwide ? nationwideFields(raw) : {}),
+    ...(raw.routeUnchecked ? { applicationRoute: 'Unverified', requisition: raw.req } : {}),
   };
 }
 

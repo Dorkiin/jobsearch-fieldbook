@@ -34,13 +34,51 @@ async function amazon(base, load) {
   return rows;
 }
 
-async function workday(source, load) {
-  const base = source.endpoint;
+async function nvidia(source, load) {
+  const positions = new Map();
+  let total;
+  do {
+    const page = JSON.parse(await load(source.endpoint + '&start=' + positions.size));
+    const data = page.data;
+    if (page.status !== 200 || !Number.isInteger(data?.count) || data.count < 0 ||
+      (total !== undefined && data.count !== total) || !Array.isArray(data.positions) ||
+      data.positions.length !== Math.min(10, data.count - positions.size)) throw Error('Incomplete NVIDIA search');
+    total = data.count;
+    for (const { id, displayJobId } of data.positions) {
+      if (!Number.isSafeInteger(id) || !/^JR\d+$/.test(displayJobId) || positions.has(id))
+        throw Error('Invalid NVIDIA page');
+      positions.set(id, displayJobId);
+    }
+  } while (positions.size < total);
+
+  const rows = [];
+  for (const [id, req] of positions) {
+    const partition = 'https://jobs.nvidia.com/api/pcsx/position_details?domain=nvidia.com&position_id=' + id;
+    const { status, data: job } = JSON.parse(await load(partition));
+    if (status !== 200 || job?.id !== id || job.displayJobId !== req || !job.jobDescription ||
+      job.publicUrl !== 'https://jobs.nvidia.com/careers/job/' + id) throw Error('Invalid NVIDIA detail');
+    const sites = job.locations.filter(site => /^Germany(?:,|$)|^Remote - Germany$/.test(site))
+      .map(site => site === 'Remote - Germany' ? 'Remote' : site.replace(/^Germany, /, ''));
+    const url = new URL(job.positionUserActions.applyAction.applyUrl);
+    if (url.origin !== 'https://nvidia.wd5.myworkdayjobs.com' || url.username || url.password ||
+      !url.pathname.startsWith('/NVIDIAExternalCareerSite/job/') ||
+      !new RegExp('_' + req + '(?:-\\d+)?(?:/apply){1,2}$').test(url.pathname)) throw Error('Unexpected NVIDIA application link');
+    rows.push({ req, title: job.name, partition, url: job.publicUrl, routeUnchecked: true,
+      location: places(sites), schedule: job.efcustomTextTimeType?.[0], intern: job.department === 'Intern',
+      published: job.postedTs ? new Date(job.postedTs * 1000).toISOString() : '',
+      description: plainText(job.jobDescription) });
+  }
+  return rows;
+}
+
+// Only for offline replay of feeds-6 snapshots.
+async function workday(load) {
+  const base = 'https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/jobs';
   const paths = new Set();
   let total;
   do {
     const offset = paths.size;
-    const body = JSON.stringify({ appliedFacets: { locationHierarchy1: [source.countryFacet] }, limit: 20, offset, searchText: '' });
+    const body = JSON.stringify({ appliedFacets: { locationHierarchy1: ['2fcb99c455831013ea52adc65f5d3254'] }, limit: 20, offset, searchText: '' });
     // POST pages share a URL. Partition by offset for replay and retries.
     const data = JSON.parse(await load(base + '?offset=' + offset, { url: base, body }));
     if (!offset) total = data.total;
@@ -61,7 +99,7 @@ async function workday(source, load) {
       || path.split('_').at(-1).split('-')[0] !== job.jobReqId) throw Error('Invalid Workday detail');
     const sites = [job.location, ...(job.additionalLocations ?? [])].filter(site => /^Germany(?:,|$)/.test(site));
     const url = new URL(job.externalUrl);
-    if (url.origin !== new URL(base).origin || url.pathname !== '/' + source.board + path || url.username || url.password)
+    if (url.origin !== new URL(base).origin || url.pathname !== '/NVIDIAExternalCareerSite' + path || url.username || url.password)
       throw Error('Unexpected Workday link');
     rows.push({ req: job.jobReqId, title: job.title, partition, url: url.href,
       location: places(sites.map(site => site.replace(/^Germany, /, ''))), schedule: job.timeType,
@@ -72,7 +110,8 @@ async function workday(source, load) {
 
 export async function collectBoard(source, load, parseXml, observed) {
   if (!source.nationwide) return collect(source, load, parseXml, observed);
-  const rows = source.ats === 'Workday' ? await workday(source, load) : await amazon(source.endpoint, load);
+  const rows = source.legacyWorkday ? await workday(load)
+    : source.ats === 'Workday' ? await nvidia(source, load) : await amazon(source.endpoint, load);
   const records = normalize(source, rows, observed);
   if (records.length !== rows.length) throw Error('Duplicate requisition in paginated results');
   return records;
