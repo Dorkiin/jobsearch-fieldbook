@@ -41,6 +41,7 @@ export function answerFor(rows, key, url = '') {
 }
 
 const common = new Map([
+    ['Vorname','first_name'], ['Nachname','last_name'], ['E-Mail','email'], ['Telefon','phone'],
     ['First Name','first_name'], ['Last Name','last_name'], ['Email','email'], ['Phone','phone'],
     ['Please provide your LinkedIn profile', 'linkedin'], ['LinkedIn Profile', 'linkedin'],
     ['What is your availability?', 'availability']
@@ -76,7 +77,9 @@ export function greenhouseAnswer(rows, url, question) {
 }
 
 export function applicationQuestions(url, data) {
-  if (!posting(url) || data.absolute_url !== url || !data.questions?.length) throw Error('Wrong posting');
+  const id=url?.split('/').at(-1);
+  if (!posting(url) || ![url,url+'?gh_jid='+id].includes(data.absolute_url) || !data.questions?.length)
+    throw Error('Wrong posting');
   const plans = [], manual = [], names = new Set();
   for (const q of data.questions) {
     const name = q.fields[0].name;

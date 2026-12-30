@@ -255,7 +255,8 @@ export function canonicalUrl(raw) {
 
 export function findDuplicate(jobs, candidate) {
   const url = canonicalUrl(candidate.url);
-  return jobs.find(job => job.id !== candidate.id && url && canonicalUrl(job.url) === url);
+  return jobs.find(job => job.id !== candidate.id && (candidate.canonicalId && job.canonicalId
+    ? job.canonicalId === candidate.canonicalId : url && canonicalUrl(job.url) === url));
 }
 
 export function searchSources(role, location) {
@@ -301,8 +302,9 @@ export function money(value) {
 
 export function salaryLabel(job) {
   if (job.salaryType === 'Unknown' || !job.salaryMax) return 'Pay unknown';
-  if (Number(job.salaryMin) === Number(job.salaryMax)) return `${money(job.salaryMax)} / year`;
-  return `${money(job.salaryMin)}–${money(job.salaryMax)} / year`;
+  const prefix = job.salaryType === 'Third-party estimate' ? 'Estimate · ' : '';
+  if (Number(job.salaryMin) === Number(job.salaryMax)) return `${prefix}${money(job.salaryMax)} / year`;
+  return `${prefix}${money(job.salaryMin)}–${money(job.salaryMax)} / year`;
 }
 
 export function draftFromEvidence(job, profile, ids) {

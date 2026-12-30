@@ -23,7 +23,7 @@ export async function capture(browser,url) {
   });
   await page.goto(url,{waitUntil:'networkidle'});
   await page.locator('#country').click({timeout:8000});
-  await page.getByRole('option').filter({hasText:'Germany'}).waitFor({timeout:6000});
+  await page.getByRole('option').filter({hasText:/Germany|Deutschland/}).waitFor({timeout:6000});
   await page.context().close();
   return resources;
 }

@@ -19,10 +19,12 @@ const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.fr
 
 // The standalone file uses the same ES modules without loading another file or a server.
 const moduleNames = {
+  '../domain/retail.mjs': 'fieldbook-retail',
   './rehearsal.mjs': 'fieldbook-rehearsal',
   './questions.mjs': 'fieldbook-questions',
   '../domain/answers.mjs': 'fieldbook-answers',
   '../domain/fieldbook.mjs': 'fieldbook-domain',
+  '../domain/feeds.mjs': 'fieldbook-feeds',
   '../domain/listings.mjs': 'fieldbook-listings',
   './import-dialog.mjs': 'fieldbook-import',
   './read-cv.mjs': 'fieldbook-reader',
@@ -37,12 +39,14 @@ const moduleNames = {
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
+  'fieldbook-retail': inlineModule(await read('domain/retail.mjs')),
   'fieldbook-rehearsal': inlineModule(await read('web/rehearsal.mjs')),
   'fieldbook-questions': inlineModule(await read('web/questions.mjs')),
   'fieldbook-answers': inlineModule(await read('domain/answers.mjs')),
   'fieldbook-import': inlineModule(await read('web/import-dialog.mjs')),
   'fieldbook-parser': inlineModule(await read('domain/import-cv.mjs')),
   'fieldbook-reader': inlineModule((await read('web/read-cv.mjs')).replace("'./readers/'", "'fieldbook-reader-'")),
+  'fieldbook-feeds': inlineModule(await read('domain/feeds.mjs')),
   'fieldbook-actions': inlineModule(await read('web/actions.mjs')),
   'fieldbook-views': inlineModule(await read('web/views.mjs')),
   'fieldbook-session': inlineModule(await read('web/session.mjs')),

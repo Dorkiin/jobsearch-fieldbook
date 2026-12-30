@@ -4,7 +4,7 @@ import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
 import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
 import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
-import { refreshLiveFeeds } from './live.mjs';
+import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
 import { claimStatus, refreshEmployers, createViews } from './views.mjs';
 
 import { importDialog } from './import-dialog.mjs';
@@ -103,7 +103,7 @@ async function updateLiveFeeds() {
   ui.liveLoading = true;
   showRefreshStatus();
   root.querySelector('#live-status').innerHTML = views().liveStatus();
-  const results = await refreshLiveFeeds();
+  const results = await refreshLiveFeeds(ui.liveCache);
   ui.liveCache = Object.fromEntries(results.map(result => [result.key, result]));
   try { if (!await storeFeeds(ui.liveCache)) ui.liveCache = loadFeeds(); }
   catch { toast('This browser couldn’t keep a copy of the listings.'); }
@@ -325,7 +325,7 @@ export async function click(event) {
     render();
     window.scrollTo(0, 0);
     focusElement('#main-content', { preventScroll: true });
-    if (ui.view === 'discover' && !Object.values(ui.liveCache).some(currentFeed)) updateLiveFeeds();
+    if (ui.view === 'discover' && (usesSharedListings() || !Object.values(ui.liveCache).some(currentFeed))) updateLiveFeeds();
     return;
   }
   if (action === 'remove-answer' && !waiting && !damaged.has(mode)) {

@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: fieldbook-ingestion-staging
+    runtime: node
+    region: frankfurt
+    plan: starter
+    branch: staging/ingestion
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npm run verify
+    startCommand: node dist/server/main.mjs
+    healthCheckPath: /healthz
+    disk:
+      name: listings
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: ">=22.13.0 <23"
+      - key: FIELDBOOK_HOST
+        value: "0.0.0.0"
+      - key: FIELDBOOK_DB
+        value: /var/data/fieldbook.sqlite
+      - key: FIELDBOOK_SCHEDULE
+        value: "1"
