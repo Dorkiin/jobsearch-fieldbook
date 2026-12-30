@@ -5,10 +5,13 @@ import { sandbox } from './executor.mjs';
 import { examples } from '../../src/web/demo.mjs';
 
 const origin = 'https://fieldbook.invalid';
-const check = process.argv.includes('--check');
+const demo = process.argv.includes('--demo') ? (await import('./report.mjs')).walkthrough() : null;
+const boards = process.argv.includes('--boards') ?
+  await (await import('./boards.mjs')).snapshots(process.argv.includes('--refresh')) : null;
+const check = !!boards || !!demo || process.argv.includes('--check');
 const beta = check || process.argv.includes('--beta');
 const browser = await chromium.launch({ channel: 'chrome', headless: check });
-const { submit, db } = sandbox(browser, beta ? ':memory:' : 'fictional-pilot.sqlite');
+const { submit, db } = sandbox(browser, beta ? ':memory:' : 'fictional-pilot.sqlite', demo?.capture, boards ?? []);
 let unexpected = 0;
 async function session(execute, simulate = false) {
   const page = await browser.newPage({ serviceWorkers: 'block' });
@@ -26,6 +29,10 @@ async function session(execute, simulate = false) {
   };
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
+    const source = boards?.find(board=>board.api===url.href);
+    if (source && route.request().method()==='GET') return route.fulfill({
+      json:source.questionnaire,headers:{'Access-Control-Allow-Origin':origin}
+    });
     if (simulate && url.href === origin + '/api/cv-assist' && route.request().method() === 'POST') {
       const body = route.request().postDataJSON();
       const { consent, fragments, lines } = body;
@@ -44,17 +51,18 @@ async function session(execute, simulate = false) {
         const meta = simulate ? '<meta name="local-cv-assist" content="enabled">' : '';
         return route.fulfill({contentType:'text/html',body:html.replace('<head>', '<head>'+meta),
           headers:{'Referrer-Policy':'no-referrer','Cache-Control':'no-store',
-            'Content-Security-Policy':"default-src 'self'; connect-src " + (simulate ? origin+"/api/cv-assist" : "'none'") + "; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+            'Content-Security-Policy':"default-src 'self'; connect-src " + (boards ? "https://boards-api.greenhouse.io" : simulate ? origin+"/api/cv-assist" : "'none'") + "; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
       }
       if (path === '/app.mjs') {
         return route.fulfill({ contentType: 'text/javascript', body: await readFile(file, 'utf8') + `
           import * as store from './workspace.mjs';
           import { render } from './actions.mjs';
           import { cvText, cvDocument } from './domain/fieldbook.mjs';
+          import { confirmedQuestions } from './questions.mjs';
           import { answerFor } from './domain/answers.mjs';
           import { mount, privacy } from './ui.mjs';
           if (${beta}) privacy(store, window.endSession);
-          mount(store, render, profile => cvText(cvDocument(profile)), window.submitMock, ${JSON.stringify(examples.jobs[0])}, answerFor);
+          mount(store, render, profile => cvText(cvDocument(profile)), window.submitMock, ${JSON.stringify(boards ?? examples.jobs[0])}, answerFor, confirmedQuestions);
           document.title = 'Fieldbook · Fictional sandbox';
         ` });
       }
@@ -73,13 +81,22 @@ async function session(execute, simulate = false) {
   await page.addInitScript(data => {
     if (location.origin === 'https://fieldbook.invalid' && !localStorage.getItem('jobsearch-fieldbook.v1.personal'))
       localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify(data));
-  }, { profile: { ...examples.profile, achievements: [] }, jobs: [examples.jobs[0]] });
+  }, { profile: { ...examples.profile, achievements: [] }, jobs: boards?.map(b=>b.job) ?? [examples.jobs[0]] });
   await page.goto(origin);
   return page;
 }
 try {
   const page = await session(submit);
-  if (check) {
+  if (boards) {
+    await (await import('./verify-boards.mjs')).verifyBoards(page,browser,boards,db,submit);
+    if (unexpected) throw Error('Unexpected request, browser error or candidate log');
+  } else if (demo) {
+    const { verify } = await import('./verify.mjs');
+    await page.setViewportSize({width:1280,height:900});
+    const proof = await verify(page,browser,db,demo.capture);
+    if (unexpected || !proof) throw Error('Demo verification failed');
+    await demo.save(browser,proof);
+  } else if (check) {
     const { verify, verifyPrivacy } = await import('./verify.mjs');
     const other = sandbox(browser, ':memory:');
     try {

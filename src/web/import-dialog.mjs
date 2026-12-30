@@ -24,15 +24,34 @@ export function importDialog(profile, replacing, save) {
       <div class="import-review"></div>
     </div>
     <footer class="dialog-footer" hidden>
+      <label hidden><input type="checkbox" data-reviewed> I checked the employers, titles and dates against the source.</label>
       <button class="button secondary" data-preview>See preview</button>
       <button class="button primary" data-confirm>Confirm import</button>
     </footer>`;
   document.body.append(panel);
   const picker = panel.querySelector('input');
   const manual = panel.querySelector('textarea');
+  const source = document.querySelector('#synthetic-source');
+  const synthetic = source instanceof HTMLTemplateElement;
+  if (synthetic) {
+    manual.value = source.content.textContent;
+    manual.readOnly = true;
+    panel.querySelector('.import-file').setAttribute('hidden','');
+  }
   const status = panel.querySelector('[role=status]');
   const review = panel.querySelector('.import-review');
   const footer = panel.querySelector('footer');
+  const reviewed = footer.querySelector('input');
+  const confirmImport = footer.querySelector('button[data-confirm]');
+  function updateReview() {
+    confirmImport.toggleAttribute('disabled', !reviewed.parentElement.hidden && !reviewed.checked);
+  }
+  reviewed.onchange = updateReview;
+  function resetReview() {
+    reviewed.checked = false;
+    updateReview();
+  }
+  let original;
   let draft;
   let reviewStarted;
   let reviewWait = 0;
@@ -61,6 +80,8 @@ export function importDialog(profile, replacing, save) {
     views = createViews({}, { profile: { ...profile, ...draft } }, 'personal', false, false);
     panel.classList.add('reviewing');
     footer.hidden = false;
+    reviewed.parentElement.hidden = !draft.pending.length && draft.cv.importStats.fallback !== 'suggested';
+    resetReview();
     review.innerHTML = `<ul class="import-notes">${draft.notes.map(note => `<li>${note}</li>`).join('')}</ul>
       <div class="cv-builder">
         <div class="master-cv">
@@ -72,10 +93,16 @@ export function importDialog(profile, replacing, save) {
           <div class="import-paper"></div>
         </section>
       </div>`;
+    if (draft.pending.length) {
+      const warning = document.createElement('p');
+      warning.setAttribute('role','alert');
+      warning.textContent = 'Check the work history in Unmapped text. An employer may come before the job title. Move each role into Experience or keep the original text below.';
+      review.prepend(warning);
+    }
     review.querySelector('pre').textContent = draft.cv.importSource;
     review.querySelector('textarea').value = draft.masterCv;
     updatePreview();
-    if (draft.pending.length && document.querySelector('meta[name=local-cv-assist]')) offerHelp();
+    if (draft.pending.length && (synthetic || document.querySelector('meta[name=local-cv-assist]'))) offerHelp();
     panel.scrollTop = 0;
     const heading = panel.querySelector('h2');
     heading.textContent = 'Review import';
@@ -92,6 +119,10 @@ export function importDialog(profile, replacing, save) {
       <label class="practice-check"><input type="checkbox" data-consent> Send only these lines to the local Ollama service for this import.</label>
       <button type="button" class="button secondary" data-assist disabled>Suggest structure</button>
       <p role="status">You can edit the fields yourself instead.</p>`;
+    if (synthetic) {
+      block.querySelector('summary').textContent='Review fixed synthetic excerpt for Mistral EU';
+      block.querySelector('label').lastChild.textContent=' Allow Mistral EU to label this fictional excerpt once. You can edit manually instead.';
+    }
     review.prepend(block);
     const parts = fragments.map(f => f.text);
     block.querySelector('pre').textContent = parts.join('\n');
@@ -112,7 +143,7 @@ export function importDialog(profile, replacing, save) {
       try {
         const response = await fetch('/api/cv-assist', {
           method:'POST', signal:controller.signal, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({consent:true, fragments:parts, lines:fragments.map(f=>f.index)}),
+          body:JSON.stringify(synthetic ? {consent:true,fixture:'demo1'} : {consent:true, fragments:parts, lines:fragments.map(f=>f.index)}),
         });
         if (!panel.open) throw Error();
         const prediction = await response.json();
@@ -147,10 +178,12 @@ export function importDialog(profile, replacing, save) {
     review.querySelector('.import-paper').innerHTML = views.cvPaper(cvDocument(draft));
   }
 
-  picker.onchange = () => read(picker.files[0]);
+  if (synthetic) void read(null);
+  else picker.onchange = () => read(picker.files[0]);
 
   async function read(file) {
     if (picker.disabled || !file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }
+    original = file;
     picker.disabled = manual.disabled = true;
     started = performance.now();
     panel.querySelector('[data-map]').setAttribute('disabled', '');
@@ -175,6 +208,7 @@ export function importDialog(profile, replacing, save) {
     const field = event.target;
     if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
     if (field.hasAttribute('data-consent')) return;
+    resetReview();
     review.querySelector('[data-assist]')?.closest('section')?.remove();
     const { cvProfile, cvField } = field.dataset;
     changed.add(cvProfile || (cvField ? field.closest('[data-cv-entry]').getAttribute('data-cv-entry') + ':' + cvField : 'unmapped'));
@@ -204,6 +238,7 @@ export function importDialog(profile, replacing, save) {
       return;
     }
     if ('confirm' in data) {
+      if (!reviewed.parentElement.hidden && !reviewed.checked) return;
       if (!cvText(cvDocument(draft))) {
         status.textContent = 'Add CV content before confirming.';
         panel.scrollTop = 0;
@@ -213,7 +248,7 @@ export function importDialog(profile, replacing, save) {
       // Local review observations, never uploaded. Includes idle time.
       draft.cv.importStats.reviewMs = Math.max(0, Math.round(performance.now()-reviewStarted)-reviewWait);
       draft.cv.importStats.editedFields = changed.size;
-      if (save(draft)) panel.close();
+      if (save(draft,original)) panel.close();
       else {
         status.textContent = 'Could not save. Your previous CV is unchanged. Copy your edits before closing.';
         panel.scrollTop = 0;
@@ -222,6 +257,7 @@ export function importDialog(profile, replacing, save) {
     }
     const section = button.closest('[data-editor-section]');
     if (!section) return;
+    resetReview();
     review.querySelector('[data-assist]')?.closest('section')?.remove();
     const key = section.getAttribute('data-editor-section');
     const entries = draft.cv[key] ??= [];

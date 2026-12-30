@@ -40,6 +40,16 @@ test('interview brief distinguishes company reports from the job description', (
   assert.match(brief, /## Job description\n\nBuild reporting\.\n\n## Additional company research/);
 });
 
+test('AutoScout24 reviews include candidate and employee context without mixing Scout brands', () => {
+  const job = { company: 'AutoScout24 GmbH', role: 'Expert Data Analyst' };
+  const reports = companyReportMatches(job);
+  assert.ok(reports.some(r => r.kind === 'Candidate'));
+  assert.ok(reports.some(r => r.background.includes('at time of review')));
+  assert.ok(reports.some(r => r.background.startsWith('Former')));
+  assert.ok(reports.every(r => interviewBrief(job).markdown.includes(r.source)));
+  assert.deepEqual(companyReportMatches({...job,company:'ImmoScout24'}),[]);
+});
+
 test('company report matching uses the employer and role and keeps source types distinct', () => {
   const job = { company: 'think-cell Software GmbH', role: 'Analytics Engineer', posting: 'Build dbt models.', round: 'Technical' };
   assert.deepEqual(companyReportMatches(job).map(report => [report.kind, report.date]),

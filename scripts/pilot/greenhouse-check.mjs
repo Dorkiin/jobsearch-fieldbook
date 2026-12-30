@@ -4,21 +4,37 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 import { confirmedFixture } from './answer-fixture.mjs';
-import { answerFor, greenhouseAnswer } from '../../src/domain/answers.mjs';
+import { collectAnswers } from './question-fixture.mjs';
 
 const fixtures = [
   ['thinkcellsoftware', '5084230101', 'Analytics Engineer'],
   ['autoscout24', '8218278003', 'Expert Data Analyst'],
   ['planetlabs', '8190766', 'Software Engineer'],
 ];
-async function check(browser, board, id, title, rows) {
+async function check(browser, board, id, title, approved, remembered) {
   const host = board === 'thinkcellsoftware' ? 'job-boards.eu.greenhouse.io' : 'job-boards.greenhouse.io';
   const url = 'https://' + host + '/' + board + '/jobs/' + id;
-  const response = await fetch('https://boards-api.greenhouse.io/v1/boards/' + board + '/jobs/' + id + '?questions=true',
-    { redirect: 'error', signal: AbortSignal.timeout(15000) });
-  assert.equal(response.status, 200);
-  const job = await response.json();
+  // Exercise Fieldbook's real public GET in a separate, empty browser context.
+  const reader = await browser.newPage({serviceWorkers:'block'});
+  const api = 'https://boards-api.greenhouse.io/v1/boards/' + board + '/jobs/' + id + '?questions=true';
+  let job;
+  try {
+    reader.setDefaultTimeout(14000);
+    await reader.route('https://**/*',route=>route.request().url() === api &&
+      route.request().method() === 'GET' ? route.continue() : route.abort());
+    await reader.addInitScript(record=>localStorage.setItem('jobsearch-fieldbook.v1.personal',
+      JSON.stringify({profile:{achievements:[]},jobs:[record]})),{id,role:title,company:board,url,stage:'Saved'});
+    await reader.goto(new URL('../../dist/Fieldbook.html',import.meta.url).href);
+    await reader.getByRole('button',{name:'Tracker',exact:true}).click();
+    await reader.locator('[data-job]').first().click();
+    const [response] = await Promise.all([reader.waitForResponse(api),reader.locator('.tab[data-panel=apply]').click()]);
+    assert.equal(response.status(),200);
+    job = await response.json();
+    await reader.locator('#application-questions [role=status]').waitFor();
+  } finally { await reader.context().close(); }
   assert.ok(job.title.startsWith(title) && job.location.name.includes('Berlin') && job.absolute_url === url);
+  const {rows,values} = await collectAnswers(browser,job,approved,remembered);
+  remembered.splice(0,remembered.length,...rows);
   const context = await browser.newContext({ serviceWorkers: 'block' });
   try {
     let sealed = false;
@@ -40,7 +56,7 @@ async function check(browser, board, id, title, rows) {
     assert.equal(navigation.status(), 200);
     await page.waitForLoadState('networkidle');
     assert.equal(page.url(), url);
-    const countryName = answerFor(rows, 'country');
+    const countryName = values.country;
     assert.equal(countryName,'Germany');
     await page.locator('#country').click();
     await page.getByRole('option').filter({hasText:countryName}).waitFor();
@@ -63,13 +79,13 @@ async function check(browser, board, id, title, rows) {
     await page.getByRole('option').filter({hasText:countryName}).click();
     const text = new Map();
     for (const key of ['first_name','last_name','email','phone']) {
-      const value = answerFor(rows,key);
+      const value = values[key];
       if (value) text.set(key,value);
     }
     const choices = new Map();
     for (const question of job.questions) {
       const key = question.fields[0].name;
-      const value = greenhouseAnswer(rows,url,question);
+      const value = values[key];
       if (!value || !/^question_\d+$/.test(key)) continue;
       const label = await page.locator('label[for="'+key+'"]').innerText();
       assert.equal(label.replace(/\s*\*\s*$/,'').trim(),question.label.trim());
@@ -81,7 +97,7 @@ async function check(browser, board, id, title, rows) {
       await page.locator('#'+key).click();
       await page.getByRole('option',{name:value,exact:true}).click();
     }
-    const city = answerFor(rows,'city');
+    const city = approved.find(row=>row.key==='city')?.value;
     const location = page.locator('#candidate-location');
     if (city && await location.count()) {
       await location.fill(city);
@@ -128,8 +144,9 @@ await mkdir('dist/greenhouse-check',{recursive:true});
 const browser = await chromium.launch({channel:'chrome'});
 try {
   const rows = await confirmedFixture(browser);
+  const remembered = [];
   for (const [board,id,title] of fixtures) {
-    try { await check(browser,board,id,title,rows); }
-    catch (error) { console.error(board,error.message.slice(0,260)); process.exitCode = 1; }
+    try { await check(browser,board,id,title,rows,remembered); }
+    catch (error) { console.error(board,error.stack.slice(0,480)); process.exitCode = 1; }
   }
 } finally { await browser.close(); }

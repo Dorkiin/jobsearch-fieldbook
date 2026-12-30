@@ -19,6 +19,8 @@ const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.fr
 
 // The standalone file uses the same ES modules without loading another file or a server.
 const moduleNames = {
+  './rehearsal.mjs': 'fieldbook-rehearsal',
+  './questions.mjs': 'fieldbook-questions',
   '../domain/answers.mjs': 'fieldbook-answers',
   '../domain/fieldbook.mjs': 'fieldbook-domain',
   '../domain/listings.mjs': 'fieldbook-listings',
@@ -35,6 +37,8 @@ const moduleNames = {
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
+  'fieldbook-rehearsal': inlineModule(await read('web/rehearsal.mjs')),
+  'fieldbook-questions': inlineModule(await read('web/questions.mjs')),
   'fieldbook-answers': inlineModule(await read('domain/answers.mjs')),
   'fieldbook-import': inlineModule(await read('web/import-dialog.mjs')),
   'fieldbook-parser': inlineModule(await read('domain/import-cv.mjs')),

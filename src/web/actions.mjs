@@ -1,3 +1,5 @@
+import { rememberOriginal } from './rehearsal.mjs';
+import { showQuestions } from './questions.mjs';
 import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
 import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
@@ -34,11 +36,27 @@ function focusElement(element, options = {}) {
 
 export function render(selector = '') {
   root.innerHTML = views().render();
+  checkQuestions();
   if (waiting) {
     dialog.close();
     for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-action=tracker-filters],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
   }
   if (selector) focusElement(selector);
+}
+
+function checkQuestions() {
+  const panel = root.querySelector('#application-questions');
+  const job = selectedJob();
+  if (!panel || !job) return;
+  if (waiting || damaged.has(mode)) {
+    panel.textContent = 'Open an editable workspace to prepare answers.';
+    return;
+  }
+  void showQuestions(panel,job,state.profile,rows => {
+    if (waiting || damaged.has(mode) || selectedJob() !== job) return false;
+    state.profile.answers = rows;
+    return persist('Answer remembered');
+  });
 }
 
 function showDialog(html) {
@@ -283,7 +301,7 @@ export async function click(event) {
   if (action === 'import-cv') {
     const profile = state.profile;
     const replacing = Boolean(ui.masterCvInput || profile.masterCv || profile.cv?.importSource || cvText(cvDocument(profile)));
-    return importDialog(profile, replacing, ({ cv, masterCv }) => {
+    return importDialog(profile, replacing, ({ cv, masterCv },file) => {
       if (waiting || damaged.has(mode) || state.profile !== profile) return false;
       state.profile = { ...profile, cv, masterCv };
       if (profile.answers) state.profile.answers = profile.answers.map(row => ({ ...row, confirmed: false }));
@@ -291,6 +309,7 @@ export async function click(event) {
         state.profile = profile;
         return false;
       }
+      rememberOriginal(state.profile,file);
       ui.masterCvInput = undefined;
       render('[data-action="import-cv"]');
       return true;
@@ -691,6 +710,7 @@ function updateList() {
   root.querySelector('#job-list').innerHTML = ui.trackerView === 'table' ? views().trackerTable() : views().listItems();
   const detail = root.querySelector('#role-detail');
   if (detail) detail.innerHTML = views().detailView();
+  checkQuestions();
 }
 
 export function input(event) {

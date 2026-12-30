@@ -34,7 +34,39 @@ const thinkCellReports = [
   },
 ];
 
+const autoScoutReports = [
+  {
+    kind: 'Candidate', background: 'Senior software engineering candidate, Berlin', date: '2026-05',
+    summary: 'The candidate described a recruiter call, a discussion about AI with the hiring manager and a coding exercise using AI.',
+    practice: 'Ask how the analytics team checks AI-generated SQL and whether the interview includes a practical exercise.',
+    source: 'https://www.glassdoor.com/Interview/AutoScout24-Interview-Questions-E3137050.htm',
+  },
+  {
+    kind: 'Candidate', background: 'Product team lead candidate, Munich', date: '2025-09',
+    summary: 'The candidate received an offer and liked the process, but would have combined some interviews.',
+    practice: 'Ask about the number of stages and time expected outside interviews.',
+    source: 'https://www.kununu.com/de/autoscout246/bewerbung',
+  },
+  {
+    kind: 'Employee', background: 'Sales employee at time of review, Munich', date: '2025-01',
+    summary: 'The reviewer praised team support, feedback and work-life balance.',
+    practice: 'Ask how the team shares feedback across functions and offices.',
+    source: 'https://www.kununu.com/de/autoscout246/kommentare',
+  },
+  {
+    kind: 'Employee', background: 'Former design employee, Berlin', date: '2026-10',
+    summary: 'The reviewer described frequent changes of direction, close oversight and little support when raising concerns.',
+    practice: 'Ask for an example of a decision the team challenged and how its manager responded.',
+    source: 'https://www.kununu.com/de/autoscout246/kommentare',
+  },
+];
+
+export function isAutoScout(job) {
+  return /^autoscout24(?:gmbh)?$/.test(job.company?.toLowerCase().replace(/[^a-z0-9]/g, '') ?? '');
+}
+
 export function companyReportMatches(job) {
+  if (isAutoScout(job)) return autoScoutReports;
   const company = job.company?.toLowerCase().replace(/[^a-z0-9]/g, '') ?? '';
   if (!['thinkcell', 'thinkcellsoftware', 'thinkcellsoftwaregmbh'].includes(company)) return [];
   const title = job.role?.toLowerCase() ?? '';

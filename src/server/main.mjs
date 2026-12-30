@@ -6,9 +6,10 @@ import { readers } from './readers.mjs';
 
 const files = new Map([
   ['/', ['../web/index.html', 'text/html']],
+  ['/questions.mjs', ['../web/questions.mjs', 'text/javascript']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);
-for (const name of ['app', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/import-cv', 'domain/answers', 'import-dialog', 'read-cv']) {
+for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'domain/fieldbook', 'domain/listings', 'domain/import-cv', 'domain/answers', 'import-dialog', 'read-cv']) {
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 

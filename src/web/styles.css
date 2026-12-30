@@ -776,3 +776,12 @@ input::file-selector-button:hover { background: var(--rule); }
 }
 .cv-builder > .profile-panel { min-width: 0; overflow-wrap: anywhere; }
 #add-answer select, .answer-row select { width: 100%; text-overflow: ellipsis; }
+#application-questions { margin-top: 20px; overflow-wrap: anywhere; min-width: 0; }
+#application-questions form { display: grid; gap: 10px; padding-block: 14px; border-top: 1px solid var(--rule); grid-template-columns: minmax(0,1fr); }
+#application-questions select { min-width: 0; text-overflow: ellipsis; }
+#application-questions button { justify-self: start; }
+#application-questions dt { font-weight: 600; }
+.rehearsal { overflow-wrap: anywhere; }
+.rehearsal :is(select,input,textarea) { min-width: 0; max-width: 100%; }
+.rehearsal :disabled { opacity: 1; color: var(--ink); background: var(--surface-paper); }
+.rehearsal [role=status] { font-size: 15px; }

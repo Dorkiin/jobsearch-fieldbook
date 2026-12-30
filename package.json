@@ -16,8 +16,12 @@
     "typecheck": "tsc",
     "verify:browser": "node scripts/check-workflows.mjs && node scripts/check-mobile.mjs && node scripts/check-import.mjs",
     "verify:webkit": "node scripts/check-mobile.mjs --webkit",
+    "verify:rehearsal": "npm run build && node --use-system-ca scripts/preview/check-web.mjs",
+    "preview:application": "npm run build && node scripts/preview/run.mjs",
     "beta": "npm run build && node scripts/pilot/run.mjs --beta",
     "pilot": "npm run build && node scripts/pilot/run.mjs",
+    "demo:application": "npm run build && node scripts/pilot/run.mjs --demo",
+    "demo:boards": "npm run build && node scripts/pilot/run.mjs --boards",
     "verify:pilot": "npm run build && node scripts/pilot/run.mjs --check",
     "benchmark:cv": "npm run build && node --test tests/import-cv.test.mjs && node scripts/benchmark/run.mjs && node scripts/benchmark/run.mjs --simulate"
   },

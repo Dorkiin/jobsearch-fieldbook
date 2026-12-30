@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { collectAnswers } from './pilot/question-fixture.mjs';
 
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
@@ -29,6 +30,17 @@ try {
   await offline.evaluate(() => document.fonts.ready);
   assert.deepEqual(external, []);
   await offline.close();
+  await mkdir('dist/greenhouse-check',{recursive:true});
+  const sample = {id:123,title:'Test role',absolute_url:'https://job-boards.greenhouse.io/example/jobs/123',
+    questions:[
+      {label:'First Name',required:true,fields:[{name:'first_name',type:'input_text'}]},
+      {label:'Do you consent to having your interview(s) recorded by Metaview?',required:true,
+        fields:[{name:'question_1',type:'multi_value_single_select',values:[{label:'Yes'},{label:'No'}]}]},
+      {label:'GDPR notice acknowledgement',required:true,fields:[{name:'question_2',type:'input_text'}]}
+    ]};
+  const fixture = await collectAnswers(browser,sample,[{key:'first_name',value:'Robin'}],[]);
+  assert.deepEqual(fixture.values,{first_name:'Robin',question_1:'No'});
+  assert.deepEqual(fixture.rows,[{key:'first_name',value:'Robin',url:'',confirmed:true}]);
   const page = await browser.newPage();
   page.setDefaultTimeout(4500);
   const errors = [];

@@ -1,11 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerFor, greenhouseAnswer, validAnswer, scopedAnswers } from '../src/domain/answers.mjs';
+import { answerFor, greenhouseAnswer, validAnswer, scopedAnswers, applicationQuestions, questionPlan } from '../src/domain/answers.mjs';
 
 const url = 'https://job-boards.greenhouse.io/planetlabs/jobs/8190766';
 const otherJob = url.replace('8190766', '123');
 const otherBoard = url.replace('planetlabs', 'example');
 const saved = { key: 'previous', url, value: 'No', confirmed: true };
+
+test('one-time answers are bound to exact vacancy, field, wording and options', () => {
+  const field = {name:'question_1', type:'multi_value_single_select',values:[{label:'No'},{label:'Yes'}]};
+  const q = {label:'Allow recording?',fields:[field]};
+  const plan = questionPlan(url,q);
+  assert.equal(plan.scope,'session');
+  for (const other of [questionPlan(otherJob,q), questionPlan(url,{...q,label:'Allow sharing?'}),
+    questionPlan(url,{...q,fields:[{...field,name:'question_2'}]}),
+    questionPlan(url,{...q,fields:[{...field,values:[...field.values,{label:'Later'}]}]})])
+    assert.notEqual(other.signature,plan.signature);
+});
+
+test('ambiguous and mismatched postings fail closed, sensitive handoffs stay manual', () => {
+  const q = {label:'GDPR notice acknowledgement',fields:[{name:'question_2',type:'input_text'}]};
+  const job = {absolute_url:url,questions:[q],location_questions:[{}],demographic_questions:{questions:[{label:'Gender'}]}};
+  assert.throws(()=>applicationQuestions(otherJob,job));
+  assert.throws(()=>applicationQuestions(url,{...job,questions:[q,q]}));
+  const {plans,manual} = applicationQuestions(url,job);
+  assert.equal(plans.length,0);
+  assert.equal(manual.length,3);
+  assert.equal(questionPlan(url,{label:'Email',fields:q.fields}),undefined);
+  assert.equal(questionPlan(url,{label:'What is your desired salary?',fields:[{name:'question_9',type:'textarea'}]}),undefined);
+});
 
 test('only unique, explicitly confirmed answers are reusable', () => {
   const name = {key:'first_name',url:'',value:'Robin',confirmed:true};

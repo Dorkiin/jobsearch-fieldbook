@@ -1,3 +1,4 @@
+import { isAutoScout } from '../domain/fieldbook.mjs';
 import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answers.mjs';
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
 import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
@@ -379,6 +380,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         ${sourceUrl(job.salaryUrl) ? `<a href="${escape(sourceUrl(job.salaryUrl))}" target="_blank" rel="noopener noreferrer">Pay source ${icon('external-link')}</a>` : ''}`)}
       ${row('Details', `${escape([languageLabels[job.languageEvidence] || job.language || 'Unclear', job.employment?.toLowerCase()].filter(Boolean).join(', '))}.
         ${escape(status)}. ${job.checked ? `Checked ${escape(job.checked)}` : 'No date recorded'}.`)}
+      ${companyReportMatches(job).length ? row('Company', reportMatches(job, true)) : ''}
       ${checks.length ? row('To check', checks.map(check => escape(check.text) + '.').join(' ')) : ''}
       ${next && job.open !== 'Closed' ? row('Next step', `<div class="next-action"><p>${next[0] === 'interview' ? 'Rehearse an example from the CV you used.' : pay.tone === 'red' ? 'The listed salary is below your minimum.' : checks.length ? 'Check the flagged details before spending time on your CV.' : pay.text === 'Ask for pay range' ? 'If salary is a deal-breaker, ask for the range before tailoring your CV.' : 'Match your experience to the role.'}</p>
         <button class="button ${pay.tone === 'red' && next[0] === 'application' ? 'secondary' : 'primary'}" data-panel="${next[0]}">${next[1]}</button></div>`) : ''}
@@ -459,7 +461,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           ${job.application?.trim() ? `<details><summary>Preview draft</summary><p class="paragraph">${escape(job.application)}</p></details><button class="button secondary" data-action="copy">Copy draft</button><button class="button text-button" data-action="print-draft">Print or save PDF</button>` : '<p class="muted">You can tailor your CV using the requirements and your saved achievements.</p>'}
           <button class="button text-button" data-panel="application">${job.application?.trim() ? 'Edit CV draft' : 'Tailor CV'}</button>
           <button class="button text-button" data-action="open-cover-letter">${job.coverLetter?.trim() ? 'Open cover letter' : 'Write cover letter'}</button>
-            ${!applied && job.open !== 'Closed' ? answerSummary(job.url) : ''}
+            ${!applied && job.open !== 'Closed' ? applicationAnswers(job.url) : ''}
           </section>
         <form id="submitted-form" data-vacancy="${escape(job.id)}">
           <h3>${applied ? 'Application recorded' : 'Submit to the employer'}</h3>
@@ -473,11 +475,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     </div>`;
   }
 
-  function reportMatches(job) {
+  function reportMatches(job, overview = false) {
     const reports = companyReportMatches(job);
-    return reports.length ? `<details class="subsection"><summary>${reports.length} reports matched from the saved index</summary>
-          <p class="muted">Fieldbook includes these public anecdotes in your brief. The pilot index covers think-cell.</p>
-          <ul>${reports.map(report => `<li>${escape(report.background)}, ${escape(report.date)}, <a href="${escape(report.source)}" target="_blank" rel="noopener noreferrer">Read the source</a></li>`).join('')}</ul></details>`
+    const profile = overview && isAutoScout(job) ? `<p>AutoScout24 connects vehicle buyers with dealers and private sellers. Dealers use its tools to manage listings and track enquiries. <a href="https://www.autoscout24.com/company/company-profile/portrait/" target="_blank" rel="noopener noreferrer">Company profile</a></p>` : '';
+    return reports.length ? `${profile}<details class="subsection"><summary>${overview ? 'Candidate and employee reviews (' + reports.length + ')' : reports.length + ' reports matched from the saved index'}</summary>
+          <p class="muted">Individual accounts from other roles. Teams and hiring processes may differ.</p>
+          ${reports.map(report => `<p><strong>${escape(report.background)}</strong> · ${escape(report.date)}<br>${escape(report.summary)} <a href="${escape(report.source)}" target="_blank" rel="noopener noreferrer">${new URL(report.source).hostname.replace('www.', '')}</a></p>`).join('')}</details>`
           : '<p class="muted">No matching reports in the pilot index.</p>';
   }
 
@@ -543,7 +546,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     ${sections[ui.cvSection]()}`;
   }
 
-  function answerSummary(url) {
+  function applicationAnswers(url) {
+    if (posting(url)) return '<section id="application-questions">Checking Greenhouse questions…</section>';
     const rows = state.profile.answers ?? [];
     const fields = [...basicAnswers, ...scopedAnswers.map(s => [s.key, s.label])];
     const items = fields.map(([key,label]) => {

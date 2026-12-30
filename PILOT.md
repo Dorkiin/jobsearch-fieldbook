@@ -2,6 +2,18 @@
 
 This supersedes earlier MVP notes. Measure qualified applications per candidate-hour. Track interviews per candidate-hour and willingness to pay separately. Neither outcome is established.
 
+## Replay three Greenhouse questionnaires
+
+Run `npm run demo:boards -- --refresh` with Node 22.13+ and Chrome after installing dependencies. This reads three public vacancy descriptions and forms, then runs the candidate workflow offline. Repeat with `npm run demo:boards` using the saved `dist/snapshots.json`. Changes to the expected question sets may require fixture review.
+
+The scripted candidate imports one fictional PDF and selects one experience bullet per vacancy. Review compares selected posting terms only. Each approval covers the exact employer, job, answers, CV and letter. Playwright attaches two text files to a local reconstruction at greenhouse.invalid. The tracker changes to Applied only after a matching local receipt. The simulation includes a notice acknowledgement, a city without geocoding and two nondisclosure choices. It cannot verify live form validation or employer acceptance.
+
+See `dist/sandbox-receipts.json` and the review and tracker screenshots named by vacancy ID. Replay starts with a fresh browser and an in-memory receipt database. Scripted timings include negative test steps and exclude PDF import.
+
+## Replay one application
+
+Run `npm run demo:application` with Node 22.13+ and Chrome after installing dependencies. Open `dist/application-demo.pdf` before rebuilding. This scripted run generates a fictional PDF, selects two achievements, checks three requirements, exercises approval and sends one packet to an offline form. The last page contains the exact documents, answers, receipt and packet digest. All inputs are scripted, including the candidate's Berlin preferences and hybrid answer. No cloud model is used. Each run starts with an empty in-memory audit database. Duplicate prevention applies within that session.
+
 ## Try it locally
 
 Use Node 22.13+ and Chrome. Run `npm ci`, then `npm run verify:pilot` for a repeatable, isolated test. Run `npm run pilot` for an interactive session.
