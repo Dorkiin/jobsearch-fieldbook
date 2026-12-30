@@ -16,4 +16,4 @@ Set FIELDBOOK_STAGING_URL to the server origin without a trailing slash. Run nod
 - Use distinct registry keys for different scoped searches. Keep market scope stable under each key to avoid false closures. Only employer-posted roles are indexed. Roles with store duties and secondary stock work qualify.
 - Preview supports Greenhouse. All actual applications require an employer-site handoff. No external submission is enabled.
 
-The local pilot adds no subscription. The original nine feeds retain their existing shortlist rules. Full retail coverage requires shared ingestion. Production has not been switched.
+The original nine feeds retain their shortlist rules. Both public site addresses read the existing ingestion service on entry to Find jobs and on Refresh. Deploy the worker first. Keep its disk and scheduler running even though the service name includes staging. If it is unavailable, the public sites retain cached listings marked stale. Standalone files still use direct feeds and lack SuccessFactors coverage.

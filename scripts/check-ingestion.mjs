@@ -8,6 +8,7 @@ const remote = process.env.FIELDBOOK_STAGING_URL;
 const server = remote ? null : spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '0' } });
 try {
   const base = remote || String((await once(server.stdout, 'data'))[0]).trim().split(' ').pop();
+  const endpoint = (process.env.FIELDBOOK_LISTINGS_ORIGIN || base) + '/api/listings';
   async function snapshot(response) {
     assert.equal(response.status(), 200, 'Expected shared listings');
     const entries = await response.json();
@@ -20,12 +21,12 @@ try {
     page.setDefaultTimeout(5000);
     const external = [];
     await page.route('**/*', route => {
-      if (route.request().url().startsWith(base + '/')) return route.continue();
+      if (route.request().url().startsWith(base + '/') || route.request().url() === endpoint) return route.continue();
       external.push(route.request().url());
       return route.abort();
     });
     await page.goto(base);
-    const loaded = page.waitForResponse(base + '/api/listings');
+    const loaded = page.waitForResponse(endpoint);
     await page.locator('nav [data-view=discover]').first().click();
     const jobs = await snapshot(await loaded);
     assert.ok(jobs.length, 'Expected populated pilot database');
@@ -37,7 +38,7 @@ try {
     assert.equal(await results.count(), jobs.length);
     console.log(await page.locator('#live-status').innerText());
     const refresh = page.locator('[data-action=refresh-live]');
-    const repeat = page.waitForResponse(base + '/api/listings');
+    const repeat = page.waitForResponse(endpoint);
     await refresh.click();
     const refreshed = await snapshot(await repeat);
     await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
@@ -50,7 +51,7 @@ try {
       assert.equal(await results.count(), refreshed.length);
       assert.match(await results.first().innerText(), /Stale/);
     }
-    const restored = page.waitForResponse(base + '/api/listings');
+    const restored = page.waitForResponse(endpoint);
     await refresh.click();
     const latest = await snapshot(await restored);
     await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();

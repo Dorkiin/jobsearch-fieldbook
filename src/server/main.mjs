@@ -70,6 +70,10 @@ const server = createServer(async (request, response) => {
     try {
       store ??= openStore();
       const body = JSON.stringify(snapshots(store));
+      if (shared && ['https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(request.headers.origin)) {
+        response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
+        response.setHeader('Vary', 'Origin');
+      }
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(request.method === 'HEAD' ? undefined : body);
     } catch {

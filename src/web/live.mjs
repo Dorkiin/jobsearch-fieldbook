@@ -1,6 +1,13 @@
 import { collect, feeds } from '../domain/feeds.mjs';
 export { feeds };
 
+const publicSite = ['https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(globalThis.location?.origin);
+const endpoint = publicSite ? 'https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings' : '/api/listings';
+
+export function usesSharedListings() {
+  return publicSite || !!document.querySelector('meta[name="fieldbook-shared"]');
+}
+
 function parseXml(text) {
   const xml = new DOMParser().parseFromString(text, 'application/xml');
   if (xml.querySelector('parsererror') || xml.documentElement.localName !== 'workzag-jobs'
@@ -33,8 +40,8 @@ export async function refreshLiveFeeds(cache = {}) {
   const failed = (key, error) => retainSnapshot(cache[key], { key, attemptedAt, error: error.message });
   if (location.protocol !== 'file:') {
     try {
-      const response = await fetch('/api/listings', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-      if (response.status !== 404 || document.querySelector('meta[name="fieldbook-shared"]')) {
+      const response = await fetch(endpoint, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(12000) });
+      if (response.status !== 404 || usesSharedListings()) {
         if (!response.ok) throw Error('Shared listings unavailable');
         const entries = await response.json();
         return feeds.map(({ key }) => retainSnapshot(cache[key], entries.find(entry => entry.key === key) || { key }));
