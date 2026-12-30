@@ -39,7 +39,7 @@ function fromPublicFeed(source, raw) {
     url: sourceUrl(raw.url), location: 'Berlin', arrangement: raw.arrangement ?? 'Unspecified',
     employment: 'Full-time', languageEvidence,
     language: languageEvidence === 'confirmed' ? 'English' : '',
-    open: 'Verified open', checked: berlinDate.format(new Date()), published: raw.published ?? '',
+    open: 'Listed by employer', checked: berlinDate.format(new Date()), published: raw.published ?? '',
     posting: raw.description.slice(0, 10000), mustHaves: (raw.requirements ?? '').slice(0, 3000),
     salaryType: hasAnnualEur ? 'Employer-posted' : 'Unknown', salaryBasis: 'Unspecified',
     salaryMin: hasAnnualEur ? Number(pay.min) : null, salaryMax: hasAnnualEur ? Number(pay.max) : null,

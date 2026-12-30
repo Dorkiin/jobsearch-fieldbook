@@ -2,7 +2,8 @@ const partTimeTitle = /\b(?:working students?|werkstudent\w*|werkstudierende|wer
 const englishSignal = /\b(?:work(?:ing)? (?:language |primarily |entirely )?(?:is |in )english|english[- ]speaking (?:team|environment)|(?:fluen\w+|proficien\w+|strong|excellent|good|business[- ]level|professional)\s+(?:written and spoken )?english|english\s+(?:language )?(?:skills|proficiency|fluency|is required|is a must|at (?:least )?[bc][12])|(?:written|spoken) english)\b/i;
 const germanSignal = /\b(?:(?:fluen\w+|proficien\w+|strong|excellent|good|business[- ]level|professional|native)\s+(?:written and spoken )?german|german\s+(?:language )?(?:skills|proficiency|fluency|is required|is mandatory|is a must|at (?:least )?[abc][12])|(?:written|spoken) german|deutschkenntnisse|(?:fließend\w*|sehr gut\w*|verhandlungssicher\w*)\s+deutsch)\b/i;
 const bilingual = /\b(?:german and english|english and german|german (?:as well as|&|\/) english|english (?:as well as|&|\/) german|deutsch und englisch|englisch und deutsch)\b/i;
-const germanOptional = /\b(?:german|deutsch)(?:\s+language skills|\s+skills|kenntnisse)?\s*(?:\(|:|,|[-–])?\s*(?:(?:is|are)\s+)?(?:a (?:strong )?(?:plus|bonus|nice.to.have|advantage)|helpful|preferred|desirable|optional|not (?:required|necessary)|von vorteil|wünschenswert|erwünscht|kein muss)\b|\bno german (?:is )?(?:required|needed)\b/i;
+const germanLevel = /\b(?:german|deutsch)\s*(?:language\s*)?\(?\s*[abc][12]\s*\)?\s*(?:(?:level|niveau)\s+)?(?:(?:is\s+)?(?:required|mandatory|essential|erforderlich|zwingend)|(?:[,;.!?]|$))/i;
+const germanOptional = /\b(?:german|deutsch)(?:\s+language)?(?:\s+(?:skills|proficiency|fluency)|kenntnisse)?\s*(?:\(?[abc][12]\)?)?\s*(?:\(|:|,|[-–])?\s*(?:(?:is|are)\s+)?(?:a (?:strong )?(?:plus|bonus|nice.to.have|advantage)|helpful|preferred|desirable|optional|not (?:required|necessary)|von vorteil|wünschenswert|erwünscht|kein muss)\b|\bno german (?:is )?(?:required|needed)\b/i;
 
 export function isBerlin(location, country = '') {
   if (country && !/^(?:de|deu|germany|deutschland)$/i.test(country.trim())) return false;
@@ -26,7 +27,7 @@ export function workingLanguage(adLanguage, text = '') {
     if (/\b(?:language (?:courses|classes|lessons)|sprachkurse|for learning german)\b/i.test(line)) continue;
     const optional = germanOptional.test(line);
     optionalGerman ||= optional;
-    if ((germanSignal.test(line) || bilingual.test(line)) && !optional) return 'german-required';
+    if (germanLevel.test(line) || ((germanSignal.test(line) || bilingual.test(line)) && !optional)) return 'german-required';
     english ||= englishSignal.test(line);
   }
   if (english || (ad === 'en' && optionalGerman)) return 'confirmed';
@@ -57,8 +58,8 @@ export function plainText(value = '') {
 }
 
 export const languageLabels = {
-  confirmed: 'English accepted',
-  'english-ad': 'English ad · language unstated',
+  confirmed: 'English indicated in posting',
+  'english-ad': 'English posting · working language unclear',
 };
 
 export function liveCandidates(rows, includeUnconfirmed = false, query = '') {

@@ -23,6 +23,9 @@ test('distinguishes English evidence from English ads and language benefits', ()
   assert.equal(workingLanguage('en', 'Fluent English. German is a plus.'), 'confirmed');
   assert.equal(workingLanguage('en', 'Excellent English and German skills.'), 'german-required');
   assert.equal(workingLanguage('en', 'Good English skills. Professional German is required.'), 'german-required');
+  assert.equal(workingLanguage('en', 'Professional English required. German B2 required.'), 'german-required');
+  assert.equal(workingLanguage('en', 'Fluent English. German (B2) is mandatory.'), 'german-required');
+  assert.equal(workingLanguage('en', 'Strong English skills required, German proficiency desirable.'), 'confirmed');
   assert.equal(workingLanguage('en', 'Benefits include German and English language courses.'), 'english-ad');
   assert.equal(workingLanguage('en', 'Build a dashboard.'), 'english-ad');
 });

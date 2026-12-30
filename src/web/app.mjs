@@ -1,4 +1,4 @@
-import { defaultProfile, draftFromEvidence, findDuplicate, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { defaultProfile, findDuplicate, jobsCsv, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { examples } from './demo.mjs';
 import { languageLabels, liveCandidates } from '../domain/listings.mjs';
 import { feeds, refreshLiveFeeds } from './live.mjs';
@@ -16,12 +16,12 @@ function read(key, fallback) {
   catch { return fallback; }
 }
 
-let mode = read('mode', 'demo') === 'personal' ? 'personal' : 'demo';
+let mode = 'personal';
 let state = loadWorkspace();
 let selected = state.jobs[0]?.id;
-let view = 'jobs';
+let view = 'discover';
 let panel = 'overview';
-let filter = 'All roles';
+let filter = 'All jobs';
 let query = '';
 let searchRole = '';
 let searchCity = '';
@@ -30,10 +30,12 @@ let liveCache = read('live-feeds', {});
 let liveLoading = false;
 let liveQuery = '';
 let includeUnconfirmed = false;
+let mobileDetail = false;
+const narrowScreen = matchMedia('(max-width: 700px)');
 const freshnessMs = 60 * 60 * 1000;
 
 function loadWorkspace() {
-  const fallback = mode === 'demo' ? structuredClone(examples) : { profile: { ...defaultProfile, floor: 0 }, jobs: [] };
+  const fallback = mode === 'demo' ? structuredClone(examples) : { profile: { ...defaultProfile, roles: '', floor: 0 }, jobs: [] };
   const data = read(mode, fallback);
   return Array.isArray(data.jobs) && Array.isArray(data.profile?.achievements) ? data : fallback;
 }
@@ -58,11 +60,10 @@ const icon = name => `<span class="icon" aria-hidden="true">${icons[name]}</span
 const option = (value, current) => `<option${value === current ? ' selected' : ''}>${escape(value)}</option>`;
 const options = (values, current) => values.map(value => option(value, current)).join('');
 const pill = (text, tone = 'neutral') => `<span class="pill ${tone}">${escape(text)}</span>`;
-const prettify = value => escape(value || 'Not recorded');
 
 function visibleJobs() {
   const term = query.trim().toLowerCase();
-  return state.jobs.filter(job => (filter === 'All roles' || job.stage === filter)
+  return state.jobs.filter(job => (filter === 'All jobs' || job.stage === filter)
     && (!term || `${job.role} ${job.company} ${job.location}`.toLowerCase().includes(term)));
 }
 
@@ -73,46 +74,41 @@ function navButton(id, label) {
 function render() {
   root.innerHTML = `
     <div class="layout">
+      <a class="skip-link" href="#main-content">Skip to content</a>
       <header class="masthead"><div class="masthead-inner">
-        <button class="brand" data-view="jobs" aria-label="Job Search Fieldbook home"><span class="brand-mark" aria-hidden="true"></span><span>Fieldbook</span></button>
+        <button class="brand" data-view="discover" aria-label="Fieldbook home"><span class="brand-mark" aria-hidden="true"></span><span>Fieldbook</span></button>
         <nav aria-label="Workspace" class="navigation">
           ${navButton('discover', 'Find jobs')}
-          ${navButton('jobs', 'Vacancies')}
-          ${navButton('profile', 'My profile')}
+          ${navButton('jobs', 'Tracker')}
+          ${navButton('profile', 'Profile')}
         </nav>
-        <button class="nav-button export-button" data-action="export" ${state.jobs.length ? '' : 'disabled'}>${icon('export')}Export CSV</button>
       </div></header>
-      <main class="main" id="main-content">
-        ${mode === 'demo' ? '<div class="workspace-note"><span>Sample vacancies</span><button class="button text-button" data-action="personal">Start my fieldbook <span aria-hidden="true">→</span></button></div>' : ''}
+      <main class="main ${view === 'discover' ? 'find-main' : ''}${view === 'jobs' && mobileDetail ? ' tracker-detail' : ''}" id="main-content" tabindex="-1">
+        ${mode === 'demo' ? '<div class="workspace-note"><span>Example workspace</span><button class="button text-button" data-action="personal">Exit example</button></div>' : ''}
         ${view === 'jobs' ? jobsView() : view === 'discover' ? discoveryView() : profileView()}
-        ${mode === 'personal' ? '<footer class="workspace-footer">Saved in this browser</footer>' : ''}
+        ${mode === 'personal' && view !== 'discover' ? '<footer class="workspace-footer">Your tracker and profile are stored in this browser.</footer>' : ''}
       </main>
     </div>`;
 }
 
 function discoveryView() {
-  const role = searchRole || state.profile.roles.split(',')[0].trim() || 'Business Intelligence Engineer';
+  const role = searchRole || state.profile.roles.split(',')[0].trim();
   const city = searchCity || state.profile.location || 'Berlin';
-  return `<header class="page-heading"><div><h1>Find jobs</h1><p>Berlin · Full-time · English</p></div><button class="button secondary" data-action="add">${icon('plus')} Add vacancy</button></header>
-    <section class="profile-panel live-panel" aria-labelledby="live-heading">
-      <div class="section-line"><div><h2 id="live-heading">Live employer listings</h2><p class="muted">Greenhouse, SmartRecruiters, and Personio</p></div><button class="button primary" data-action="refresh-live" ${liveLoading ? 'disabled' : ''}>${liveLoading ? 'Checking feeds…' : 'Refresh jobs'}</button></div>
-      <div class="live-filters"><label class="field">Filter live roles<input id="live-query" type="search" value="${escape(liveQuery)}" placeholder="Job title or company"></label><label class="live-option"><input id="live-unconfirmed" type="checkbox" ${includeUnconfirmed ? 'checked' : ''}> Include English ads with working language unstated</label></div>
+  return `<header class="page-heading"><div><h1>Find jobs</h1><p>Full-time Berlin jobs from ${feeds.length} employers, screened for English</p></div><button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></header>
+    <section class="live-panel" aria-labelledby="live-heading">
+      <div class="section-line"><h2 id="live-heading">Employer listings</h2><button class="button secondary" data-action="refresh-live" aria-disabled="${liveLoading}">${liveLoading ? 'Checking employers…' : 'Refresh listings'}</button></div>
+      <div class="live-filters"><label class="field">Job title or company<input id="live-query" type="search" value="${escape(liveQuery)}" placeholder="e.g. data analyst"></label><label class="live-option"><input id="live-unconfirmed" type="checkbox" ${includeUnconfirmed ? 'checked' : ''}> Include English postings with unclear working language</label></div>
       <div id="live-status" role="status" aria-live="polite">${liveStatus()}</div>
       <div id="live-list">${liveList()}</div>
-      <details class="feed-checks"><summary>Employer feed status</summary>${feeds.map(feed => { const update = liveCache[feed.key]; return `<div><span>${escape(feed.company)} · ${escape(feed.ats)}</span><strong>${update?.error ? 'Unavailable' : update?.partial ? 'Partially checked' : update?.checkedAt ? 'Checked' : 'Not checked'}</strong></div>`; }).join('')}</details>
+      <details class="feed-checks"><summary>Employers checked</summary>${feeds.map(feed => { const update = liveCache[feed.key]; return `<div><span>${escape(feed.company)}</span><strong>${update?.error ? 'Unavailable' : !currentFeed(update) ? 'Not checked recently' : update.partial ? 'Partially checked' : 'Checked'}</strong></div>`; }).join('')}</details>
     </section>
     <div class="discovery-layout">
-      <section class="profile-panel"><h2>Search</h2><form id="search-form" class="two">
+      <section class="profile-panel"><h2>Search other job sites</h2><form id="search-form" class="two">
         <label class="field">Job title<input name="role" value="${escape(role)}" required></label>
         <label class="field">City<input name="city" value="${escape(city)}" required></label>
-        <button type="submit" class="button primary">Update searches</button>
+        <button type="submit" class="button secondary">Update search links</button>
       </form>
       <div class="source-list">${searchSources(role, city).map(item => `<a href="${escape(item.url)}" target="_blank" rel="noopener noreferrer"><span><strong>${escape(item.name)}</strong><small>${escape(item.detail)}</small></span>${icon('arrow')}</a>`).join('')}</div></section>
-      <section class="profile-panel"><h2>Save a posting</h2><form id="capture-form">
-        <label class="field">Original posting URL<input name="url" type="url" placeholder="https://…" required></label>
-        <label class="field">Job description<textarea name="posting" rows="8" placeholder="Paste the description or requirements."></textarea></label>
-        <button type="submit" class="button primary">Review and save</button>
-      </form></section>
     </div>`;
 }
 
@@ -130,32 +126,61 @@ function liveStatus() {
   const checked = entries.filter(currentFeed).length;
   const unavailable = entries.filter(entry => entry.error).length;
   const partial = entries.filter(entry => entry.partial && currentFeed(entry)).length;
-  if (liveLoading) return '<p class="muted">Fetching employer listings…</p>';
-  if (!entries.length) return '<p class="muted">Refresh to check the employer feeds.</p>';
+  if (liveLoading || !entries.length) return `<p class="muted">Checking ${feeds.length} employers…</p>`;
+  if (!checked) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
   const count = liveCandidates(liveRows(), includeUnconfirmed, liveQuery).length;
-  return `<p class="muted">${count} ${count === 1 ? 'role' : 'roles'} · ${checked}/${feeds.length} feeds checked in the last hour${partial ? ` · ${partial} partial` : ''}${unavailable ? ` · ${unavailable} unavailable` : ''}</p>`;
+  return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'} · ${checked} of ${feeds.length} employers checked in the last hour${partial ? ` · ${partial} partially checked` : ''}${unavailable ? ` · ${unavailable} unavailable` : ''}</p>`;
+}
+
+function formatPosted(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) || !value ? '' : new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/Berlin' }).format(date);
+}
+
+function openTrackerButton(job) {
+  return `<button class="button secondary" data-open-saved="${escape(job.id)}">View in tracker</button>`;
 }
 
 function liveList() {
   const roles = liveCandidates(liveRows(), includeUnconfirmed, liveQuery);
   const saved = mode === 'personal' ? state.jobs : (read('personal', { jobs: [] }).jobs ?? []);
+  if (!roles.length) {
+    if (liveLoading || !Object.keys(liveCache).length) return '';
+    if (!Object.values(liveCache).some(currentFeed)) return '';
+    if (!liveRows().length) return '<p class="list-message">No matching jobs from the employers checked.</p>';
+    return `<p class="list-message">${liveQuery.trim() ? 'No jobs match your search. Try a broader title or clear the search.' : 'No jobs match these filters. Try including postings with unclear working language.'}</p>`;
+  }
   return roles.map(job => {
     const alreadySaved = findDuplicate(saved, job);
-    return `<article class="live-row"><div><h3>${escape(job.role)}</h3><p>${escape(job.company)} · ${escape(job.ats)} · Berlin</p><p>${escape(languageLabels[job.languageEvidence])}${job.salaryMax ? ` · ${escape(salaryLabel(job))}` : ''}</p></div>
-      <div class="live-actions"><a class="button secondary" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Posting ${icon('arrow')}</a><button class="button ${alreadySaved ? 'secondary' : 'primary'}" data-save-live="${escape(job.feedId)}" ${alreadySaved ? 'disabled' : ''}>${alreadySaved ? 'Saved' : 'Save role'}</button></div></article>`;
+    const preview = (job.mustHaves || job.posting || '').slice(0, 550);
+    const posted = formatPosted(job.published);
+    return `<article class="live-row"><div class="live-result"><p class="result-company">${escape(job.company)} · Berlin${job.arrangement !== 'Unspecified' ? ` · ${escape(job.arrangement)}` : ''}</p><h3>${escape(job.role)}</h3><p>${escape(languageLabels[job.languageEvidence])} <span aria-hidden="true">·</span> ${escape(job.salaryMax ? salaryLabel(job) : 'Salary not listed')}</p>
+      <div class="preview-line">${preview ? `<details class="posting-preview"><summary>Preview posting</summary><p class="paragraph">${escape(preview)}${preview.length === 550 ? '…' : ''}</p></details>` : ''}<span class="posting-date">${posted ? `Posted ${escape(posted)}` : 'Posting date unavailable'}</span></div></div>
+      <div class="live-actions"><a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('arrow')}</a>${alreadySaved ? openTrackerButton(alreadySaved) : `<button class="button secondary" data-save-live="${escape(job.feedId)}">Save job</button>`}</div></article>`;
   }).join('');
 }
 
 async function updateLiveFeeds() {
   if (liveLoading) return;
   liveLoading = true;
-  render();
+  const refresh = root.querySelector('[data-action="refresh-live"]');
+  refresh?.setAttribute('aria-disabled', 'true');
+  if (refresh) refresh.textContent = 'Checking employers…';
+  root.querySelector('#live-status').innerHTML = liveStatus();
   const results = await refreshLiveFeeds();
   liveCache = Object.fromEntries(results.map(result => [result.key, result]));
   try { localStorage.setItem(`${storage}.live-feeds`, JSON.stringify(liveCache)); }
-  catch { toast('Live results could not be cached in this browser.'); }
+  catch { toast('This browser couldn’t keep a copy of the listings.'); }
   liveLoading = false;
-  if (view === 'discover') render();
+  if (view === 'discover') {
+    const active = document.activeElement;
+    const input = active?.id;
+    const selection = input === 'live-query' ? [active.selectionStart, active.selectionEnd] : null;
+    render();
+    const focus = input ? document.getElementById(input) : active === refresh ? root.querySelector('[data-action="refresh-live"]') : null;
+    focus?.focus({ preventScroll: true });
+    if (selection && focus) focus.setSelectionRange(...selection);
+  }
 }
 
 function showLiveFilterResults() {
@@ -165,18 +190,18 @@ function showLiveFilterResults() {
 
 function saveLiveRole(feedId) {
   const job = liveRows().find(role => role.feedId === feedId);
-  if (!job) return toast('Refresh to verify this posting again.');
+  if (!job) return toast('Refresh listings before saving this job.');
   if (mode === 'demo') { mode = 'personal'; state = loadWorkspace(); }
   const existing = findDuplicate(state.jobs, job);
   if (existing) { toast('This role is already saved.'); return; }
   const saved = { ...job, id: crypto.randomUUID(), stage: 'Saved' };
   state.jobs = [saved, ...state.jobs];
   selected = saved.id;
-  filter = 'All roles';
+  filter = 'All jobs';
   query = '';
   panel = 'overview';
   persist('Role saved to your job tracker');
-  render();
+  return saved;
 }
 
 function jobsView() {
@@ -184,23 +209,23 @@ function jobsView() {
   return `
     <header class="page-heading">
       <div><h1>Job tracker</h1>${searchFocus ? `<p>${escape(searchFocus)}</p>` : ''}</div>
-      <button class="button primary" data-action="add">${icon('plus')} Add vacancy</button>
+      <div class="form-actions">${state.jobs.length ? '<button class="button text-button" data-action="export">Export CSV</button>' : ''}<button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></div>
     </header>
-    <nav class="pipeline" aria-label="Filter by application stage">${['All roles', ...stages].map(stage => `<button data-stage-filter="${stage}" class="pipeline-stage ${filter === stage ? 'selected' : ''}" aria-pressed="${filter === stage}"><span>${stage}</span><strong>${stage === 'All roles' ? state.jobs.length : state.jobs.filter(job => job.stage === stage).length}</strong></button>`).join('')}</nav>
-    <div class="workbench">
+    <nav class="pipeline" aria-label="Filter by application stage">${['All jobs', ...stages].map(stage => `<button data-stage-filter="${stage}" class="pipeline-stage ${filter === stage ? 'selected' : ''}" aria-pressed="${filter === stage}"><span>${stage}</span><strong>${stage === 'All jobs' ? state.jobs.length : state.jobs.filter(job => job.stage === stage).length}</strong></button>`).join('')}</nav>
+    <div class="workbench${state.jobs.length ? ' has-jobs' : ''}${mobileDetail ? ' showing-detail' : ''}">
       <section class="list-panel" aria-labelledby="shortlist-heading">
-        <header class="list-header"><h2 id="shortlist-heading">Saved roles</h2>
-          <label class="search"><input id="job-search" type="search" placeholder="Find a saved role" aria-label="Search vacancies" value="${escape(query)}"></label>
+        <header class="list-header"><h2 id="shortlist-heading">Saved jobs</h2>
+          <label class="search"><input id="job-search" type="search" placeholder="Find a saved role" aria-label="Search saved jobs" value="${escape(query)}"></label>
         </header>
         <div id="job-list">${listItems()}</div>
       </section>
-      <section id="job-detail" class="detail-panel" aria-label="Vacancy details">${detailView()}</section>
+      <section id="job-detail" class="detail-panel" aria-label="Job details"><button class="button text-button back-to-list" data-action="back-to-list">← Back to tracker</button><div id="role-detail">${detailView()}</div></section>
     </div>`;
 }
 
 function listItems() {
   const jobs = visibleJobs();
-  if (!jobs.length) return `<p class="empty-list">${state.jobs.length ? 'No vacancies match these filters.' : 'Add a vacancy to start your shortlist.'}</p>`;
+  if (!jobs.length) return `<p class="empty-list">${state.jobs.length ? 'No saved jobs match these filters.' : 'Jobs you save will appear here.'}</p>`;
   return jobs.map(job => {
     const pay = payCheck(job, state.profile);
     return `<button class="job-card ${job.id === selected ? 'selected' : ''}" data-job="${escape(job.id)}" aria-pressed="${job.id === selected}">
@@ -212,33 +237,41 @@ function listItems() {
 
 function detailView() {
   const job = state.jobs.find(item => item.id === selected && visibleJobs().includes(item));
-  if (!job) return `<div class="detail-empty"><span class="empty-mark">${icon('book')}</span><h2>${state.jobs.length ? 'Choose a vacancy' : 'Your first vacancy'}</h2><p>${state.jobs.length ? 'Select a role to review pay, fit, and next steps.' : 'Save a role you’re considering. Keep the posting, pay details, and application together.'}</p>${state.jobs.length ? '' : '<button class="button primary" data-action="add">Add a vacancy</button>'}</div>`;
+  if (!job) return `<div class="detail-empty"><h2>${state.jobs.length ? 'No jobs to review' : 'Start with a job you’d consider'}</h2>${state.jobs.length ? '' : '<div class="form-actions"><button class="button primary" data-view="discover">Find jobs</button><button class="button text-button" data-action="demo">Explore an example</button></div>'}</div>`;
   const tabs = [['overview', 'Overview'], ['application', 'Application'], ['interview', 'Interview prep']];
   const source = sourceUrl(job.url);
   return `
-    <header class="role-header"><div class="role-top"><span class="company-name">${escape(job.company)}</span><div class="role-actions">${source ? `<a class="button secondary" href="${escape(source)}" target="_blank" rel="noopener noreferrer">Original posting ${icon('arrow')}</a>` : ''}<button class="button secondary" data-action="edit">Edit vacancy</button></div></div>
-      <div class="role-title"><h2>${escape(job.role)}</h2>${pill(job.stage, job.stage === 'Interview' ? 'lilac' : 'green')}</div>
+    <header class="role-header"><div class="role-top"><span class="company-name">${escape(job.company)}</span><div class="role-actions">${source ? `<a class="button secondary" href="${escape(source)}" target="_blank" rel="noopener noreferrer">Original posting ${icon('arrow')}</a>` : ''}<button class="button secondary" data-action="edit">Edit job</button></div></div>
+      <div class="role-title"><h2 tabindex="-1">${escape(job.role)}</h2>${pill(job.stage, 'green')}</div>
       <p class="role-meta">${escape(job.location)}${job.arrangement && job.arrangement !== 'Unspecified' ? ` <span>·</span> ${escape(job.arrangement)}` : ''}</p>
     </header>
-    <nav class="tabs" aria-label="Vacancy sections">${tabs.map(([id, label]) => `<button class="tab ${panel === id ? 'active' : ''}" data-panel="${id}"${panel === id ? ' aria-current="true"' : ''}>${label}</button>`).join('')}</nav>
+    <nav class="tabs" aria-label="Job sections">${tabs.map(([id, label]) => `<button class="tab ${panel === id ? 'active' : ''}" data-panel="${id}"${panel === id ? ' aria-current="true"' : ''}>${label}</button>`).join('')}</nav>
     ${panel === 'overview' ? overview(job) : panel === 'application' ? application(job) : interview(job)}`;
 }
 
 function overview(job) {
   const pay = payCheck(job, state.profile);
+  const checks = screeningChecks(job, state.profile).slice(1);
+  const next = {
+    Saved: ['application', 'Draft CV bullets'],
+    Shortlisted: ['application', 'Continue application'],
+    Applied: ['interview', 'Prepare for an interview'],
+    Interview: ['interview', 'Practise interview answers'],
+  }[job.stage];
   return `<div class="detail-body">
     <section class="screening" aria-labelledby="screening-title"><div class="section-line"><h3 id="screening-title">Before you apply</h3>${pill(pay.text, pay.tone)}</div>
       <div class="fact-grid">
         <div><span>Compensation</span><strong>${escape(salaryLabel(job))}</strong><small>${escape(job.salaryType)}${job.salaryType !== 'Unknown' && job.salaryBasis !== 'Unspecified' ? ` · ${escape(job.salaryBasis)}` : ''}</small>${sourceUrl(job.salaryUrl) ? `<a class="source-link" href="${escape(sourceUrl(job.salaryUrl))}" target="_blank" rel="noopener noreferrer">Pay source ${icon('arrow')}</a>` : ''}</div>
-        <div><span>Working language</span><strong>${prettify(job.language)}</strong><small>${escape(job.employment)}</small></div>
-        <div><span>Posting status</span><strong>${escape(job.open)}</strong><small>${job.checked ? `Checked ${escape(job.checked)}` : 'No date recorded'}</small></div>
+        <div><span>${job.languageEvidence ? 'Language evidence' : 'Working language'}</span><strong>${escape(languageLabels[job.languageEvidence] || job.language || 'Unclear')}</strong><small>${escape(job.employment)}</small></div>
+        <div><span>Posting status</span><strong>${escape(job.feedId && ['Verified open', 'Listed by employer'].includes(job.open) ? 'Seen in employer feed' : job.open)}</strong><small>${job.checked ? `Checked ${escape(job.checked)}` : 'No date recorded'}</small></div>
       </div>
+      ${checks.length ? `<div class="screening-flags">${checks.map(check => pill(check.text, check.tone)).join('')}</div>` : ''}
     </section>
-    <section class="subsection"><h3>Must-haves</h3><p class="paragraph">${prettify(job.mustHaves)}</p></section>
+    ${next && job.open !== 'Closed' ? `<div class="next-action"><div><strong>Next step</strong><p>${next[0] === 'interview' ? 'Rehearse an example from the CV you used.' : pay.tone === 'red' ? 'The listed salary is below your minimum.' : checks.length ? 'Check the flagged details before spending time on your CV.' : pay.text === 'Ask for pay range' ? 'If salary is a deal-breaker, ask for the range before tailoring your CV.' : 'Match your experience to the role.'}</p></div><button class="button ${pay.tone === 'red' && next[0] === 'application' ? 'secondary' : 'primary'}" data-panel="${next[0]}">${next[1]}</button></div>` : ''}
+    <section class="subsection"><h3>Requirements from the posting</h3><p class="paragraph">${escape(job.mustHaves || 'No requirements section available. Read the posting to check what the employer asks for.')}</p></section>
     ${job.posting ? `<details class="subsection"><summary>Saved job description</summary><p class="paragraph">${escape(job.posting)}</p></details>` : ''}
     <form id="decision-form" class="subsection">
       <div class="section-line"><h3>Your decision</h3><label class="inline-label">Stage<select name="stage">${options(stages, job.stage)}</select></label></div>
-      ${screeningChecks(job, state.profile).slice(1).map(check => pill(check.text, check.tone)).join(' ')}
       <label class="field">Decision note<textarea name="note" rows="3" placeholder="Why pursue, clarify, or pass?">${escape(job.note)}</textarea></label>
       <button type="submit" class="button secondary">Save decision</button>
     </form>
@@ -247,30 +280,59 @@ function overview(job) {
 
 function application(job) {
   const evidence = state.profile.achievements;
+  const posting = sourceUrl(job.url);
   return `<div class="detail-body">
     <form id="application-form" class="application-grid">
-      <div class="application-reference"><h3>What the job asks for</h3><p class="paragraph">${prettify(job.mustHaves)}</p>
-        ${job.posting ? `<details><summary>Read the saved description</summary><p class="paragraph">${escape(job.posting)}</p></details>` : ''}
-        ${evidence.length ? `<fieldset class="evidence"><legend>CV evidence</legend>${evidence.map(item => `<label><input type="checkbox" name="evidence" value="${escape(item.id)}" ${(job.evidence ?? []).includes(item.id) ? 'checked' : ''}><span>${escape(item.text)}</span></label>`).join('')}</fieldset><button type="button" class="button secondary" data-action="draft">Use selected evidence</button>` : '<button type="button" class="button secondary" data-view="profile">Add evidence to your profile</button>'}
+      <div class="application-reference"><h3>Match one requirement</h3>
+        ${job.mustHaves || job.posting ? `<details><summary>Read the requirements</summary><p class="paragraph">${escape(job.mustHaves || job.posting)}</p></details>` : '<p class="muted">Check the employer posting for the requirements.</p>'}
+        <label class="field">Requirement from the posting<input name="requirement" maxlength="240" value="${escape(job.requirement)}" placeholder="e.g. Build reliable SQL models"></label>
+        <label class="field">Your relevant achievement<select name="proof"><option value="">Choose one achievement</option>${evidence.map(item => `<option value="${escape(item.id)}"${job.proof === item.id ? ' selected' : ''}>${escape(item.text)}</option>`).join('')}<option value="gap"${job.proof === 'gap' ? ' selected' : ''}>I have no direct evidence</option></select></label>
+        <p id="proof-hint" class="muted">${job.proof === 'gap' ? 'Describe related experience honestly, or leave this requirement out of your CV.' : 'Choose work you can explain in an interview.'}</p>
+        <button type="button" class="button text-button" data-action="draft" ${job.proof && job.proof !== 'gap' ? '' : 'hidden'}>Insert achievement</button>
+        <details${evidence.length ? '' : ' open'}><summary>Add a reusable achievement</summary><label class="field">New achievement<textarea data-new-proof rows="2" maxlength="1000"></textarea></label><button type="button" class="button secondary" data-action="add-proof">Save and select achievement</button></details>
       </div>
-      <div><label class="field draft-field">Application draft<textarea name="application" rows="12" placeholder="Write your tailored bullets and notes here.">${escape(job.application)}</textarea></label>
-        <div class="form-actions"><button type="submit" class="button primary">Save draft</button><button type="button" class="button secondary" data-action="copy">Copy draft</button></div>
+      <div class="draft-editor"><h3>Draft your CV bullets</h3><p class="muted">Show what you did, how you did it, and what changed.</p>
+        <label class="field">CV draft<textarea name="application" rows="6" placeholder="Lead with evidence for the most important requirement.">${escape(job.application)}</textarea></label>
+        <details><summary>See a worked example</summary><p class="paragraph"><strong>Requirement</strong> Build reliable SQL models.<br><strong>Experience</strong> Used SQL models and data checks to automate weekly sales reporting. Reconciliation went from two hours to 30 minutes.<br><strong>CV bullet</strong> Built SQL models and data checks for weekly sales reports, cutting reconciliation from two hours to 30 minutes.</p></details>
+        <label class="practice-check"><input type="checkbox" name="claimChecked"${job.claimChecked ? ' checked' : ''}> I can back up every claim.</label>
+        <div class="form-actions"><button type="button" class="button secondary" data-action="copy">Copy draft</button><span class="saved-local">Drafts are stored in this browser</span></div>
       </div>
     </form>
-    <form id="submitted-form" class="subsection"><h3>Version sent</h3><label class="field">Paste the CV text or notes on the version you submitted<textarea name="submitted" rows="4">${escape(job.submitted)}</textarea></label><div class="form-actions"><button type="submit" class="button secondary">Save version sent</button>${job.application ? '<button type="button" class="button secondary" data-action="use-draft">Use saved draft</button>' : ''}</div></form>
+    <form id="submitted-form" class="subsection"><h3>Apply on the employer’s site</h3>
+      ${posting ? `<p class="muted">After you submit, mark the job as applied here.</p><a class="button primary" href="${escape(posting)}" target="_blank" rel="noopener noreferrer">Open employer posting ${icon('arrow')}</a>` : '<p class="muted">Add a link to the employer posting in Edit job.</p>'}
+      <label class="field">CV version sent<textarea name="submitted" rows="3" placeholder="Add the filename or paste the CV text you sent.">${escape(job.submitted)}</textarea></label>
+      <div class="form-actions">${['Saved', 'Shortlisted'].includes(job.stage) ? '<button type="button" class="button secondary" data-action="mark-applied">Mark as applied</button>' : ''}</div></form>
   </div>`;
 }
 
 function interview(job) {
-  return `<div class="detail-body"><div class="application-grid"><div class="application-reference"><h3>What to prepare</h3><p class="paragraph">${prettify(job.mustHaves)}</p>
-    ${job.submitted ? `<details open><summary>CV version sent</summary><p class="paragraph">${escape(job.submitted)}</p></details>` : '<p class="muted">Save the version you sent in Application to see it here.</p>'}
+  const proof = state.profile.achievements.find(item => item.id === job.proof);
+  return `<div class="detail-body"><div class="application-grid"><div class="application-reference"><h3>Rehearse one example</h3>
+    ${job.requirement ? `<p class="paragraph"><strong>Requirement</strong><br>${escape(job.requirement)}</p>` : '<button class="button text-button" data-panel="application">Choose a requirement in Application</button>'}
+    ${proof ? `<p class="paragraph"><strong>Your evidence</strong><br>${escape(proof.text)}</p>` : ''}
+    ${job.proof === 'gap' ? '<p class="muted">Practise how you’ll explain your related experience and what you still need to learn.</p>' : ''}
+    <ol class="rehearsal-prompts"><li>When did you handle something similar?</li><li>What did you do yourself, and how did you know it worked?</li><li>What would you do differently in this role?</li></ol>
+    <details><summary>Structure a 90-second answer</summary><p class="paragraph">Set the scene briefly, explain what you did, then describe the result and how you measured it.</p></details>
+    ${job.submitted ? `<details><summary>CV version sent</summary><p class="paragraph">${escape(job.submitted)}</p></details>` : ''}
     </div>
-    <form id="interview-form"><h3>Interview plan</h3><div class="two"><label class="field">Round<select name="round">${options(['Unspecified', 'Recruiter screen', 'Hiring manager', 'Technical', 'Final'], job.round)}</select></label><label class="field">Date<input type="date" name="interviewDate" value="${escape(job.interviewDate)}"></label></div>
-      <label class="field">Stage and prep notes<textarea name="interview" rows="5" placeholder="Recruiter instructions, examples to rehearse, or exercise links.">${escape(job.interview)}</textarea></label>
-      <label class="field">Questions to ask<textarea name="interviewQuestions" rows="3" placeholder="What do you still need to learn about this role?">${escape(job.interviewQuestions)}</textarea></label>
-      <button type="submit" class="button primary">Save prep notes</button>
+    <form id="interview-form"><h3>Interview plan</h3><div class="two"><div class="field"><label for="interview-round">Round</label><select id="interview-round" name="round">${options(['Unspecified', 'Recruiter screen', 'Hiring manager', 'Technical', 'Final'], job.round)}</select></div><label class="field">Date<input type="date" name="interviewDate" value="${escape(job.interviewDate)}"></label></div>
+      <p class="muted" id="round-prompt">${escape(roundPrompt(job.round))}</p>
+      <label class="field">Your practice answer<textarea name="interview" rows="4" placeholder="Write the points you want to say aloud.">${escape(job.interview)}</textarea></label>
+      <p class="muted" id="rehearsal-check">Say it aloud. Did you explain what you did yourself, give a result you can support, and connect it to the requirement?</p>
+      <label class="field">Practice status<select name="rehearsal" aria-describedby="rehearsal-check">${options(['To practise', 'Needs another pass', 'Rehearsed'], job.rehearsal)}</select></label>
+      <label class="field">Questions for the interviewer<textarea name="interviewQuestions" rows="3" placeholder="What do you still need to learn about the role?">${escape(job.interviewQuestions)}</textarea></label>
+      <div class="form-actions">${['Saved', 'Shortlisted', 'Applied'].includes(job.stage) ? '<button type="button" class="button secondary" data-action="mark-interview">Mark interview scheduled</button>' : ''}<span class="saved-local">Notes are stored in this browser</span></div>
     </form></div>
   </div>`;
+}
+
+function roundPrompt(round) {
+  return {
+    'Recruiter screen': 'Practise why this role interests you. Prepare to discuss your availability and salary range.',
+    'Hiring manager': 'Explain a decision you owned and how it helped your team.',
+    Technical: 'Explain a trade-off you made and how you checked the result.',
+    Final: 'Explain why you want this role and what you would prioritise first.',
+  }[round] ?? '';
 }
 
 function profileView() {
@@ -290,29 +352,31 @@ function profileView() {
 
 function showJobForm(job = {}) {
   const input = (name, label, type = 'text', attrs = '') => `<label class="field">${label}<input name="${name}" type="${type}" value="${escape(job[name])}" ${attrs}></label>`;
-  dialog.innerHTML = `<form id="job-form"><div class="dialog-header"><h2 id="dialog-title">${job.id ? 'Edit vacancy' : 'Add vacancy'}</h2><button class="button icon-button" type="button" data-action="cancel" aria-label="Close">${icon('close')}</button></div>
+  dialog.innerHTML = `<form id="job-form"><div class="dialog-header"><h2 id="dialog-title">${job.id ? 'Edit job' : 'Add a posting'}</h2><button class="button icon-button" type="button" data-action="cancel" aria-label="Close">${icon('close')}</button></div>
     <input type="hidden" name="id" value="${escape(job.id)}">
     <div class="dialog-body">
       <div class="two">${input('role', 'Job title', 'text', 'required maxlength="120"')}${input('company', 'Company', 'text', 'required maxlength="100"')}</div>
       ${input('url', 'Original posting URL', 'url')}
       <div class="two">${input('location', 'Location', 'text', 'required')}${input('language', 'Working language')}</div>
       <div class="two"><label class="field">Work arrangement<select name="arrangement">${options(['Unspecified', 'Hybrid', 'On-site', 'Remote from Germany'], job.arrangement)}</select></label><label class="field">Employment type<select name="employment">${options(['Full-time', 'Part-time', 'Contract', 'Unspecified'], job.employment)}</select></label></div>
-      <div class="two"><label class="field">Posting status<select name="open">${options(['Unchecked', 'Verified open', 'Closed'], job.open)}</select></label>${input('checked', 'Date checked', 'date')}</div>
+      <div class="two"><label class="field">Posting status<select name="open">${options(['Unchecked', 'Listed by employer', 'Verified open', 'Closed'], job.open === 'Verified open' && job.feedId ? 'Listed by employer' : job.open)}</select></label>${input('checked', 'Date checked', 'date')}</div>
       <div class="two"><label class="field">Pay evidence<select name="salaryType">${options(salaryTypes, job.salaryType)}</select></label><label class="field">Pay basis<select name="salaryBasis">${options(salaryBases, job.salaryBasis)}</select></label></div>
       <div class="two">${input('salaryMin', 'Annual pay from (€)', 'number', 'min="1" step="1"')}${input('salaryMax', 'Annual pay to (€)', 'number', 'min="1" step="1"')}</div>
       ${input('salaryUrl', 'Pay evidence URL', 'url')}
       <label class="field">Must-haves<textarea name="mustHaves" rows="3">${escape(job.mustHaves)}</textarea></label>
       <label class="field">Job description<textarea name="posting" rows="4" maxlength="40000">${escape(job.posting)}</textarea></label>
       <p id="form-error" class="form-error" role="alert"></p>
-    </div><div class="dialog-footer"><button class="button secondary" type="button" data-action="cancel">Cancel</button><button class="button primary" type="submit">Save vacancy</button></div></form>`;
+    </div><div class="dialog-footer"><button class="button secondary" type="button" data-action="cancel">Cancel</button><button class="button primary" type="submit">Save job</button></div></form>`;
   dialog.showModal();
 }
 
 function updateSelected(changes, message) {
   state.jobs = state.jobs.map(job => job.id === selected ? { ...job, ...changes } : job);
-  if (filter !== 'All roles' && changes.stage && changes.stage !== filter) filter = 'All roles';
+  if (filter !== 'All jobs' && changes.stage && changes.stage !== filter) filter = 'All jobs';
   persist(message);
+  const formId = document.activeElement?.closest('form')?.id;
   render();
+  if (formId) root.querySelector(`#${formId} button[type="submit"]`)?.focus({ preventScroll: true });
 }
 
 function saveJob(form) {
@@ -323,6 +387,7 @@ function saveJob(form) {
   const min = Number(input.salaryMin || input.salaryMax) || null;
   const max = Number(input.salaryMax || input.salaryMin) || null;
   if (input.salaryType !== 'Unknown' && (!min || !max || min > max)) return problem('Enter a valid pay amount or range.');
+  if (mode === 'demo' && !input.id) { mode = 'personal'; state = loadWorkspace(); }
   const current = state.jobs.find(job => job.id === input.id);
   const job = { ...current, ...input, id: current?.id ?? crypto.randomUUID(), stage: current?.stage ?? 'Saved', salaryMin: input.salaryType === 'Unknown' ? null : min, salaryMax: input.salaryType === 'Unknown' ? null : max };
   const duplicate = findDuplicate(state.jobs, job);
@@ -330,13 +395,19 @@ function saveJob(form) {
   state.jobs = current ? state.jobs.map(item => item.id === job.id ? job : item) : [job, ...state.jobs];
   selected = job.id;
   view = 'jobs';
+  mobileDetail = true;
   panel = 'overview';
-  filter = 'All roles';
+  filter = 'All jobs';
   query = '';
   dialog.close();
-  persist('Vacancy saved');
+  persist('Job saved');
   render();
-  root.querySelector(`[data-job="${CSS.escape(job.id)}"]`)?.focus();
+  focusSelectedJob();
+}
+
+function focusSelectedJob() {
+  const target = narrowScreen.matches ? root.querySelector('.role-title h2') : root.querySelector(`[data-job="${CSS.escape(selected ?? '')}"]`);
+  target?.focus({ preventScroll: !narrowScreen.matches });
 }
 
 function exportCsv() {
@@ -352,45 +423,110 @@ function exportCsv() {
 document.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button) return;
-  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive } = button.dataset;
-  if (nextView) { view = nextView; render(); return; }
-  if (saveLive) { saveLiveRole(saveLive); return; }
+  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved } = button.dataset;
+  if (nextView) {
+    if (nextView === 'discover' && mode === 'demo') enterWorkspace('personal');
+    view = nextView;
+    mobileDetail = false;
+    render();
+    root.querySelector('h1')?.focus();
+    root.querySelector('#main-content').focus({ preventScroll: true });
+    if (view === 'discover' && !Object.values(liveCache).some(currentFeed)) updateLiveFeeds();
+    return;
+  }
+  if (saveLive) {
+    const saved = saveLiveRole(saveLive);
+    if (saved?.id) {
+      button.insertAdjacentHTML('afterend', openTrackerButton(saved));
+      button.nextElementSibling?.focus({ preventScroll: true });
+      button.remove();
+    }
+    return;
+  }
+  if (openSaved) {
+    enterWorkspace('personal');
+    view = 'jobs';
+    selected = openSaved;
+    mobileDetail = true;
+    render();
+    focusSelectedJob();
+    return;
+  }
   if (action === 'refresh-live') { await updateLiveFeeds(); return; }
   if (stageFilter) { filter = stageFilter; selectVisibleJob(); render(); root.querySelector(`[data-stage-filter="${stageFilter}"]`)?.focus(); return; }
-  if (job) { selected = job; panel = 'overview'; render(); root.querySelector(`[data-job="${CSS.escape(job)}"]`)?.focus(); return; }
-  if (nextPanel) { panel = nextPanel; render(); root.querySelector(`[data-panel="${nextPanel}"]`)?.focus(); return; }
+  if (job) { selected = job; panel = 'overview'; mobileDetail = true; render(); focusSelectedJob(); return; }
+  if (nextPanel) { panel = nextPanel; render(); root.querySelector(`.tab[data-panel="${nextPanel}"]`)?.focus(); return; }
   if (removeEvidence) {
     state.profile.achievements = state.profile.achievements.filter(item => item.id !== removeEvidence);
+    for (const savedJob of state.jobs) {
+      if (savedJob.proof !== removeEvidence) continue;
+      savedJob.proof = '';
+      if (savedJob.rehearsal === 'Rehearsed') savedJob.rehearsal = 'Needs another pass';
+    }
     persist('Achievement removed');
     render();
   }
   if (action === 'add' || action === 'edit') showJobForm(action === 'edit' ? state.jobs.find(item => item.id === selected) : {});
   if (action === 'cancel') dialog.close();
   if (action === 'export') exportCsv();
-  if (action === 'use-draft') {
-    const field = root.querySelector('#submitted-form textarea');
-    if (field.value.trim()) return toast('Clear the existing text before inserting the draft.');
-    field.value = state.jobs.find(item => item.id === selected).application;
-    field.focus();
+  if (action === 'mark-applied' || action === 'mark-interview') {
+    const applied = action === 'mark-applied';
+    updateSelected({ stage: applied ? 'Applied' : 'Interview' }, applied ? 'Marked as applied' : 'Interview marked as scheduled');
+    root.querySelector('.role-title h2')?.focus({ preventScroll: true });
   }
-  if (action === 'personal') {
-    mode = 'personal'; state = loadWorkspace(); selected = state.jobs[0]?.id; filter = 'All roles'; query = ''; panel = 'overview'; view = 'jobs'; persist(); render();
+  if (action === 'add-proof') {
+    const form = root.querySelector('#application-form');
+    const input = form.querySelector('[data-new-proof]');
+    const text = input.value.trim();
+    if (!text) { input.focus(); return toast('Enter an achievement first.'); }
+    const achievement = { id: crypto.randomUUID(), text };
+    state.profile.achievements.push(achievement);
+    const proof = form.elements.proof;
+    proof.add(new Option(text, achievement.id), proof.options[proof.options.length - 1]);
+    proof.value = achievement.id;
+    proof.dispatchEvent(new Event('input', { bubbles: true }));
+    input.value = '';
+    input.closest('details').open = false;
+    proof.focus();
+    toast('Achievement saved to your profile');
+  }
+  if (action === 'personal' || action === 'demo') {
+    enterWorkspace(action);
+    view = 'jobs';
+    render();
+    root.querySelector('#main-content').focus();
+  }
+  if (action === 'back-to-list') {
+    mobileDetail = false;
+    render();
+    root.querySelector(`[data-job="${CSS.escape(selected ?? '')}"]`)?.focus();
   }
   if (action === 'draft') {
     const form = root.querySelector('#application-form');
-    const ids = new FormData(form).getAll('evidence');
-    if (!ids.length) return toast('Select at least one achievement.');
-    const draft = draftFromEvidence(state.jobs.find(item => item.id === selected), state.profile, ids);
+    const proof = state.profile.achievements.find(item => item.id === form.elements.proof.value);
+    if (!proof) return toast('Choose an achievement to insert.');
     const field = form.elements.application;
-    field.value = field.value.trim() ? `${field.value.trim()}\n\n${draft}` : draft;
+    field.value = [field.value.trim(), proof.text].filter(Boolean).join('\n\n');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
     field.focus();
   }
   if (action === 'copy') {
     const field = root.querySelector('#application-form textarea');
+    if (!field.value.trim()) { field.focus(); return toast('Write a CV bullet first.'); }
     try { await navigator.clipboard.writeText(field.value); toast('Draft copied'); }
     catch { field.select(); toast('Draft selected. Use your keyboard to copy it.'); }
   }
 });
+
+function enterWorkspace(workspace) {
+  mode = workspace;
+  state = loadWorkspace();
+  selected = state.jobs[0]?.id;
+  filter = 'All jobs';
+  query = '';
+  panel = 'overview';
+  mobileDetail = false;
+}
 
 document.addEventListener('submit', event => {
   const form = event.target;
@@ -399,14 +535,8 @@ document.addEventListener('submit', event => {
   const value = name => String(data.get(name) ?? '').trim();
   switch (form.getAttribute('id')) {
     case 'search-form': searchRole = value('role'); searchCity = value('city'); render(); break;
-    case 'capture-form':
-      if (!sourceUrl(value('url'))) return toast('Use an HTTP or HTTPS posting link.');
-      showJobForm({ url: value('url'), posting: value('posting'), location: searchCity || state.profile.location || 'Berlin' }); break;
     case 'job-form': saveJob(form); break;
     case 'decision-form': updateSelected({ stage: value('stage'), note: value('note') }, 'Decision saved'); break;
-    case 'application-form': updateSelected({ application: value('application'), evidence: data.getAll('evidence') }, 'Draft saved'); break;
-    case 'submitted-form': updateSelected({ submitted: value('submitted') }, 'Version sent saved'); break;
-    case 'interview-form': updateSelected({ interview: value('interview'), round: value('round'), interviewDate: value('interviewDate'), interviewQuestions: value('interviewQuestions') }, 'Interview notes saved'); break;
     case 'profile-form':
       state.profile = { ...state.profile, roles: value('roles'), location: value('location'), language: value('language'), floor: Number(value('floor')), basis: value('basis') };
       persist('Preferences saved'); render(); break;
@@ -424,12 +554,36 @@ function selectVisibleJob() {
 function updateList() {
   selectVisibleJob();
   root.querySelector('#job-list').innerHTML = listItems();
-  root.querySelector('#job-detail').innerHTML = detailView();
+  root.querySelector('#role-detail').innerHTML = detailView();
 }
 
 root.addEventListener('input', event => {
   if (event.target.id === 'job-search') { query = event.target.value; updateList(); }
   if (event.target.id === 'live-query') { liveQuery = event.target.value; showLiveFilterResults(); }
+  const field = event.target;
+  const autoSaveForms = ['application-form', 'submitted-form', 'interview-form'];
+  const decisionNote = field.form?.id === 'decision-form' && field.name === 'note';
+  if ((!autoSaveForms.includes(field.form?.id) && !decisionNote) || !field.name) return;
+  const job = state.jobs.find(item => item.id === selected);
+  if (!job) return;
+  job[field.name] = field.type === 'checkbox' ? field.checked : field.value;
+  if (field.name === 'application') {
+    job.claimChecked = false;
+    field.form.elements.claimChecked.checked = false;
+  }
+  if (field.name === 'proof') {
+    root.querySelector('#proof-hint').textContent = field.value === 'gap'
+      ? 'Describe related experience honestly, or leave this requirement out of your CV.'
+      : 'Choose work you can explain in an interview.';
+    field.form.querySelector('[data-action="draft"]').hidden = !field.value || field.value === 'gap';
+  }
+  if (field.name === 'round') root.querySelector('#round-prompt').textContent = roundPrompt(field.value);
+  if (['requirement', 'proof', 'submitted', 'interview', 'round'].includes(field.name) && job.rehearsal === 'Rehearsed') {
+    job.rehearsal = 'Needs another pass';
+    const rehearsal = root.querySelector('[name="rehearsal"]');
+    if (rehearsal) rehearsal.value = job.rehearsal;
+  }
+  persist();
 });
 
 root.addEventListener('change', event => {
@@ -437,3 +591,4 @@ root.addEventListener('change', event => {
 });
 
 render();
+if (!Object.values(liveCache).some(currentFeed)) updateLiveFeeds();
