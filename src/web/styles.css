@@ -413,6 +413,85 @@ dialog .joined .field { min-height: 68px; }
 .cv-import.reviewing { width: min(1240px,96%); }
 .cv-import .import-preview { position: sticky; top: 76px; max-height: 65dvh; overflow: auto; }
 .cv-import .dialog-body { overflow-wrap: anywhere; }
+
+/* Preserve native scrolling and the platform picker on touch devices. */
+@media (pointer: fine) and (forced-colors: none) {
+  :root { scrollbar-color: var(--border) var(--surface-warm); }
+
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar { width: 14px; height: 14px; }
+    ::-webkit-scrollbar-track { background: var(--surface-warm); }
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid var(--surface-warm);
+      border-radius: 12px;
+      background: var(--border);
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--ink-muted); }
+    ::-webkit-scrollbar-corner { background: var(--surface-warm); }
+  }
+}
+
+.listing-body :is(ul, ol),
+.rehearsal-prompts,
+.cv-checks,
+.import-notes {
+  margin-block: 8px 16px;
+  padding-inline-start: 1.45em;
+}
+:is(.listing-body, .rehearsal-prompts, .cv-checks, .import-notes) li + li {
+  margin-block-start: 5px;
+}
+.listing-body ul, .cv-checks, .import-notes { list-style-type: "•  "; }
+:is(.listing-body, .rehearsal-prompts, .cv-checks, .import-notes) li::marker {
+  color: var(--link);
+  font-weight: 500;
+}
+
+@media (forced-colors: none) {
+  select:not([multiple], [size]) {
+    appearance: none;
+    padding-inline-end: 36px;
+    background-image:
+      linear-gradient(45deg, transparent 48%, var(--ink-muted) 50% 70%, transparent 72%),
+      linear-gradient(-45deg, transparent 48%, var(--ink-muted) 50% 70%, transparent 72%);
+    background-position: right 18px center, right 12px center;
+    background-size: 7px 7px;
+    background-repeat: no-repeat;
+  }
+  select:not([multiple], [size]):enabled:hover { background-color: var(--surface-warm); }
+}
+
+/* Style the option list where the browser supports customizable select. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  @media (pointer: fine) and (forced-colors: none) {
+    select:not([multiple], [size]), select:not([multiple], [size])::picker(select) {
+      appearance: base-select;
+    }
+    select:not([multiple], [size]) {
+      padding-inline-end: 12px;
+      background-image: none;
+    }
+    select::picker-icon { color: var(--ink-muted); }
+    select::picker(select) {
+      padding: 4px;
+      max-block-size: min(320px, 55dvh);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--page);
+      color: var(--ink);
+      box-shadow: 0 6px 20px #24130320;
+    }
+    select option {
+      min-height: 36px;
+      padding: 6px 9px;
+      border-radius: 3px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    select option:checked { background: var(--highlight); }
+    select option:is(:hover, :focus-visible) { background: var(--surface-warm); }
+  }
+}
 .cv-import .import-notes { padding: 12px 16px 12px 32px; border-left: 4px solid #ffc91f; background: #fffae9; }
 .cv-import input[type=file] { font-size: 16px; }
 .cv-import .dialog-footer { justify-content: space-between; }
