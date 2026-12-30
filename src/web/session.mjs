@@ -17,6 +17,7 @@ export function workspaceSelection(state) {
     letterJobId: '',
     letterOrigin: '',
     trackerSection: 'jobs',
+    trackerFiltersOpen: false,
     directoryOpen: false,
     trackerBackSection: 'jobs',
     masterCvInput: undefined,

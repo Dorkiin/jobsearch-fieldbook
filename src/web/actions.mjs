@@ -35,7 +35,7 @@ export function render(selector = '') {
   root.innerHTML = views().render();
   if (waiting) {
     dialog.close();
-    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
+    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-action=tracker-filters],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
   }
   if (selector) focusElement(selector);
 }
@@ -274,6 +274,11 @@ export async function click(event) {
   const button = event.target.closest('button');
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
+  if (action === 'tracker-filters') {
+    ui.trackerFiltersOpen = !ui.trackerFiltersOpen;
+    button.setAttribute('aria-expanded', String(ui.trackerFiltersOpen));
+    return;
+  }
   if (action === 'import-cv') {
     const profile = state.profile;
     const replacing = Boolean(ui.masterCvInput || profile.masterCv || profile.cv?.importSource || cvText(cvDocument(profile)));
@@ -321,7 +326,7 @@ export async function click(event) {
     ui.liveDetailOpen = Boolean(liveOption);
     showLiveFilterResults();
     const active = narrowScreen.matches && ui.liveDetailOpen
-      ? root.querySelector('.live-detail > h2') : root.querySelector('[data-live-option][aria-pressed="true"]');
+      ? root.querySelector('.live-detail > h2') : root.querySelector('[data-live-option][aria-current="true"]');
     if (narrowScreen.matches && ui.liveDetailOpen) {
       window.scrollTo(0, 0);
       return focusElement(active, { preventScroll: true });
@@ -417,7 +422,14 @@ function askImpact() {
   let revision = '';
   answer.addEventListener('input', () => {
     revision = draftImpactRevision(bullet, answer.value);
-    preview.textContent = revision || 'Add a measured result to preview the revision.';
+    if (revision) {
+      const addition = document.createElement('mark');
+      const startOfAnswer = revision.indexOf(' ', bullet.length) + 1;
+      addition.textContent = revision.slice(startOfAnswer);
+      preview.replaceChildren(revision.slice(0, startOfAnswer), addition);
+    } else {
+      preview.textContent = 'Add a measured result to preview the revision.';
+    }
     use.disabled = !revision;
   });
   use.addEventListener('click', () => {

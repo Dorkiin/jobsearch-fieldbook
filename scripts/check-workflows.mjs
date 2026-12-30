@@ -459,7 +459,7 @@ try {
     const use = impact.getByRole('button', { name: 'Use revised bullet' });
     assert.ok(await use.isDisabled());
     await answer.fill('Enrolment rose from 12% to 18% over three months');
-    assert.match(await impact.locator('[data-impact-preview]').innerText(), /12% to 18%/);
+    assert.equal(await impact.locator('[data-impact-preview] mark').textContent(), 'Enrolment rose from 12% to 18% over three months.');
     assert.equal(await draft.inputValue(), 'Built dashboards to track enrolment.\nKept the source data.');
     await use.click();
     const revised = 'Built dashboards to track enrolment. Enrolment rose from 12% to 18% over three months.\nKept the source data.';
