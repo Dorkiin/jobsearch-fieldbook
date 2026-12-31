@@ -1,3 +1,4 @@
+import { validQualifications } from '../domain/qualifications.mjs';
 import { validAnswer } from '../domain/answers.mjs';
 import { defaultProfile, cvEntryFields, cvSections } from '../domain/fieldbook.mjs';
 import { examples } from './demo.mjs';
@@ -100,6 +101,7 @@ export function loadWorkspace(workspace = mode) {
   data.jobs = clean(data.jobs, job => validJob(job) && hasId(job) && jobText.every(key => optionalText(job[key])));
   if (!record(data.profile)) damaged.add(workspace);
   const profile = data.profile = { ...fallback.profile, ...(record(data.profile) ? data.profile : {}) };
+  check(profile, 'qualifications', validQualifications);
   if ('answers' in profile) profile.answers = clean(profile.answers, validAnswer);
   profile.achievements = clean(profile.achievements, item => hasId(item) && typeof item.text === 'string');
   function check(object, key, valid, replacement = undefined) {

@@ -12,7 +12,8 @@ const sample = [
   { ...job('embedded', 'Embedded Systems Intern', 'Dresden', 'Full-time', 'Internship', 'Develop firmware in C++ on Linux.'), applicationRoute: 'Unverified', requisition: 'sample' },
   job('hr', 'People Partner Intern', 'Dresden', 'Full-time', 'Internship', 'Our team is embedded in the business.'),
   job('test', 'Test Infrastructure Intern', 'Wuerselen', 'Part-time', 'Internship', 'Use Python for hardware testing and test automation.'),
-  job('student', 'Working Student Firmware', 'Dresden', 'Part-time', 'Working student', 'Develop firmware in C++.'),
+  { ...job('student', 'Working Student Firmware', 'Dresden', 'Part-time', 'Working student', 'Develop firmware in C++.'),
+    mustHaves: 'Experience with infrastructure as code' },
   job('graduate', 'Embedded Systems Engineer', 'Dresden', 'Full-time', '', 'Develop firmware in C++.'),
   job('accounting', 'Accounting Intern', 'Dresden', 'Full-time', 'Internship', 'Prepare tax documents.'),
   { ...job('stale', 'Embedded Test Engineering Intern', 'Dresden', 'Full-time', 'Internship', 'C++, firmware, Linux'), stale: true },
@@ -107,6 +108,39 @@ try {
     await form.getByRole('button', { name: 'Find matching jobs' }).click();
     await rows.first().waitFor();
     assert.deepEqual(await rows.evaluateAll(items => items.map(item => item.getAttribute('data-live-option'))), ['student']);
+    const prompt = page.locator('#qualification-form');
+    await rows.first().click();
+    await prompt.getByRole('button', { name: 'Skip' }).click();
+    assert.equal(await prompt.count(), 0);
+    const forget = async () => {
+      await page.locator('summary').filter({ hasText: 'Shortlist answers' }).click();
+      await page.locator('[data-forget-check]').click();
+    };
+    await forget();
+    await prompt.getByRole('button', { name: 'Yes' }).click();
+    assert.equal(await prompt.count(), 0);
+    const repeatSearch = async () => {
+      await page.reload();
+      await page.locator('[data-action=setup-recommendations]').click();
+      await form.getByLabel('Employment type').selectOption('Working student');
+      await form.getByRole('button', { name: 'Find matching jobs' }).click();
+      await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
+    };
+    await repeatSearch();
+    await rows.first().click();
+    await prompt.getByRole('checkbox').check();
+    await prompt.getByRole('button', { name: 'No' }).click();
+    assert.equal(await rows.count(), 0);
+    await repeatSearch();
+    assert.equal(await rows.count(), 0);
+    await page.locator('[data-shortlist-group=Conflicts]').click();
+    await rows.first().click();
+    assert.match(await page.locator('.live-detail').innerText(), /You answered no/);
+    await forget();
+    await repeatSearch();
+    await rows.first().click();
+    await prompt.waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
   }
   assert.deepEqual(outside, []);
 } finally {

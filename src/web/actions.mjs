@@ -6,6 +6,7 @@ import { recordId, editJob, stageChange, removeAchievement, saveContact, createS
 import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
 import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
+import { questionFor } from '../domain/qualifications.mjs';
 import { employmentOptions } from '../domain/recommendations.mjs';
 import { claimStatus, refreshEmployers, createViews } from './views.mjs';
 
@@ -298,6 +299,23 @@ export async function click(event) {
   const button = event.target.closest('button');
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
+  if (button.dataset.shortlistGroup) {
+    ui.shortlistGroup = button.dataset.shortlistGroup;
+    ui.liveSelected = '';
+    ui.liveDetailOpen = false;
+    showLiveFilterResults();
+    return focusElement('[data-shortlist-group][aria-pressed=true]');
+  }
+  const forget = button.dataset.forgetCheck;
+  if (forget && questionFor(forget) && !waiting) {
+    delete ui.temporaryChecks[forget];
+    if (state.profile.qualifications?.[forget]) {
+      delete state.profile.qualifications[forget];
+      persist('Shortlist answer removed');
+    }
+    ui.shortlistGroup = 'Shortlist';
+    return render('#recommendation-results');
+  }
   if (action === 'tracker-filters') {
     ui.trackerFiltersOpen = !ui.trackerFiltersOpen;
     button.setAttribute('aria-expanded', String(ui.trackerFiltersOpen));
@@ -308,7 +326,7 @@ export async function click(event) {
     const replacing = Boolean(ui.masterCvInput || profile.masterCv || profile.cv?.importSource || cvText(cvDocument(profile)));
     return importDialog(profile, replacing, ({ cv, masterCv },file) => {
       if (waiting || damaged.has(mode) || state.profile !== profile) return false;
-      state.profile = { ...profile, cv, masterCv };
+      state.profile = { ...profile, cv, masterCv, qualifications: {} };
       if (profile.answers) state.profile.answers = profile.answers.map(row => ({ ...row, confirmed: false }));
       if (!persist('CV imported')) {
         state.profile = profile;
@@ -316,7 +334,7 @@ export async function click(event) {
       }
       rememberOriginal(state.profile,file);
       ui.masterCvInput = undefined;
-      Object.assign(ui, { recommendation: null, recommendationSetup: true });
+      Object.assign(ui, { temporaryChecks: {}, recommendation: null, recommendationSetup: true });
       render('#recommendation-heading');
       return true;
     });
@@ -667,12 +685,30 @@ export function submit(event) {
   const data = new FormData(form);
   const value = name => String(data.get(name) ?? '').trim();
   switch (form.getAttribute('id')) {
+    case 'qualification-form': {
+      const key = value('key');
+      const answer = event.submitter?.value;
+      if (!questionFor(key) || !['Yes','No','Skip'].includes(answer)) return;
+      if (answer !== 'Skip' && data.has('remember') && !damaged.has(mode)) {
+        state.profile.qualifications = { ...state.profile.qualifications, [key]: answer };
+        persist('Shortlist answer remembered');
+      } else {
+        ui.temporaryChecks[key] = answer;
+      }
+      if (answer === 'No') {
+        ui.liveDetailOpen = false;
+        toast('Moved matching jobs to Conflicts');
+      }
+      showLiveFilterResults();
+      focusElement(answer === 'No' ? '[data-shortlist-group][aria-pressed=true]' : '.live-detail h2');
+      return;
+    }
     case 'recommendation-form': {
       const employment = value('employment');
       const roles = [...new Set(value('roles').split(',').map(role => role.trim()).filter(Boolean))];
       if (roles.length > 6) return toast('Choose up to six target roles.');
       if (!roles.length || !employmentOptions.includes(employment)) return toast('Enter a target role and choose an employment type.');
-      Object.assign(ui, { recommendation: { roles, location: value('location'), employment },
+      Object.assign(ui, { shortlistGroup: 'Shortlist', recommendation: { roles, location: value('location'), employment },
         recommendationSetup: false, view: 'discover', liveDetailOpen: false, liveSelected: '', searchOrigin: null });
       render('#recommendation-results');
       if (usesSharedListings() || !Object.values(ui.liveCache).some(currentFeed)) void updateLiveFeeds();
@@ -713,6 +749,10 @@ export function submit(event) {
       updateMatchEvidence('');
       break;
     case 'master-cv-form':
+      if (state.profile.masterCv !== value('masterCv')) {
+        ui.temporaryChecks = {};
+        delete state.profile.qualifications;
+      }
       state.profile.masterCv = value('masterCv');
       if (!persist('Master CV saved')) return;
       ui.masterCvInput = undefined;

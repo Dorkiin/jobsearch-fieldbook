@@ -1,4 +1,5 @@
-import { cvDocument, cvText } from '../domain/fieldbook.mjs';
+import { assess } from '../domain/qualifications.mjs';
+import { cvDocument, cvText, payCheck } from '../domain/fieldbook.mjs';
 import { languageLabels } from '../domain/listings.mjs';
 
 /** @type {[string, RegExp][]} */
@@ -38,7 +39,7 @@ export function suggestedRoles(profile) {
     .map(entry => entry.title?.replace(/^(?:working student|intern(?:ship)?|werkstudent\w*|praktikant\w*)\s*[-–·:]\s*/i, ''))];
   const text = evidenceText(document);
   const names = [...families.filter(([, pattern]) => pattern.test(text)).map(([label]) => label), ...titles];
-  return [...new Map(names.filter(Boolean).map(name => [normalize(name), name])).values()].slice(0, 6);
+  return [...new Map(names.filter(Boolean).map(name => name.replaceAll(',', ' ').replace(/\s+/g, ' ').trim()).map(name => [normalize(name), name])).values()].slice(0, 6);
 }
 
 function fitsEmployment(job, employment) {
@@ -53,8 +54,10 @@ function fitsLocation(job, city) {
   return (' ' + normalize(job.location) + ' ').includes(' ' + city + ' ');
 }
 
-export function rankRecommendations(jobs, profile, preferences) {
+export function rankRecommendations(jobs, profile, preferences, temporary = {}) {
+  const answers = { ...profile.qualifications, ...temporary };
   const evidence = evidenceText(cvDocument(profile, undefined));
+  const evidenceLines = evidence.split('\n').map(line => line.replace(/^[\s•*-]+/, '').trim());
   const cvSkills = skills.filter(([, pattern]) => pattern.test(evidence));
   const city = normalize(preferences.location);
   const distinct = new Map(preferences.roles.map(label => [normalize(label), label.trim()]));
@@ -68,31 +71,47 @@ export function rankRecommendations(jobs, profile, preferences) {
     const pattern = new RegExp('(?:^|(?<=' + boundary + '))' + words.join(boundary + '+') + '(?=$|' + boundary + ')', 'iu');
     return { label, pattern };
   });
+  const analytics = roles.some(({ label }) => /^(?:data analytics|business intelligence|business analyst|data analyst|analytics engineer)/i.test(label));
   return jobs.flatMap(job => {
     if (job.stale || !fitsEmployment(job, preferences.employment)) return [];
     if (!fitsLocation(job, city)) return [];
     const description = [job.mustHaves, job.posting].join(' ');
     const targetMatches = [], postingMatches = [];
+    let broadOnly = true;
     for (const { label, pattern } of roles) {
       const title = job.role.match(pattern)?.[0];
       if (title) targetMatches.push(label + ' · Title contains “' + title + '”');
       else {
         const mention = description.match(pattern)?.[0];
-        if (mention) postingMatches.push(label + ' · Posting mentions “' + mention + '”');
+        if (mention) {
+          if (!/^(?:data engineering|data analytics)$/i.test(label)) broadOnly = false;
+          postingMatches.push(label + ' · Posting mentions “' + mention + '”');
+        }
       }
     }
-    if (!targetMatches.length && !postingMatches.length) return [];
+    // Analyst roles can describe the work without using the candidate's title.
+    const analyst = analytics && /\banalyst\b/i.test(job.role) && /\bSQL\b/i.test(job.mustHaves)
+      && /\b(?:reporting|dashboards?|metrics|KPIs?|auditing data)\b/i.test(description);
+    if (!targetMatches.length && !postingMatches.length && !analyst) return [];
+    const indirect = !targetMatches.length && broadOnly;
+    const direct = analytics && /\b(?:product|business|data|marketing|commercial|financial|web) analyst\b/i.test(job.role);
+    if (indirect && !analyst && !direct) return [];
+    const assessment = assess(job, profile, answers, payCheck(job, profile), evidenceLines);
+    const group = assessment.conflicts.length ? 'Conflicts' : indirect && !direct ? 'Adjacent' : 'Shortlist';
+    const pending = assessment.conflicts.length ? [] : assessment.pending;
     const shared = cvSkills.filter(([, pattern]) => pattern.test(job.role + ' ' + description)).map(([label]) => label);
     const reasons = [
       ...targetMatches, ...postingMatches,
+      ...(analyst && !targetMatches.length ? ['Analyst role with SQL and reporting responsibilities'] : []),
       ...(shared.length ? ['CV and posting both mention ' + shared.join(', ')] : []),
     ];
     const checks = [
+      ...assessment.conflicts, ...assessment.checks,
       languageLabels[job.languageEvidence] || 'Working language unclear',
       job.contract === 'Internship' || job.contract === 'Working student' ? 'Check enrolment and graduation requirements' : '',
       job.applicationRoute === 'Unverified' ? 'Check that the employer’s Apply link works' : '',
     ].filter(Boolean);
-    return [{ ...job, recommendation: { reasons, checks, score: (targetMatches.length ? 6 : 1)
+    return [{ ...job, recommendation: { reasons, checks, pending, group, score: (targetMatches.length ? 6 : 1)
       + Math.min(3, targetMatches.length + postingMatches.length) + Math.min(6, shared.length) * 2 } }];
   }).sort((a, b) => b.recommendation.score - a.recommendation.score ||
     (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0) || a.feedId.localeCompare(b.feedId));

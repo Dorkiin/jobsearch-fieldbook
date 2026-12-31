@@ -35,3 +35,62 @@ test('custom targets keep significant punctuation and duplicate labels do not in
   assert.equal(rank(['C++','c++'])[0].recommendation.score, result[0].recommendation.score);
   assert.deepEqual(rank([' ... ']), []);
 });
+const dataSearch = { roles: ['Data engineering','Data analytics'], employment: 'Full-time', location: 'Berlin' };
+const dataJob = { feedId: 'data', role: 'Data Engineer', employment: 'Full-time', location: 'Berlin',
+  mustHaves: 'Proficient and experienced with Infrastructure as Code, ideally Terraform' };
+const check = (job = {}, qualifications = {}, personal = {}) =>
+  rankRecommendations([{ ...dataJob, ...job }], { qualifications, ...personal }, dataSearch)[0]?.recommendation;
+
+test('ask once for the competency, keep optional tools and alternative qualifications out', () => {
+  const quote = dataJob.mustHaves;
+  assert.deepEqual(check({ mustHaves: quote + '\n' + quote }).pending, [{ key: 'infrastructure', quote }]);
+  for (const mustHaves of ['Terraform preferred','Infrastructure as code or equivalent',
+    'A degree or equivalent experience is required.', 'You need work authorization for Germany.',
+    'Nice to have\n' + quote, 'Experience with infrastructure as code is optional']) {
+    assert.deepEqual(check({ mustHaves }).pending, []);
+  }
+  assert.equal(check({}, { infrastructure: 'No' }).group, 'Conflicts');
+  assert.equal(check({}, { infrastructure: 'Yes' }).pending.length, 0);
+  assert.equal(check({}, { infrastructure: 'Yes' }).group, 'Shortlist');
+});
+
+test('compare like-for-like minimum pay first and suppress irrelevant questions', () => {
+  const pay = { salaryMax: 50000, salaryType: 'Employer-posted', salaryBasis: 'Base salary' };
+  const person = { floor: 60000, basis: 'Base salary' };
+  const conflict = check(pay, {}, person);
+  assert.equal(conflict.group, 'Conflicts');
+  assert.deepEqual(conflict.pending, []);
+  for (const change of [{ salaryType: 'Third-party estimate' }, { salaryBasis: 'Unspecified' }, { salaryMax: null }]) {
+    assert.equal(check({ ...pay, ...change }, {}, person).group, 'Shortlist');
+  }
+});
+
+test('use the exact tenure and preserve unanswered or skipped requirements', () => {
+  const key = '3+ years of professional software development experience';
+  assert.equal(check({ mustHaves: key }, { [key]: 'No' }).group, 'Conflicts');
+  assert.equal(check({ mustHaves: key.replace('3','5') }, { [key]: 'No' }).pending.length, 1);
+  const skipped = rankRecommendations([{ ...dataJob, mustHaves: key }], {}, dataSearch, { [key]: 'Skip' })[0];
+  assert.equal(skipped.recommendation.group, 'Shortlist');
+  assert.deepEqual(skipped.recommendation.pending, []);
+  assert.match(skipped.recommendation.checks.join(' '), /Unverified/);
+});
+
+test('separate adjacent analyst work from incidental data mentions and avoid splitting suggested titles', () => {
+  const job = { role: 'Pricing Analyst', mustHaves: 'SQL\nThis role requires you to be a national of an EU member state.', posting: 'Own billing and reporting' };
+  assert.equal(check(job).group, 'Adjacent');
+  assert.equal(check(job).pending[0].key, 'citizenship');
+  assert.equal(check(job, { citizenship: 'No' }).group, 'Conflicts');
+  assert.equal(check({role:'Technician', posting:'Use data analysis'}), undefined);
+  assert.ok(suggestedRoles({cv:{target:'Data Engineer, Commerce'}}).every(title=>!title.includes(',')));
+});
+
+test('skip explicit CV evidence without assuming skill mentions are proof', () => {
+  const role = { mustHaves: 'Experience with infrastructure as code' };
+  const yes = check(role, {}, { masterCv: 'Implemented infrastructure as code using CDK.' });
+  assert.equal(yes.pending.length, 0);
+  assert.match(yes.checks.join(' '), /CV evidence/);
+  assert.equal(check(role, {}, { masterCv: 'Reading about infrastructure as code.' }).pending.length, 1);
+  assert.equal(check({mustHaves:'You must hold a valid driving licence'}).pending.length, 1);
+  assert.equal(check({mustHaves:'You must have a degree or equivalent experience'}).pending.length, 0);
+  assert.equal(check({mustHaves:'You must have a degree or industry experience'}).pending.length, 0);
+});
