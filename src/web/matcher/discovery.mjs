@@ -21,14 +21,15 @@ export async function discover({jobs,preferences,experience}, {query,passage}, p
     if (job.stale) continue;
     const vacancy=extract({...job,canonicalId:job.feedId});
     const {schedule}=eligibility(vacancy,preferences);
-    if (schedule!=='conflicting') pool.push({vacancy,schedule,score:0});
+    if (schedule!=='conflicting') pool.push({vacancy,schedule,score:0,experienceScore:0});
   }
   if (!pool.length) return [];
   const intent=await query(target);
   const history=experience ? await query(target+'. '+experience) : intent;
   for (const [i,row] of pool.entries()) {
     const vector=await passage(postingText(row.vacancy));
-    row.score=similarity(history,vector);
+    row.score=similarity(intent,vector);
+    row.experienceScore=similarity(history,vector);
     if (i%5===0) progress('Comparing jobs on this device · '+(i+1)+' of '+pool.length);
   }
   const finalists=pool.sort((a,b)=>b.score-a.score).slice(0,10);
@@ -36,6 +37,8 @@ export async function discover({jobs,preferences,experience}, {query,passage}, p
   for (const row of finalists) {
     const tasks=taskText(row.vacancy);
     if (tasks) row.score=.3*row.score+.7*similarity(intent,await passage(tasks));
+    // Keep occupational intent in control even when a CV spans several careers.
+    if (experience) row.score=.8*row.score+.2*row.experienceScore;
   }
   return finalists.sort((a,b)=>b.score-a.score).slice(0,5).map(({vacancy,schedule})=>({
     id:vacancy.id,schedule,target,group:'Review',shared:[],

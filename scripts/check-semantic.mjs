@@ -56,12 +56,15 @@ try {
       assert.equal(assets.size,0);
       for(let run=0;run<2;run++) {
         await page.locator('details.matcher-test summary').click();
+        await page.locator('[data-personal-goal]').fill('Build reliable reporting pipelines and dashboards for decision makers');
+        await page.locator('[data-use-history]').setChecked(run===0);
         const t=performance.now();
         await page.locator('[data-action=semantic]').click();
         await page.locator('[data-engine=trial][aria-pressed=true]').waitFor({timeout:240000});
         const list=await results();
         console.log(engine.name(),width,run,Math.round(performance.now()-t),'ms',list.length,'results',assets.size,'assets');
         assert.ok(list.length>0&&list.length<=5);
+        console.log('Use CV',run===0,await page.locator('[data-live-option] strong').allTextContents());
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         await page.locator('[data-engine=standard]').click();
         assert.deepEqual(await results(),standard);

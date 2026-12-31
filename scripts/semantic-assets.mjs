@@ -22,13 +22,18 @@ for (const name of ['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-si
   await copyFile('node_modules/onnxruntime-web/dist/'+name,join(dir,name));
 }
 await copyFile('node_modules/@huggingface/tokenizers/dist/tokenizers.min.mjs',join(dir,'tokenizers.min.mjs'));
-if (process.env.FIELDBOOK_E5_INDEX) {
-  const raw=await readFile(process.env.FIELDBOOK_E5_INDEX,'utf8');
+await copyFile('node_modules/@huggingface/tokenizers/LICENSE',join(dir,'tokenizers-LICENSE.txt'));
+await copyFile('catalog/NOTICE.txt',join(dir,'NOTICE.txt'));
+if (process.env.FIELDBOOK_PERSONAL !== 'off') {
+  const raw=await readFile(process.env.FIELDBOOK_E5_INDEX || 'catalog/e5.json','utf8');
   const records=Object.entries(JSON.parse(raw));
   if (!records.length || !records.every(([k,v])=>/^[a-f0-9]{64}$/.test(k) && typeof v==='string' && /^[a-zA-Z0-9+/]{2048}$/.test(v))) {
     throw Error('Expected only hashed public passages and 384-dimensional vectors');
   }
   await writeFile(join(dir,'public.json'),raw);
   const page='dist/web/index.html';
-  await writeFile(page,(await readFile(page,'utf8')).replace('<head>','<head><meta name="semantic-discovery" content="enabled">'));
-} else console.log('Semantic discovery disabled until FIELDBOOK_E5_INDEX is supplied.');
+  const html=await readFile(page,'utf8');
+  if (!html.includes('name="semantic-discovery"')) {
+    await writeFile(page,html.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="script-src 'self'"><meta name="semantic-discovery" content="enabled">`));
+  }
+}
