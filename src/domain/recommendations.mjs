@@ -29,7 +29,7 @@ const normalize = value => String(value ?? '').toLowerCase().replace(/ä/g, 'ae'
   .replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '')
   .replace(/[^\p{L}\d+#]+/gu, ' ').trim();
 
-function evidenceText(document) {
+export function evidenceText(document) {
   return cvText({ ...document, name: '', contacts: [] });
 }
 
@@ -48,7 +48,11 @@ function fitsEmployment(job, employment) {
   return job.employment === employment && !['Internship', 'Working student'].includes(job.contract);
 }
 
-function fitsLocation(job, city) {
+export function fitsLocation(job, city) {
+  return matchesCity(job, normalize(city));
+}
+
+function matchesCity(job, city) {
   if (!city || ['germany', 'deutschland'].includes(city)) return true;
   if (city === 'remote' && job.arrangement === 'Remote from Germany') return true;
   return (' ' + normalize(job.location) + ' ').includes(' ' + city + ' ');
@@ -74,7 +78,7 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
   const analytics = roles.some(({ label }) => /^(?:data analytics|business intelligence|business analyst|data analyst|analytics engineer)/i.test(label));
   return jobs.flatMap(job => {
     if (job.stale || !fitsEmployment(job, preferences.employment)) return [];
-    if (!fitsLocation(job, city)) return [];
+    if (!matchesCity(job, city)) return [];
     const description = [job.mustHaves, job.posting].join(' ');
     const targetMatches = [], postingMatches = [];
     let broadOnly = true;

@@ -442,6 +442,10 @@ dialog .joined .field { min-height: 68px; }
 .match-groups button { justify-content: center; padding-inline: 12px; }
 .match-groups [aria-pressed=true] { background: var(--accent); color: var(--ink); }
 #recommendation-results { margin-bottom: 4px; }
+.matcher-test { margin: 8px 0; border-block: 1px solid currentColor; padding: 8px 0; }
+.matcher-test .form-actions { flex-wrap: wrap; }
+.matcher-test [aria-pressed=true], button[data-useful][aria-pressed=true] { outline: 2px solid currentColor; outline-offset: -2px; }
+.matcher-test small { font-variant-numeric: tabular-nums; }
 #recommendation-form h2 { margin: 0; }
 #recommendation-form textarea { font-weight: 400; }
 #live-list > p.muted { margin-bottom: 12px; }
