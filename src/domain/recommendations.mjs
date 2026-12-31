@@ -105,10 +105,11 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
     const group = assessment.conflicts.length ? 'Conflicts' : (incidental || indirect) && !direct ? 'Adjacent' : 'Shortlist';
     const pending = assessment.conflicts.length ? [] : assessment.pending;
     const shared = cvSkills.filter(([, pattern]) => pattern.test(job.role + ' ' + description)).map(([label]) => label);
+    const sharedReason = shared.length ? 'CV and posting both mention ' + shared.join(', ') : '';
     const reasons = [
       ...targetMatches, ...postingMatches,
       ...(analyst && !targetMatches.length ? ['Analyst role with SQL and reporting responsibilities'] : []),
-      ...(shared.length ? ['CV and posting both mention ' + shared.join(', ')] : []),
+      ...(sharedReason ? [sharedReason] : []),
     ];
     const checks = [
       ...assessment.conflicts, ...assessment.checks,
@@ -116,7 +117,7 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
       job.contract === 'Internship' || job.contract === 'Working student' ? 'Check enrolment and graduation requirements' : '',
       job.applicationRoute === 'Unverified' ? 'Check that the employer’s Apply link works' : '',
     ].filter(Boolean);
-    return [{ ...job, recommendation: { reasons, checks, pending, group, score: (targetMatches.length ? 6 : 1)
+    return [{ ...job, recommendation: { reasons, sharedReason, checks, pending, group, score: (targetMatches.length ? 6 : 1)
       + Math.min(3, targetMatches.length + postingMatches.length) + Math.min(6, shared.length) * 2 } }];
   }).sort((a, b) => Number(b.recommendation.group === 'Shortlist') - Number(a.recommendation.group === 'Shortlist') ||
     b.recommendation.score - a.recommendation.score ||
