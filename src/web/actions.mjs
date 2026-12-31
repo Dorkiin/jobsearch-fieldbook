@@ -1,4 +1,5 @@
 import { rememberOriginal } from './rehearsal.mjs';
+import { askDecision, confirmDecision } from './decision-dialog.mjs';
 import { showQuestions } from './questions.mjs';
 import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
@@ -221,12 +222,15 @@ function readLiveFilters(form) {
   return { ...Object.fromEntries(data), arrangements: data.getAll('arrangements') };
 }
 
-function saveSearch() {
-  const saved = state.savedSearches ??= [];
+async function saveSearch() {
+  const workspace = state;
   const filters = readLiveFilters(root.querySelector('#live-filter-form'));
   const setup = { query: ui.liveQuery, includeUnconfirmed: ui.includeUnconfirmed, filters };
-  const name = window.prompt('Name this search', ui.liveQuery.trim() || 'Germany jobs')?.trim().slice(0, 80);
-  if (!name) return;
+  const name = (await askDecision({
+    title: 'Save this search', accept: 'Save search', initial: ui.liveQuery.trim() || 'Germany jobs',
+  }))?.trim();
+  if (!name || workspace !== state) return;
+  const saved = state.savedSearches ??= [];
   const existing = saved.find(search => search.name.toLowerCase() === name.toLowerCase());
   if (existing) Object.assign(existing, setup);
   else saved.push({ id: recordId(), name, ...setup });
@@ -647,8 +651,10 @@ async function showWorkspace(action) {
 }
 
 async function enterWorkspace(workspace, expected = undefined) {
-  if (ui.masterCvInput !== undefined && ui.masterCvInput.trim() !== state.profile.masterCv && !window.confirm('Discard the unsaved pasted CV?')) return false;
-  if (!await switchWorkspace(workspace, refreshWorkspace, () => window.confirm('Saving is paused. Discard unsaved edits and switch workspace?'), expected)) return false;
+  if (ui.masterCvInput !== undefined && ui.masterCvInput.trim() !== state.profile.masterCv &&
+    !await confirmDecision('Discard the pasted CV?', 'Your unsaved pasted text will be lost when you switch workspaces.', 'Discard and switch')) return false;
+  if (!await switchWorkspace(workspace, refreshWorkspace,
+    () => confirmDecision('Discard unsaved edits?', 'Saving is paused. Switching workspaces will discard your unsaved edits.', 'Discard and switch'), expected)) return false;
   Object.assign(ui, workspaceSelection(state));
   return true;
 }

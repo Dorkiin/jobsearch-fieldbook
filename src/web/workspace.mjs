@@ -217,7 +217,8 @@ function acquire(name, immediate) {
 
 export async function switchWorkspace(workspace, refresh, discard, expected) {
   const ticket = generation;
-  if (dirty && damaged.has(mode) && discard?.()) {
+  if (dirty && damaged.has(mode) && discard) {
+    if (!await discard() || ticket !== generation) return false;
     clearTimeout(saveTimer);
     saveTimer = undefined;
     dirty = saveFailed = false;

@@ -1,5 +1,6 @@
 import { spanLabels, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
 import { parseImport } from './read-cv.mjs';
+import { confirmDecision } from './decision-dialog.mjs';
 import { recordId } from './session.mjs';
 import { createViews, refreshEmployers } from './views.mjs';
 import { cvSections, cvDocument, cvText } from '../domain/fieldbook.mjs';
@@ -222,7 +223,7 @@ export function importDialog(profile, replacing, save) {
     updatePreview();
   });
 
-  panel.onclick = event => {
+  panel.onclick = async event => {
     event.stopPropagation();
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest('button');
@@ -244,7 +245,9 @@ export function importDialog(profile, replacing, save) {
         panel.scrollTop = 0;
         return;
       }
-      if (replacing && !window.confirm('Replace your current master CV and its comparison text? Saved job drafts will stay unchanged.')) return;
+      if (replacing && !await confirmDecision('Replace master CV?',
+        'This replaces your master CV and its comparison text. Saved job drafts stay as they are.', 'Replace CV')) return;
+      if (!panel.open) return;
       // Local review observations, never uploaded. Includes idle time.
       draft.cv.importStats.reviewMs = Math.max(0, Math.round(performance.now()-reviewStarted)-reviewWait);
       draft.cv.importStats.editedFields = changed.size;
