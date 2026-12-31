@@ -7,7 +7,7 @@ import { recordId, editJob, stageChange, removeAchievement, saveContact, createS
 import { tailorCv, achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
 import { eraseLocalData, originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
-import { questionFor } from '../domain/qualifications.mjs';
+import { questionFor, isPreference } from '../domain/qualifications.mjs';
 import { employmentOptions } from '../domain/recommendations.mjs';
 import { keywordCoverage, claimStatus, refreshEmployers, createViews } from './views.mjs';
 
@@ -877,10 +877,10 @@ export function submit(event) {
       }
       if (answer === 'No') {
         ui.liveDetailOpen = false;
-        toast('Moved matching jobs to Conflicts');
+        toast(isPreference(key)?'Moved matching jobs to Set aside':'Moved matching jobs to Conflicts');
       }
       showLiveFilterResults();
-      focusElement(answer === 'No' ? '[data-shortlist-group][aria-pressed=true]' : '.live-detail h2');
+      focusElement('[data-shortlist-group][aria-pressed=true]');
       return;
     }
     case 'recommendation-form': {

@@ -4,7 +4,7 @@ import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answe
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
 import { tailorCv, impactQuestion, compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { engineeringQuery, languageLabels } from '../domain/listings.mjs';
-import { questionFor } from '../domain/qualifications.mjs';
+import { questionFor, isPreference, nextQuestion } from '../domain/qualifications.mjs';
 import { employmentOptions, suggestedRoles } from '../domain/recommendations.mjs';
 import { feeds } from './live.mjs';
 import { reviewSummary } from './comparison.mjs';
@@ -276,11 +276,15 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     if (!ui.recommendation) return resultList(roles);
     const groups = ['Shortlist', 'Adjacent', 'Conflicts'];
     const subset = group => roles.filter(job => job.recommendation.group === group);
+    if (subset('Set aside').length) groups.push('Set aside');
     return `${compareControls()}<div class="form-actions match-groups">${groups.map(group =>
       `<button class="button"
         aria-pressed="${group === ui.shortlistGroup}" data-shortlist-group="${group}">${group} (${subset(group).length})</button>`).join('')}</div>
       ${checkLibrary()}
+      ${ui.shortlistGroup==='Shortlist' && !ui.liveLoading ? qualificationPrompt(nextQuestion(roles)) : ''}
+      ${ui.shortlistGroup==='Set aside'?'<p>Outside your preferences. Forget the answer to reconsider these roles.</p>':''}
       <p class="muted">${ui.shortlistGroup === 'Conflicts' ? 'Check for conflicts with your answers, pay or employment preference.'
+        : ui.shortlistGroup === 'Set aside' ? 'Your preference does not determine eligibility.'
         : ui.shortlistGroup === 'Adjacent' ? 'Related work outside your target roles.' : 'Open a job to see why it matches and tailor your CV.'}</p>
       ${resultList(subset(ui.shortlistGroup))}`;
   }
@@ -300,7 +304,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       const location = [listingLocation(job), job.nationwide && job.contract, job.hours || ((job.segment || job.nationwide) && job.employment !== 'Unspecified' && job.employment), job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
       return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" ${job === active ? 'data-preview' : ''}${job.feedId === ui.liveSelected ? ' aria-current="true"' : ''}><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([job.stale && 'Stale', location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small>
         ${job.recommendation ? `<small>${escape(job.recommendation.sharedReason || job.recommendation.reasons[0])}</small>
-          ${job.recommendation.pending.length || job.recommendation.checks.some(check => check.startsWith('Unverified ·')) ? '<small>Qualification check needed</small>' : ''}
+          ${job.recommendation.pending.some(item=>!isPreference(item.key)) || job.recommendation.checks.some(check => check.startsWith('Unverified ·')) ? '<small>Qualification check needed</small>' : ''}
           ${job.applicationRoute === 'Unverified' ? '<small>Application link unverified</small>' : ''}` : ''}</button></li>`;
     }).join('')}</ul></div>
       ${livePreview(active)}
@@ -314,15 +318,18 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return place.replace(/, de$/, ', DE').replace(/\s*\(m\/w\/d\)$/i,'').replace(/^Berlin, (?:Store )?Berlin,? /,'Berlin, ');
   }
 
-  function qualificationPrompt(job) {
-    const item = job.recommendation.pending[0];
+  function qualificationPrompt(item) {
     if (!item) return '';
+    const affected=[...item.affected.values()];
+    const destination=isPreference(item.key)?'Set aside':'Conflicts';
     return `<form id="qualification-form" class="profile-panel">
       <input type="hidden" name="key" value="${escape(item.key)}">
       <h3>${escape(questionFor(item.key))}</h3>
-      <p>From ${escape(job.company)} · “${escape(item.quote)}”</p>
-      <p class="muted">Choose No to move jobs with this requirement to Conflicts. Skip keeps them visible.
-        Answers apply to matching jobs until reload. Nothing is sent to employers.</p>
+      ${isPreference(item.key)?'':`<p>“${escape(affected[0].quote)}”</p>`}
+      <details><summary>Affects ${affected.length} of your top results</summary>
+      <ul>${affected.map(({job,quote})=>`<li>${escape(job.company)} · ${escape(job.role)}${quote===job.role?'':' · '+escape(quote)}</li>`).join('')}</ul></details>
+      <p class="muted">No moves matching jobs to ${destination}. Skip keeps them visible.
+        Answers apply to both matchers until reload. Nothing is sent to employers.</p>
       <label><input type="checkbox" name="remember" ${damaged ? 'disabled' : ''}> Remember Yes or No on this device</label>
       <div class="form-actions">${['Yes','No','Skip'].map(choice =>
         `<button type="submit" class="button secondary" value="${choice}">${choice}</button>`).join('')}</div>
@@ -354,7 +361,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <ul>${job.recommendation.reasons.map(reason => `<li>${escape(reason)}</li>`).join('')}</ul>
         ${job.recommendation.review ? `<p>Experimental match. Verify eligibility in the posting.</p>
           ${job.recommendation.review.length ? `<details><summary>Review source passages (${job.recommendation.review.length})</summary><ul>${job.recommendation.review.map(text=>`<li>${escape(text)}</li>`).join('')}</ul></details>` : ''}` : ''}
-        <p class="muted">${escape(job.recommendation.checks.join(' · '))}</p></section>${qualificationPrompt(job)}` : ''}
+        <p class="muted">${escape(job.recommendation.checks.join(' · '))}</p></section>` : ''}
       ${job.applicationRoute === 'Unverified' ? `<p>${escape(job.requisition)} · Verify the application link on the employer site.</p>` : ''}
       ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Fieldbook. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
       <div class="listing-body">
