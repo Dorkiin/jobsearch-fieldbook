@@ -35,7 +35,7 @@ try {
     'Robin Example', 'Dresden, Germany', 'Summary',
     'Electrical engineering master’s student seeking an engineering internship.',
     'Education', 'MSc Electrical Engineering | Example University | 2025 - Present',
-    'Projects', 'Embedded Systems Laboratory', 'Built microcontroller firmware in C++ on Linux.',
+    'Projects', 'Embedded Systems Laboratory', 'Example University', 'Documented the project for incoming students.', 'Built microcontroller firmware in C++ on Linux.',
     'Implemented hardware test automation with Python and benchmarked an FPGA.',
     'Skills', 'C++, Python, Embedded systems, Linux, Firmware, FPGA',
   ].join('\n') + '</pre>');
@@ -70,7 +70,10 @@ try {
   assert.match(await roles.inputValue(), /Embedded systems/);
   assert.match(await roles.inputValue(), /Test engineering/);
   assert.match(await roles.inputValue(), /Semiconductor engineering/);
-  assert.equal(await form.getByLabel('Employment type').inputValue(), '');
+  assert.equal(await form.getByLabel('Employment type').inputValue(), 'Any employment type');
+  await page.locator('nav [data-view=discover]').click();
+  await page.locator('[data-action=setup-recommendations]').click();
+  assert.match(await roles.inputValue(), /Embedded systems/);
   assert.equal(await form.getByLabel('Location in Germany').inputValue(), '');
   await form.getByLabel('Employment type').selectOption('Internship');
   await form.getByRole('button', { name: 'Find matching jobs' }).click();
@@ -86,13 +89,36 @@ try {
   } else {
     assert.deepEqual(ids, ['embedded', 'test']);
     assert.match(await rows.first().innerText(), /Application link unverified/);
-    assert.match(await rows.first().innerText(), /Title contains “Embedded Systems”/);
+    assert.match(await rows.first().innerText(), /CV and posting both mention C\+\+/);
   }
   await rows.first().click();
   await page.getByRole('heading', { name: 'Why it matches' }).waitFor();
+  if (!live) assert.match(await page.locator('.live-detail').innerText(), /Title contains .Embedded Systems/);
   assert.match(await page.locator('.live-detail').innerText(), /CV and posting both mention/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
   await page.getByRole('button', { name: 'Back to results' }).click();
+  if (!live) {
+    await rows.first().click();
+    await page.locator('[data-start-tailoring]').click();
+    const draft = page.getByLabel('CV draft');
+    const initial = await draft.inputValue();
+    assert.match(initial, /microcontroller firmware[\s\S]*Documented the project/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await page.locator('[data-impact-line]').first().click();
+    const impact = page.locator('dialog[open]');
+    assert.match(await impact.locator('[data-impact-original]').innerText(), /microcontroller firmware/);
+    await impact.locator('[data-impact-answer]').fill('Reduced test time by 20%');
+    await impact.locator('[data-impact-use]').click();
+    const revised = await draft.inputValue();
+    assert.match(revised, /Reduced test time by 20%/);
+    assert.equal(await page.locator('[name=claimChecked]').isChecked(), false);
+    assert.equal(await page.locator('[data-impact-line]:visible').count(), 0);
+    await page.locator('[data-action=back-to-results]').click();
+    await page.locator('[data-start-tailoring]').click();
+    assert.equal(await draft.inputValue(), revised);
+    await page.locator('[data-action=back-to-results]').click();
+    await page.locator('[data-action=back-to-live-list]').click();
+  }
   await page.getByRole('button', { name: 'Edit preferences' }).click();
   if (live) {
     await form.getByLabel('Employment type').selectOption('Full-time');

@@ -194,6 +194,8 @@ export function cvContentChecks(document) {
 }
 
 const skillTerms = [
+  ['C++', 'c\\+\\+'], ['Linux', 'linux'], ['Firmware', 'firmware'],
+  ['Test automation', 'test automation|testautomatisierung'],
   ['SQL', 'sql'], ['Python', 'python'], ['R', 'R programming|R language'],
   ['Excel', 'excel'], ['Power BI', 'power bi|powerbi'], ['Tableau', 'tableau'],
   ['Looker', 'looker'], ['dbt', 'dbt'], ['Airflow', 'airflow'],
@@ -229,6 +231,33 @@ export function compareCvSkills(posting, cv) {
     const listing = skillExcerpt(listingText, term);
     return listing ? [{ label, listing, cv: skillExcerpt(cvText, term) }] : [];
   });
+}
+
+// Rank evidence within its original job or project. Keep dates, employers and wording intact.
+export function tailorCv(master, job) {
+  const posting = [job.role, job.mustHaves, job.posting].filter(Boolean).join('\n').normalize('NFKC');
+  const terms = skillTerms.filter(({ term }) => term.test(posting));
+  const evidence = [];
+  const sections = master.sections.map(section => ({
+    ...section,
+    entries: section.entries.map(entry => {
+      const lines = cvDetailLines(entry, section.key);
+      const ranked = lines.map(text => ({
+        text, skills: terms.filter(({ term }) => term.test(text.normalize('NFKC'))).map(({ label }) => label),
+      })).sort((a, b) => b.skills.length - a.skills.length);
+      if (!ranked[0]?.skills.length) return entry;
+      const context = [entry.title, entry.organisation].filter(Boolean).join(' · ');
+      for (const line of ranked) {
+        if (line.skills.length) evidence.push({ ...line, context });
+      }
+      if (ranked.every((line, index) => line.text === lines[index])) return entry;
+      return { ...entry, details: ranked.map(line => line.text).join('\n') };
+    }),
+  }));
+  const original = cvText(master);
+  const draft = cvText({ ...master, sections });
+  const missing = compareCvSkills(posting, original).filter(skill => !skill.cv).map(skill => skill.label);
+  return { draft, reordered: original !== draft, missing, evidence };
 }
 
 export function sourceUrl(raw) {

@@ -437,6 +437,16 @@ dialog .joined .field { min-height: 68px; }
 .search-tools { margin-top: 8px; min-height: 46px; }
 #live-status { margin-right: auto; }
 .select-saved { max-width: min(220px,100%); }
+.cv-search-start, #cv-next { margin-bottom: 14px; }
+.match-groups { border-block: 1px solid var(--rule); padding-block: 5px; margin-block: 4px 12px; }
+.match-groups button { justify-content: center; padding-inline: 12px; }
+.match-groups [aria-pressed=true] { background: var(--accent); color: var(--ink); }
+#recommendation-results { margin-bottom: 4px; }
+#recommendation-form h2 { margin: 0; }
+#recommendation-form textarea { font-weight: 400; }
+#live-list > p.muted { margin-bottom: 12px; }
+#recommendation-form { display: grid; gap: 12px; margin-block: 12px 20px; }
+#recommendation-form .field { margin-bottom: 0; }
 .live-workbench { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0,1.8fr); gap: 16px; align-items: start; }
 .live-results-list {
   max-height: 75dvh;
@@ -502,7 +512,17 @@ dialog .joined .field { min-height: 68px; }
   .live-detail { border: none; padding: 0; }
   .live-detail h2 { font-size: 27px; line-height: 32px; }
 
-  .find-main:has(.show-live-detail) :is(.page-heading,#live-filter-form,.search-tools,.feed-checks,.other-searches) { display: none; }
+  .find-main:has(.show-live-detail) :is(.page-heading,.cv-search-start,#live-filter-form,.search-tools,.feed-checks,.other-searches,#recommendation-results,#recommendation-results + p) { display: none; }
+  #live-list:has(.show-live-detail) > :is(.match-groups,p) { display: none; }
+  #live-list:has(.show-live-detail) { display: flex; flex-direction: column; }
+  #live-list .show-live-detail { order: -1; }
+  #cv-next .button, .cv-search-start .button, .live-detail [data-start-tailoring] { width: 100%; justify-content: center; }
+  .match-groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+  .match-groups .button { padding-inline: 2px; justify-content: center; font-size: 14px; }
+  .live-detail .form-actions { gap: 4px 12px; }
+  .match-groups [aria-pressed=false] { border-color: transparent; }
+  #recommendation-form .form-actions .primary { flex: 1; justify-content: center; }
+  .draft-editor textarea[name=application] { font-size: 16px; line-height: 24px; }
 }
 
 /* CV editor and supporting workspaces */
@@ -528,6 +548,24 @@ dialog .joined .field { min-height: 68px; }
 .match-evidence, .practice-check { max-width: 70ch; }
 .cv-choice-line { margin-inline-start: 18px; }
 .application-reference .button { margin-right: 12px; }
+.draft-editor, .application-reference { overflow-wrap: anywhere; }
+.draft-suggestions { margin-bottom: 18px; }
+.impact-option:not([hidden]) {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  gap: 4px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--rule);
+}
+.impact-option small { color: var(--ink-muted); }
+.impact-option strong { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.impact-option strong svg { width: 16px; height: 16px; }
+.draft-change { border-inline-start: 3px solid var(--accent); padding-inline-start: 10px; }
+.impact-option:hover, .impact-option:focus-visible { background: var(--surface-paper); }
+.application-reference > summary { border-block: 1px solid var(--rule); padding-block: 10px; }
+.draft-editor textarea[name=application] { max-height: none; }
+.start-cv .button { margin-bottom: 12px; }
 .workbench .application-grid { grid-template-columns: 1fr; }
 @media (max-width: 960px) {
   .cv-builder, .match-workspace, .application-grid { grid-template-columns: 1fr; gap: 16px; }

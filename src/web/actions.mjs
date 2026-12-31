@@ -3,7 +3,7 @@ import { askDecision, confirmDecision } from './decision-dialog.mjs';
 import { showQuestions } from './questions.mjs';
 import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
-import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
+import { tailorCv, achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
 import { eraseLocalData, originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
 import { questionFor } from '../domain/qualifications.mjs';
@@ -255,6 +255,7 @@ function updateMatchEvidence(id) {
 }
 
 function updateCvPreview() {
+  root.querySelector('#cv-next')?.toggleAttribute('hidden', !cvText(cvDocument(state.profile)).trim());
   const preview = root.querySelector('#cv-preview-paper');
   if (preview) preview.innerHTML = views().cvPaper();
 }
@@ -299,6 +300,16 @@ export async function click(event) {
   const button = event.target.closest('button');
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
+  if (button.dataset.impactLine) {
+    const field = textArea('#application-form [name=application]');
+    if (!field) return;
+    const lines = field.value.split('\n');
+    const index = lines.findIndex(line => line.trim() === button.dataset.impactLine);
+    if (index < 0 || lines.some((line, i) => i !== index && line.trim() === button.dataset.impactLine)) return toast('This line has changed. Select the revised text in your draft.');
+    const start = lines.slice(0, index).reduce((offset, line) => offset + line.length + 1, 0);
+    field.setSelectionRange(start, start + lines[index].length);
+    return askImpact();
+  }
   if (button.dataset.shortlistGroup) {
     ui.shortlistGroup = button.dataset.shortlistGroup;
     ui.liveSelected = '';
@@ -350,7 +361,10 @@ export async function click(event) {
   }
   if (action === 'setup-recommendations' || action === 'dismiss-recommendation-setup') {
     ui.recommendationSetup = action === 'setup-recommendations';
-    return render(ui.recommendationSetup ? '#recommendation-heading' : '');
+    if (ui.recommendationSetup) ui.liveDetailOpen = false;
+    render(ui.recommendationSetup ? '#recommendation-heading' : '');
+    if (ui.recommendationSetup) root.querySelector('#recommendation-heading').scrollIntoView({ block: 'start' });
+    return;
   }
   if (action === 'clear-recommendations') {
     Object.assign(ui, { recommendation: null, recommendationSetup: false, liveDetailOpen: false, liveSelected: '',
@@ -359,7 +373,7 @@ export async function click(event) {
   }
   if (nextView) {
     if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
-    Object.assign(ui, { view: nextView, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });
+    Object.assign(ui, { view: nextView, recommendationSetup: false, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });
     if (ui.view === 'discover') ui.liveDetailOpen = false;
     if (ui.view === 'profile') ui.cvSection = 'master';
     if (ui.view === 'jobs') ui.trackerSection = 'jobs';
@@ -382,12 +396,18 @@ export async function click(event) {
   }
   if (addCvEntry || removeCvEntry) { updateCvEntries(button, removeCvEntry); return; }
   if (matchJob) return updateMatchEvidence(matchJob);
-  if (tailorJob || saveLive || openSaved) {
-    const saved = saveLive ? saveLiveRole(saveLive) : selectedJob(tailorJob || openSaved);
+  const startTailoring = button.dataset.startTailoring;
+  if (tailorJob || saveLive || openSaved || startTailoring) {
+    const saved = saveLive || startTailoring ? saveLiveRole(saveLive || startTailoring) : selectedJob(tailorJob || openSaved);
     if (!saved) return;
     ui.searchOrigin = tailorJob ? null : searchPosition(button);
     ui.matchOrigin = Boolean(tailorJob);
-    openJob(ui, saved.id, tailorJob ? 'application' : resumePanel(saved));
+    if (startTailoring && !saved.application?.trim()) {
+      const plan = tailorCv(cvDocument(state.profile), saved);
+      editJob(saved, 'application', plan.draft);
+      persist('Job and draft saved');
+    }
+    openJob(ui, saved.id, tailorJob || startTailoring ? 'application' : resumePanel(saved));
     return renderJob(true);
   }
   if (liveOption || action === 'back-to-live-list') {
@@ -508,12 +528,20 @@ function askImpact() {
     }
     writeField(field, draft.slice(0, start) + revision + draft.slice(end));
     field.setSelectionRange(start, start + revision.length);
+    if (field.form.querySelector('.draft-suggestions')) render('.draft-editor h3');
   });
   answer.focus();
 }
 
 const commands = {
   'ask-impact': askImpact,
+  'tailor-copy'() {
+    const job = selectedJob();
+    if (job.application?.trim() || waiting) return;
+    editJob(job, 'application', tailorCv(cvDocument(state.profile), job).draft);
+    persist('Tailored draft saved');
+    render('.draft-editor h3');
+  },
   'paste-cv'() {
     const field = textArea('#master-cv-text');
     field.closest('details').open = true;
@@ -601,7 +629,10 @@ const commands = {
     } : undefined;
     const content = action === 'use-master-cv' ? cvText(cvDocument(state.profile, selection)) : selectedJob()?.application;
     if (action === 'use-master-cv' && !content.trim()) return toast('Select at least one entry to start the draft.');
-    if (field && !field.value.trim() && content?.trim()) writeField(field, content);
+    if (field && !field.value.trim() && content?.trim()) {
+      writeField(field, content);
+      if (action === 'use-master-cv') render('.draft-editor h3');
+    }
   },
   'record-cv-draft': action => commands['use-master-cv'](action),
   'draft'() {
@@ -720,6 +751,7 @@ export function submit(event) {
       Object.assign(ui, { shortlistGroup: 'Shortlist', recommendation: { roles, location: value('location'), employment },
         recommendationSetup: false, view: 'discover', liveDetailOpen: false, liveSelected: '', searchOrigin: null });
       render('#recommendation-results');
+      window.scrollTo(0, 0);
       if (usesSharedListings() || !Object.values(ui.liveCache).some(currentFeed)) void updateLiveFeeds();
       return;
     }
@@ -873,6 +905,15 @@ export function input(event) {
     root.querySelector('#claim-status').textContent = claimStatus(job);
   }
   if (field.name === 'application') {
+    field.form.querySelector('.draft-change')?.remove();
+    const suggestions = field.form.querySelector('.draft-suggestions');
+    if (suggestions instanceof HTMLElement) {
+      const lines = new Set(field.value.split('\n').map(line => line.trim()));
+      for (const option of suggestions.querySelectorAll('button')) {
+        option.hidden = !lines.has(option.dataset.impactLine);
+      }
+      suggestions.hidden = !suggestions.querySelector('button:not([hidden])');
+    }
     const claim = field.form.elements.namedItem('claimChecked');
     if (claim instanceof HTMLInputElement) claim.checked = false;
     field.form.querySelector('.start-cv')?.toggleAttribute('hidden', Boolean(field.value.trim()));
