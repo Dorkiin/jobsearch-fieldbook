@@ -1,0 +1,33 @@
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+
+const dir='dist/web/e5-761b726';
+const revision='761b726dd34fb83930e26aab4e9ac3899aa1fa78';
+await mkdir(dir,{recursive:true});
+for (const [file,hash] of [
+  ['model_quantized.onnx','f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193'],
+  ['tokenizer.json','0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39']
+]) {
+  const local=process.env.FIELDBOOK_E5_DIR;
+  const path=file.endsWith('.onnx')?'onnx/'+file:file;
+  const bytes=local?await readFile(join(local,file)):Buffer.from(await (await fetch(
+    'https://huggingface.co/Xenova/multilingual-e5-small/resolve/'+revision+'/'+path,
+    {signal:AbortSignal.timeout(180000)})).arrayBuffer());
+  if (createHash('sha256').update(bytes).digest('hex')!==hash) throw Error('Unexpected E5 asset: '+file);
+  await writeFile(join(dir,file),bytes);
+}
+for (const name of ['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']) {
+  await copyFile('node_modules/onnxruntime-web/dist/'+name,join(dir,name));
+}
+await copyFile('node_modules/@huggingface/tokenizers/dist/tokenizers.min.mjs',join(dir,'tokenizers.min.mjs'));
+if (process.env.FIELDBOOK_E5_INDEX) {
+  const raw=await readFile(process.env.FIELDBOOK_E5_INDEX,'utf8');
+  const records=Object.entries(JSON.parse(raw));
+  if (!records.length || !records.every(([k,v])=>/^[a-f0-9]{64}$/.test(k) && typeof v==='string' && /^[a-zA-Z0-9+/]{2048}$/.test(v))) {
+    throw Error('Expected only hashed public passages and 384-dimensional vectors');
+  }
+  await writeFile(join(dir,'public.json'),raw);
+  const page='dist/web/index.html';
+  await writeFile(page,(await readFile(page,'utf8')).replace('<head>','<head><meta name="semantic-discovery" content="enabled">'));
+} else console.log('Semantic discovery disabled until FIELDBOOK_E5_INDEX is supplied.');

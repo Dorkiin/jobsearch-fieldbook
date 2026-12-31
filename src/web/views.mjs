@@ -248,7 +248,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const c = ui.comparison;
     if (!c) return `<button class="button secondary" data-action="compare" ${ui.liveLoading?'disabled':''}>Compare with experimental v2</button>
       ${document.querySelector('meta[name="semantic-discovery"]') ? `<details class="matcher-test"><summary>Experimental · Semantic discovery</summary>
-      <p>Find similar work using your target roles and CV on this device. The first download is about 150 MB. Use Wi-Fi. Your CV stays here.</p>
+      <p>Find similar work using your target roles and CV on this device. The first download is about 153 MB. Use Wi-Fi. Your CV stays here.</p>
       <button class="button secondary" data-action="semantic" ${ui.liveLoading?'disabled':''}>Try semantic discovery</button></details>` : ''}`;
     if (!c.rows) return `<p role="status"><span data-progress>${escape(c.progress)}</span> <button class="button text-button" data-action="end-comparison">Cancel</button></p>`;
     return `<section class="matcher-test" aria-label="Compare matchers">

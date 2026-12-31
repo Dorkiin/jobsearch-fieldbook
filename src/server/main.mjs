@@ -32,7 +32,7 @@ for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views',
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
-for (const name of ['worker','compare','matching/evidence','matching/occupations','matching/shadow',
+for (const name of ['worker','semantic','discovery','compare','matching/evidence','matching/occupations','matching/shadow',
   ...['layout','language','conditions','alternatives','programme','gaps','safety','listing','query',
     'body','career','title','duties','trial'].map(file=>'retrieval/'+file)]) {
   files.set('/matcher/'+name+'.mjs', ['../web/matcher/'+name+'.mjs','text/javascript']);
@@ -41,6 +41,12 @@ for (const [name, path] of Object.entries(readers)) {
   files.set('/readers/' + name, ['../../node_modules/' + path, name.endsWith('.mjs') ? 'text/javascript' : 'text/plain']);
 }
 
+for (const file of ['public.json','model_quantized.onnx','tokenizer.json','ort.wasm.min.mjs','tokenizers.min.mjs',
+  'ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']) {
+  const url='/e5-761b726/'+file;
+  const mime=file.endsWith('.mjs')?'text/javascript':file.endsWith('.wasm')?'application/wasm':'application/octet-stream';
+  files.set(url,['../web'+url,mime]);
+}
 const mediaTypes = { woff2: 'font/woff2', svg: 'image/svg+xml', txt: 'text/plain' };
 for (const name of [
   'fieldbook-mark.svg',
@@ -100,10 +106,13 @@ const server = createServer(async (request, response) => {
       body = Buffer.from(body.toString().replace('<head>', '<head><meta name="fieldbook-shared" content="1">'));
     }
     response.writeHead(200, {
-      'Content-Type': `${file[1]}; charset=utf-8`,
+      'Content-Type': path.startsWith('/e5-')?file[1]:`${file[1]}; charset=utf-8`,
+      'Cache-Control': path.startsWith('/e5-')?'public, max-age=86400':'no-cache',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${shared ? 'https://boards-api.greenhouse.io' : feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'Content-Security-Policy': path==='/matcher/semantic.mjs'
+        ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'"
+        : `default-src 'self'; connect-src 'self' ${shared ? 'https://boards-api.greenhouse.io' : feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     });
     response.end(request.method === 'HEAD' ? undefined : body);
   } catch {
