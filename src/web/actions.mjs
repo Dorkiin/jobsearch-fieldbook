@@ -347,7 +347,12 @@ export async function click(event) {
   const button = event.target.closest('button');
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
-  if (action==='compare' && !ui.liveLoading && !ui.comparison && ui.recommendation && !waiting) {
+  if(button.dataset.goal && ui.comparison?.managed && !ui.comparison.rows) {
+    ui.comparison.choose(Number(button.dataset.goal));
+    showLiveFilterResults();
+    return;
+  }
+  if (['compare','semantic','managed'].includes(action) && !ui.liveLoading && !ui.comparison && ui.recommendation && !waiting) {
     try {
       ui.comparison = startComparison(liveRows(ui),state.profile,ui.recommendation,(comparison,rows)=>{
         if (comparison!==ui.comparison) return;
@@ -358,7 +363,11 @@ export async function click(event) {
         }
         comparison.rows = rows;
         selectEngine('trial');
-      });
+      },action==='semantic',message=>{
+        if(action==='managed')return showLiveFilterResults();
+        const status = root.querySelector('[data-progress]');
+        if (status) status.textContent = message;
+      },action==='managed');
       showLiveFilterResults();
     } catch { endComparison(); toast('Could not start the experimental matcher.'); }
     return;
@@ -381,7 +390,11 @@ export async function click(event) {
     if (button.dataset.useful) {
       const useful = c[c.active].useful;
       const id = button.dataset.useful;
-      if (!useful.delete(id)) useful.add(id);
+      if (!useful.delete(id)) {
+        const stats=c[c.active];
+        if(!useful.size && c.started!=null) stats.first??=stats.elapsed+performance.now()-c.started;
+        useful.add(id);
+      }
       button.setAttribute('aria-pressed',String(useful.has(id)));
       button.textContent = useful.has(id)?'Marked useful':'Mark useful';
       updateClocks();

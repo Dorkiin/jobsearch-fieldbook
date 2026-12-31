@@ -1,10 +1,11 @@
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 
 import { readers } from '../src/server/readers.mjs';
 
 const source = new URL('../src/', import.meta.url);
 const destination = new URL('../dist/', import.meta.url);
 await mkdir(destination, { recursive: true });
+await rm(new URL('web/pilot-index.json',destination),{force:true});
 for (const directory of ['web', 'domain', 'server']) {
   await cp(new URL(`${directory}/`, source), new URL(`${directory}/`, destination), { recursive: true });
 }
@@ -19,6 +20,7 @@ const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.fr
 
 // The standalone file uses the same ES modules without loading another file or a server.
 const moduleNames = {
+  '../domain/pilot.mjs':'fieldbook-pilot',
   '../domain/qualifications.mjs': 'fieldbook-qualifications',
   '../domain/retail.mjs': 'fieldbook-retail',
   './rehearsal.mjs': 'fieldbook-rehearsal',
@@ -44,6 +46,7 @@ const moduleNames = {
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
+  'fieldbook-pilot':moduleUrl(await read('domain/pilot.mjs')),
   'fieldbook-qualifications': inlineModule(await read('domain/qualifications.mjs')),
   'fieldbook-recommendations': inlineModule(await read('domain/recommendations.mjs')),
   'fieldbook-retail': inlineModule(await read('domain/retail.mjs')),
@@ -88,4 +91,5 @@ const standalone = page
 if (standalone.includes('/assets/')) throw new Error('Unembedded asset in standalone file');
 
 await writeFile(new URL('Fieldbook.html', destination), standalone);
+if (process.env.FIELDBOOK_CATALOG !== 'off') await import('./install-catalog.mjs');
 console.log('Built Fieldbook in dist/. Open dist/Fieldbook.html without a server.');
