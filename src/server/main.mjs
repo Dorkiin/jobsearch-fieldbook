@@ -24,6 +24,7 @@ if (shared) {
   });
 }
 const files = new Map([
+  ['/comparison.mjs', ['../web/comparison.mjs', 'text/javascript']],
   ['/', ['../web/index.html', 'text/html']],
   ['/questions.mjs', ['../web/questions.mjs', 'text/javascript']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
@@ -32,6 +33,11 @@ for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views',
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
+for (const name of ['worker','compare','matching/evidence','matching/occupations','matching/shadow',
+  ...['layout','language','conditions','alternatives','programme','gaps','safety','listing','query',
+    'body','career','title','duties','trial'].map(file=>'retrieval/'+file)]) {
+  files.set('/matcher/'+name+'.mjs', ['../web/matcher/'+name+'.mjs','text/javascript']);
+}
 for (const [name, path] of Object.entries(readers)) {
   files.set('/readers/' + name, ['../../node_modules/' + path, name.endsWith('.mjs') ? 'text/javascript' : 'text/plain']);
 }

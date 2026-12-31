@@ -12,6 +12,7 @@ import { employmentOptions } from '../domain/recommendations.mjs';
 import { keywordCoverage, claimStatus, refreshEmployers, createViews } from './views.mjs';
 
 import { importDialog } from './import-dialog.mjs';
+import { pauseReview, reviewSummary, startComparison } from './comparison.mjs';
 
 export const root = document.querySelector('#app');
 const dialog = document.querySelector('dialog');
@@ -39,6 +40,7 @@ function focusElement(element, options = {}) {
 }
 
 export function render(selector = '') {
+  if (ui.view!=='discover' || !ui.recommendation || ui.recommendationSetup || waiting) endComparison();
   root.innerHTML = views().render();
   checkQuestions();
   if (waiting) {
@@ -105,7 +107,9 @@ function showRefreshStatus() {
 async function updateLiveFeeds() {
   if (document.querySelector('#synthetic-source')) return alert('External feeds are disabled on synthetic staging.');
   if (ui.liveLoading || waiting) return;
+  endComparison();
   ui.liveLoading = true;
+  if (ui.recommendation) showLiveFilterResults();
   showRefreshStatus();
   root.querySelector('#live-status').innerHTML = views().liveStatus();
   const results = await refreshLiveFeeds(ui.liveCache);
@@ -118,6 +122,48 @@ async function updateLiveFeeds() {
     root.querySelector('.feed-checks').innerHTML = views().feedChecks();
     showLiveFilterResults();
   }
+}
+
+let reviewClock;
+function updateClocks() {
+  if (!ui.comparison) return;
+  for (const element of root.querySelectorAll('[data-clock]')) {
+    element.textContent = reviewSummary(ui.comparison,element.getAttribute('data-clock'));
+  }
+}
+
+function pauseClock() {
+  clearInterval(reviewClock);
+  pauseReview(ui.comparison);
+  const control = root.querySelector('[data-action=timer]');
+  if (control) control.textContent = 'Start timer';
+  updateClocks();
+}
+document.addEventListener('visibilitychange',()=>{ if (document.hidden) pauseClock(); });
+window.addEventListener('pagehide',pauseClock);
+
+function endComparison() {
+  if (!ui.comparison) return;
+  pauseClock();
+  ui.comparison.stop();
+  ui.comparison = null;
+  ui.shortlistGroup = 'Shortlist';
+  ui.liveSelected = '';
+  ui.liveDetailOpen = false;
+}
+
+function selectEngine(engine) {
+  pauseClock();
+  ui.comparison.active = engine;
+  const rows = filteredLiveRows(ui,state.profile);
+  ui.shortlistGroup = ['Shortlist','Adjacent','Conflicts'].find(group=>
+    rows.some(job=>job.recommendation.group===group)) || 'Shortlist';
+  ui.liveSelected = '';
+  ui.liveDetailOpen = false;
+  showLiveFilterResults();
+  const list = root.querySelector('.live-results-list');
+  if (list) list.scrollTop = 0;
+  focusElement('[data-engine][aria-pressed=true]');
 }
 
 function showLiveFilterResults() {
@@ -302,6 +348,47 @@ export async function click(event) {
   const button = event.target.closest('button');
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
+  if (action==='compare' && !ui.liveLoading && !ui.comparison && ui.recommendation && !waiting) {
+    try {
+      ui.comparison = startComparison(liveRows(ui),state.profile,ui.recommendation,(comparison,rows)=>{
+        if (comparison!==ui.comparison) return;
+        if (!rows) {
+          endComparison();
+          showLiveFilterResults();
+          return toast('Comparison unavailable. Standard matching is still available.');
+        }
+        comparison.rows = rows;
+        selectEngine('trial');
+      });
+      showLiveFilterResults();
+    } catch { endComparison(); toast('Could not start the experimental matcher.'); }
+    return;
+  }
+  if (action==='end-comparison') {
+    endComparison();
+    showLiveFilterResults();
+    return focusElement('[data-action=compare]');
+  }
+  if (ui.comparison?.rows) {
+    const c = ui.comparison;
+    if (button.dataset.engine) return selectEngine(button.dataset.engine);
+    if (action==='timer') {
+      if (c.started!=null) return pauseClock();
+      c.started = performance.now();
+      reviewClock = setInterval(updateClocks,1000);
+      button.textContent = 'Pause timer';
+      return;
+    }
+    if (button.dataset.useful) {
+      const useful = c[c.active].useful;
+      const id = button.dataset.useful;
+      if (!useful.delete(id)) useful.add(id);
+      button.setAttribute('aria-pressed',String(useful.has(id)));
+      button.textContent = useful.has(id)?'Marked useful':'Mark useful';
+      updateClocks();
+      return;
+    }
+  }
   if (button.dataset.impactLine) {
     const field = textArea('#application-form [name=application]');
     if (!field) return;
@@ -719,6 +806,10 @@ const commands = {
 let cacheRead = 0;
 export async function refreshWorkspace(feedsOnly = false) {
   if (feedsOnly && ui.liveLoading) return;
+  if (ui.comparison) {
+    endComparison();
+    if (ui.view==='discover') render();
+  }
   if (!ui.liveLoading) {
     const ticket = ++cacheRead;
     const entries = await loadFeeds();
@@ -741,6 +832,7 @@ async function enterWorkspace(workspace, expected = undefined) {
     !await confirmDecision('Discard the pasted CV?', 'Your unsaved pasted text will be lost when you switch workspaces.', 'Discard and switch')) return false;
   if (!await switchWorkspace(workspace, refreshWorkspace,
     () => confirmDecision('Discard unsaved edits?', 'Saving is paused. Switching workspaces will discard your unsaved edits.', 'Discard and switch'), expected)) return false;
+  endComparison();
   Object.assign(ui, workspaceSelection(state));
   return true;
 }
@@ -772,6 +864,7 @@ export function submit(event) {
       return;
     }
     case 'recommendation-form': {
+      endComparison();
       const employment = value('employment');
       const roles = [...new Set(value('roles').split(',').map(role => role.trim()).filter(Boolean))];
       if (roles.length > 6) return toast('Choose up to six target roles.');
