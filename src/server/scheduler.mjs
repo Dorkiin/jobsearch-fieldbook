@@ -1,0 +1,84 @@
+import { statSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { feeds } from '../domain/feeds.mjs';
+import { refresh, replay } from './ingestion.mjs';
+import { atomic } from './store.mjs';
+
+// The supervised deployment is the sole writer. SQLite releases this separate
+// lock on process exit even if the next container gets the same PID.
+export function ownSchedule(db, path) {
+  const lock = new DatabaseSync(path + '.scheduler');
+  try {
+    lock.exec('BEGIN IMMEDIATE');
+    atomic(db, () => {
+      db.prepare("UPDATE runs SET status='interrupted',finished=? WHERE status='running'").run(Date.now());
+      db.exec(`UPDATE sources SET running=NULL, due=0, error='Interrupted refresh',
+        failedSince=coalesce(failedSince,attempt) WHERE running IS NOT NULL`);
+    });
+    return lock;
+  } catch (error) {
+    lock.close();
+    throw error;
+  }
+}
+
+export async function checkReplay(db, run) {
+  const records = await replay(db, run);
+  const saved = new Map(db.prepare('SELECT id,data FROM vacancies WHERE run=? AND closed IS NULL').all(run)
+    .map(row => [row.id, row.data]));
+  if (saved.size !== records.length || records.some(record => saved.get(record.id) !== JSON.stringify(record)))
+    throw Error('Replay mismatch for run ' + run);
+}
+
+export async function schedule(db, command, selected = feeds) {
+  const verified = new Set();
+  do {
+    const queuedAt = Date.now();
+    const queue = [...selected];
+    async function consume() {
+      while (queue.length) {
+        const result = await refresh(db, queue.shift(), { force: command === 'once', queuedAt });
+        if (!result) continue;
+        console.log(JSON.stringify(result));
+        if (command === 'watch' && !result.error && !verified.has(result.source)) {
+          try {
+            await checkReplay(db, result.id);
+            console.log(JSON.stringify({ replayVerified: result.source, run: result.id }));
+            verified.add(result.source);
+          } catch (error) { console.error('Replay failed', result.source, error.message); }
+        }
+        if (result.error && command !== 'watch') process.exitCode = 1;
+      }
+    }
+    await Promise.all([consume(), consume(), consume()]);
+    if (command === 'watch') await sleep(30000);
+  } while (command === 'watch');
+}
+
+export function metrics(db) {
+  const now = Date.now();
+  const sources = db.prepare(`WITH observations AS (
+    SELECT *, finished-lag(finished) OVER (PARTITION BY source ORDER BY id) gap
+    FROM runs WHERE status='complete'
+  )
+  SELECT key, min(r.started) firstAttempt, s.success lastSuccess, s.due nextDue,
+    ?-s.success ageMs, s.freshness targetMs, s.failedSince, s.running,
+    count(r.id) attempts, sum(r.status='complete') completed, sum(r.status='failed') failed,
+    sum(r.status='interrupted') interrupted, max(o.gap) maxSuccessGapMs,
+    p.vacancies canonical, p.confirmed,
+    (SELECT count(*) FROM vacancies v WHERE v.source=s.key AND v.closed IS NULL
+      AND json_extract(v.data,'$.job.languageEvidence')='english-ad') uncertain,
+    (SELECT count(*) FROM vacancies v WHERE v.source=s.key AND v.closed IS NULL
+      AND json_extract(v.data,'$.job.segment') IS NOT NULL) retail,
+    round(1.0*p.relevant/nullif(p.vacancies,0),5) shortlistYield,
+    max(r.delay) maxQueueMs, max(r.recovery) maxRecoveryMs,
+    sum(r.requests) requests, sum(r.bytes) bytes,
+    (SELECT sum(minutes) FROM maintenance WHERE source=s.key) maintenanceMin
+    FROM sources s LEFT JOIN runs r ON r.source=s.key LEFT JOIN observations o ON o.id=r.id
+    LEFT JOIN runs p ON p.id=s.published GROUP BY key ORDER BY key`).all(now);
+  const file = db.prepare('PRAGMA database_list').get().file;
+  const diskBytes = file ? ['', '-wal', '-shm', '.scheduler'].reduce((sum, ext) =>
+    sum + (statSync(file + ext, { throwIfNoEntry: false })?.size ?? 0), 0) : null;
+  return { now, diskBytes, sources };
+}

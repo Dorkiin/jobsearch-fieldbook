@@ -63,7 +63,10 @@ export async function check(site,password,live) {
     await writer.close();
     await dialog.locator('input[type=file]').setInputFiles({name:'fictional.pdf',mimeType:'application/pdf',buffer});
     const preview=dialog.locator('section:has([data-consent]) pre');
-    await preview.waitFor();
+    await preview.waitFor({timeout:4500}).catch(async error=>{
+      console.log('Import diagnostics',violations,await dialog.locator('[role=status]').allTextContents());
+      throw error;
+    });
     assert.equal(await preview.textContent(),'Analyst\n2020\nVela AG\nBuilt dashboards.');
     assert.equal(calls,0);
     await dialog.locator('[data-consent]').check();
@@ -104,6 +107,63 @@ export async function check(site,password,live) {
     }
     assert.equal(calls,2);
     assert.equal(violations,0);
+    const mobile=second;
+    if(live) await new Promise(resolve=>setTimeout(resolve,15100));
+    await mobile.locator('button[data-view=jobs]').first().click();
+    await mobile.locator('[data-action=demo]').click();
+    await mobile.locator('button[data-job=linden]:visible').first().click();
+    await mobile.locator('button[data-panel=application]:visible').first().click();
+    const draft=mobile.locator('#application-form [name=application]');
+    await draft.waitFor();
+    assert.equal(await draft.inputValue(),'');
+    await mobile.locator('[data-optimize]').click();
+    const editor=mobile.locator('dialog[open]');
+    const ask=editor.locator('[data-request]');
+    assert.ok(await ask.isDisabled());
+    await editor.locator('[data-allow]').check();
+    await mobile.route('**/api/bullet-assist',route=>{
+      assert.ok(['{"consent":true,"fixture":"sql01"}','{"consent":true,"fixture":"art02"}'].includes(route.request().postData()));
+      if(!live && route.request().postData().includes('sql01')) return route.fulfill({json:{
+        status:'suggest',edits:[{start:0,end:'Gave four teams weekly reports and built SQL models for order tracking.'.length,
+        replacement:'Built SQL models for order tracking and gave four teams weekly reports.',evidenceIds:['original']}]
+      }});
+      return route.continue();
+    });
+    const answer=mobile.waitForResponse(r=>r.url()===site+'/api/bullet-assist',{timeout:65000});
+    await ask.click();
+    assert.equal((await answer).status(),200);
+    {
+      await editor.locator('[data-proposal]').waitFor();
+      const revision=await editor.locator('[data-proposal]').textContent();
+      assert.equal(revision,'Built SQL models for order tracking and gave four teams weekly reports.');
+      assert.equal(await draft.inputValue(),'');
+      const apply=editor.locator('[data-apply]');
+      assert.ok(await apply.isDisabled());
+      assert.ok(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await editor.locator('[data-approved]').check();
+      await apply.click();
+      assert.equal(await draft.inputValue(),revision);
+      await mobile.waitForFunction(()=>sessionStorage.getItem('jobsearch-fieldbook.v1.demo')?.includes('Built SQL models for order tracking'));
+    }
+    if(!live){
+      await draft.fill('');
+      await mobile.locator('[data-optimize]').click();
+      await editor.locator('select').selectOption('art02');
+      await editor.locator('[data-allow]').check();
+      await ask.click();
+      await editor.getByText(/Suggestion unavailable/).waitFor();
+      assert.ok(await editor.locator('[data-apply]').isDisabled());
+      await editor.locator('[data-dismiss]').click();
+    }
+    await draft.fill('FICTION user edits');
+    await mobile.locator('[data-optimize]').click();
+    await editor.getByText(/Edited text stays local/).waitFor();
+    await editor.locator('[data-dismiss]').click();
+    mobile.once('dialog',d=>d.accept());
+    await Promise.all([mobile.waitForEvent('load'),mobile.locator('#erase').click()]);
+    assert.ok(await empty(mobile));
+    assert.equal(violations,0);
+    console.log('Bullet review and deletion passed');
     console.log('Consent, isolation, manual recovery, erasure and request checks passed');
   } finally {await browser.close();}
 }

@@ -1,0 +1,18 @@
+name: Staging parity
+on:
+  push:
+    branches: [staging/mistral-synthetic]
+  pull_request:
+    branches: [staging/mistral-synthetic]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: node scripts/check-parity.mjs

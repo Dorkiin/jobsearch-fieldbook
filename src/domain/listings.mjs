@@ -44,7 +44,7 @@ export function descriptionLanguage(text) {
 }
 
 export function plainText(value = '') {
-  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”' };
+  const entities = { auml:'ä', ouml:'ö', uuml:'ü', szlig:'ß', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”' };
   const decode = input => input.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (whole, entity) => {
     if (!entity.startsWith('#')) return entities[entity.toLowerCase()] ?? whole;
     const hex = entity[1].toLowerCase() === 'x';
@@ -58,14 +58,25 @@ export function plainText(value = '') {
 }
 
 export const languageLabels = {
+  'german-required': 'German indicated in posting',
   confirmed: 'English indicated in posting',
   'english-ad': 'English posting · working language unclear',
 };
 
+export const engineeringQuery = /\b(?:electrical engineering|elektrotechnik)\b/i;
+const electrical = /\b(?:electrical engineer(?:ing|s)?|electronics engineer(?:ing|s)?|elektrotechnik\w*|embedded (?:systems?|software|development)|firmware|semiconductors?|halbleiter\w*|microcontrollers?|mikrocontroller|system.on.chip|(?:degree|[bm]s|[bm]sc) in ee)\b/i;
+
 export function liveCandidates(rows, includeUnconfirmed = false, query = '') {
-  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  return rows.filter(job => (job.languageEvidence === 'confirmed' || (includeUnconfirmed && job.languageEvidence === 'english-ad'))
-    && terms.every(term => `${job.role} ${job.company}`.toLowerCase().includes(term)));
+  const engineering = engineeringQuery.test(query);
+  const terms = query.replace(engineeringQuery, '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return rows.filter(job => {
+    if (!job.segment && !job.nationwide && job.languageEvidence !== 'confirmed'
+      && !(includeUnconfirmed && job.languageEvidence === 'english-ad')) return false;
+    if (engineering && !electrical.test([job.role,job.mustHaves,job.posting].join(' '))) return false;
+    if (!terms.length) return true;
+    const text = [job.role,job.company,job.parent,job.location,job.contract,job.mustHaves,job.posting].join(' ').toLowerCase();
+    return terms.every(term => text.includes(term));
+  });
 }
 
 export function filterLiveJobs(rows, filters, now = Date.now()) {
@@ -80,13 +91,24 @@ export function filterLiveJobs(rows, filters, now = Date.now()) {
     const maxPay = Number(job.salaryMax) || 0;
     if (ageLimit && (!Number.isFinite(posted) || posted > now || now - posted > ageLimit)) return false;
     if (filters.arrangements?.length && !filters.arrangements.includes(job.arrangement)) return false;
-    if ((filters.disclosed && maxPay <= 0) || (minimum && maxPay < minimum)) return false;
-    if (company && !job.company.toLowerCase().includes(company)) return false;
+    if ((filters.disclosed && (maxPay <= 0 || job.salaryType === 'Third-party estimate')) || (minimum && maxPay < minimum)) return false;
+    if (company && ![job.company,job.parent].some(name=>name?.toLowerCase().includes(company))) return false;
+    if (filters.segment && (filters.segment==='retail' ? !job.segment : job.segment!==filters.segment)) return false;
+    if (filters.employment && job.employment!==filters.employment) return false;
+    if (filters.student && job.contract !== filters.student) return false;
+    if (filters.language==='unknown' ? !['unknown','english-ad'].includes(job.languageEvidence)
+      : filters.language && job.languageEvidence!==filters.language) return false;
+    if (filters.contract && !job.contract?.toLowerCase().includes(filters.contract.trim().toLowerCase())) return false;
     if (filters.ats && job.ats !== filters.ats) return false;
     if (!include.length && !exclude.length) return true;
     const text = `${job.role} ${job.mustHaves ?? ''} ${job.posting ?? ''}`.toLowerCase();
     return include.every(term => text.includes(term)) && exclude.every(term => !text.includes(term));
   }).sort((a, b) => {
+    if (filters.sort === 'students') {
+      const student = job => ['Working student', 'Internship'].includes(job.contract);
+      const order = Number(student(b)) - Number(student(a));
+      if (order) return order;
+    }
     if (filters.sort === 'highest' || filters.sort === 'lowest') {
       const aPay = Number(a.salaryMax) || 0;
       const bPay = Number(b.salaryMax) || 0;

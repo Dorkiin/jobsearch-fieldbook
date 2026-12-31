@@ -1,4 +1,5 @@
 import { filterLiveJobs, liveCandidates } from '../domain/listings.mjs';
+import { rankRecommendations } from '../domain/recommendations.mjs';
 import { findDuplicate, sourceUrl } from '../domain/fieldbook.mjs';
 
 export function workspaceSelection(state) {
@@ -22,6 +23,10 @@ export function workspaceSelection(state) {
     trackerBackSection: 'jobs',
     masterCvInput: undefined,
     mobileDetail: false,
+    shortlistGroup: "Shortlist",
+    temporaryChecks: {},
+    recommendation: null,
+    recommendationSetup: false,
   };
 }
 
@@ -61,14 +66,16 @@ export function visibleJobs(ui, state) {
 }
 
 export function currentFeed(entry) {
-  return entry?.checkedAt && !entry.error && Date.now() - Date.parse(entry.checkedAt) < freshnessMs;
+  return entry?.checkedAt && !entry.stale && !entry.partial && !entry.error && Date.now() - Date.parse(entry.checkedAt) < freshnessMs;
 }
 
 export function liveRows(ui) {
-  return Object.values(ui.liveCache).filter(currentFeed).flatMap(entry => entry.jobs);
+  return Object.values(ui.liveCache).flatMap(entry => currentFeed(entry) ? entry.jobs :
+    (entry.jobs ?? []).map(job => ({ ...job, stale: true, open: 'Unchecked' })));
 }
 
-export function filteredLiveRows(ui) {
+export function filteredLiveRows(ui, profile = undefined) {
+  if (ui.recommendation && profile) return rankRecommendations(liveRows(ui), profile, ui.recommendation, ui.temporaryChecks);
   return filterLiveJobs(liveCandidates(liveRows(ui), ui.includeUnconfirmed, ui.liveQuery), ui.liveFilters);
 }
 

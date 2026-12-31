@@ -1,0 +1,106 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { feeds } from '../domain/feeds.mjs';
+import { collectBoard } from './germany.mjs';
+import { atomic, minute, payload, publish, stage } from './store.mjs';
+import { parseXml } from './xml.mjs';
+
+export const version = 'feeds-7';
+function alive(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return error.code !== 'ESRCH'; }
+}
+
+function claim(db, key, force, queuedAt) {
+  return atomic(db, () => {
+    const source = db.prepare('SELECT * FROM sources WHERE key=?').get(key);
+    const now = Date.now();
+    const limit = db.prepare('SELECT untilMs FROM cooldown WHERE source=?').get(key);
+    if (limit?.untilMs > now) return;
+    if (source.running) {
+      const prior = db.prepare('SELECT * FROM runs WHERE id=?').get(source.running);
+      if (alive(prior.pid)) return;
+      db.prepare("UPDATE runs SET status='interrupted',finished=? WHERE id=?").run(now, prior.id);
+      source.failedSince ??= prior.started;
+    } else if (!force && source.due > now) return;
+    const run = db.prepare("INSERT INTO runs(source,version,started,pid,status,delay) VALUES(?,?,?,?,'running',?)")
+      .run(key, version, now, process.pid, Math.max(0, now - (!force && source.due ? source.due : queuedAt))).lastInsertRowid;
+    db.prepare('UPDATE sources SET running=?,attempt=?,failedSince=? WHERE key=?').run(run, now, source.failedSince, key);
+    return { source, run, observed: new Date(now).toISOString() };
+  });
+}
+
+function loader(db, source, run, request) {
+  let remaining = source.budget;
+  let next = 0;
+  let retryAfter = 0;
+  async function load(url, post) {
+    // Revalidate every partition. After a 304 the next run fetches it unconditionally.
+    const last = !post && source.published &&
+      db.prepare(`SELECT hash,etag FROM raw WHERE run=? AND url=? AND error IS NULL AND etag IS NOT NULL
+        AND fetched >= ? AND status=200`).get(source.published, url, Date.now() - 1440 * minute);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (--remaining < 0) throw Error('Request budget exhausted');
+      await sleep(Math.max(0, next - Date.now()));
+      let status = 0, bytes = null, etag = null;
+      try {
+        const response = await request(post?.url ?? url, { signal: AbortSignal.timeout(20000),
+          ...(post ? { method: 'POST', body: post.body, headers: { 'Content-Type': 'application/json' } }
+            : { headers: last ? { 'If-None-Match': last.etag } : {} }) });
+        status = response.status;
+        etag = response.headers.get('etag');
+        if (status === 304 && last) {
+          const text = payload(db, source.published, url);
+          stage(db, run, url, attempt, status, null, last.etag, null, last.hash);
+          next = Date.now() + source.spacing;
+          return text;
+        }
+        bytes = Buffer.from(await response.arrayBuffer());
+        if (status !== 200) {
+          const wait = response.headers.get('retry-after');
+          if (wait) retryAfter = Number.isFinite(Number(wait)) ? Date.now() + Number(wait) * 1000 : Date.parse(wait) || 0;
+          if (retryAfter > Date.now()) db.prepare('INSERT OR REPLACE INTO cooldown VALUES(?,?)').run(source.key, retryAfter);
+          throw Error('HTTP ' + status);
+        }
+      } catch (error) {
+        const message = error.cause?.code || error.message;
+        stage(db, run, url, attempt, status, bytes, etag, message, null);
+        if (attempt === 3 || (status >= 400 && status < 500 && status !== 429 && status !== 408)
+          || retryAfter > Date.now() + 10000) throw Error(message);
+        next = Math.max(Date.now() + Math.max(source.spacing, 500 * attempt), retryAfter);
+        continue;
+      }
+      stage(db, run, url, attempt, status, bytes, etag, null, null);
+      next = Date.now() + source.spacing;
+      return bytes.toString('utf8');
+    }
+    throw Error('Partition failed');
+  }
+  return { load, nextAllowed: () => retryAfter };
+}
+
+export async function refresh(db, feed, { force = false, request = fetch, queuedAt = Date.now() } = {}) {
+  const task = claim(db, feed.key, force, queuedAt);
+  if (!task) return;
+  const { run, source, observed } = task;
+  const reader = loader(db, source, run, request);
+  try {
+    const records = await collectBoard(feed, reader.load, parseXml, observed);
+    atomic(db, () => publish(db, source, run, records));
+  } catch (error) {
+    atomic(db, () => {
+      const now = Date.now();
+      db.prepare("UPDATE runs SET status='failed',finished=?,error=? WHERE id=?").run(now, error.message, run);
+      db.prepare('UPDATE sources SET running=NULL,error=?,failedSince=coalesce(failedSince,?),due=? WHERE key=?')
+        .run(error.message, now, Math.max(reader.nextAllowed(), now + 5 * minute), feed.key);
+    });
+  }
+  return db.prepare('SELECT * FROM runs WHERE id=?').get(run);
+}
+
+export async function replay(db, run, extract = collectBoard) {
+  const info = db.prepare('SELECT * FROM runs WHERE id=?').get(run);
+  if (!info) throw Error('Unknown run');
+  const feed = feeds.find(f => f.key === info.source);
+  const source = info.version === 'feeds-6' && info.source === 'nvidia-de' ? { ...feed, legacyWorkday: true } : feed;
+  return extract(source, url => payload(db, run, url), parseXml, new Date(info.started).toISOString());
+}

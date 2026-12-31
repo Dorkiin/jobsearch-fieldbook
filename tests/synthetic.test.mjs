@@ -31,3 +31,18 @@ test('paid attempts are reserved before provider calls and expire after 24 hours
   assert.equal(take(60000),'budget');
   assert.equal(take(86400000),null);
 });
+test('bullet order is constrained to the original two facts', async()=>{
+  const send=first=>async(url,options)=>{
+    assert.equal(url,'https://api.eu.mistral.ai/v1/chat/completions');
+    const payload=JSON.parse(options.body);
+    assert.deepEqual(JSON.parse(payload.messages[1].content),{focus:'SQL modelling',clauses:[
+      'Gave four teams weekly reports','Built SQL models for order tracking'
+    ]});
+    return Response.json({model:payload.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify({first})}}]});
+  };
+  const signal=AbortSignal.timeout(1000);
+  const response=await suggest('test',signal,send('1'),'sql01');
+  assert.equal(response.edits[0].replacement,'Built SQL models for order tracking and gave four teams weekly reports.');
+  assert.equal((await suggest('test',signal,send('unknown'),'sql01')).status,'abstain');
+  await assert.rejects(suggest('test',signal,send('Increased sales by 50%'),'sql01'));
+});

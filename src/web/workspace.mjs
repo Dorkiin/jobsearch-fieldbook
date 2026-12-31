@@ -1,3 +1,4 @@
+import { validQualifications } from '../domain/qualifications.mjs';
 import { validAnswer } from '../domain/answers.mjs';
 import { defaultProfile, cvEntryFields, cvSections } from '../domain/fieldbook.mjs';
 import { examples } from './demo.mjs';
@@ -43,8 +44,17 @@ function write(key, data) {
   return true;
 }
 
-export function storeFeeds(cache) {
-  const update = () => write('live-feeds', cache);
+// Reserve browser storage for CVs and tracker entries when boards include full descriptions.
+export async function storeFeeds(cache) {
+  let value = cache;
+  if (Object.values(cache).some(entry => entry.jobs?.some(job => job.nationwide))) {
+    const stream = new Blob([JSON.stringify(cache)]).stream().pipeThrough(new CompressionStream('gzip'));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    value = { gzip: btoa(binary) };
+  }
+  const update = () => write('live-feeds', value);
   return fallback ? update() : navigator.locks.request(keyFor('live-feeds'), update);
 }
 
@@ -58,8 +68,15 @@ function usableRows(key, rows, valid) {
   return clean;
 }
 
-export function loadFeeds() {
-  const cache = read('live-feeds', {});
+export async function loadFeeds() {
+  let cache = read('live-feeds', {});
+  if (typeof cache?.gzip === 'string') {
+    try {
+      const bytes = Uint8Array.from(atob(cache.gzip), char => char.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      cache = await new Response(stream).json();
+    } catch { damaged.add('live-feeds'); return {}; }
+  }
   const feeds = {};
   for (const [key, entry] of Object.entries(cache ?? {})) {
     if (entry?.error) feeds[key] = entry;
@@ -86,6 +103,7 @@ export function loadWorkspace(workspace = mode) {
   data.jobs = clean(data.jobs, job => validJob(job) && hasId(job) && jobText.every(key => optionalText(job[key])));
   if (!record(data.profile)) damaged.add(workspace);
   const profile = data.profile = { ...fallback.profile, ...(record(data.profile) ? data.profile : {}) };
+  check(profile, 'qualifications', validQualifications);
   if ('answers' in profile) profile.answers = clean(profile.answers, validAnswer);
   profile.achievements = clean(profile.achievements, item => hasId(item) && typeof item.text === 'string');
   function check(object, key, valid, replacement = undefined) {
@@ -180,7 +198,42 @@ export function leave() {
   waiting = true;
 }
 
+let erasing = false;
+function clearPending() {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  dirty = false;
+  waiting = true;
+  originals.clear();
+}
+
+export async function eraseLocalData() {
+  const other = mode === 'personal' ? 'demo' : 'personal';
+  const unlock = fallback ? undefined : await acquire(other, true);
+  try {
+    if (waiting || unlock === null) return 'Close the other editing tab and try again.';
+    const owned = key => key.startsWith(keyFor(''));
+    const keys = Object.keys(localStorage).filter(owned);
+    clearPending();
+    for (const key of keys) localStorage.removeItem(key);
+    // Notify idle tabs too, even if the workspace was never saved.
+    localStorage.setItem(keyFor('erased'), '1');
+    localStorage.removeItem(keyFor('erased'));
+    if (Object.keys(localStorage).some(owned)) throw Error('Storage changed');
+  } catch {
+    return 'Deletion incomplete. Clear site data in your browser and reload.';
+  } finally {
+    unlock?.();
+  }
+}
+
 export function followStorage(key, refresh) {
+  if (key === keyFor('erased') && !erasing) {
+    erasing = true;
+    clearPending();
+    location.reload();
+    return;
+  }
   if (key === keyFor('live-feeds')) return refresh(true);
   if (waiting && !dirty && (!key || key === keyFor(mode))) {
     state = loadWorkspace();
@@ -203,7 +256,8 @@ function acquire(name, immediate) {
 
 export async function switchWorkspace(workspace, refresh, discard, expected) {
   const ticket = generation;
-  if (dirty && damaged.has(mode) && discard?.()) {
+  if (dirty && damaged.has(mode) && discard) {
+    if (!await discard() || ticket !== generation) return false;
     clearTimeout(saveTimer);
     saveTimer = undefined;
     dirty = saveFailed = false;

@@ -15,5 +15,9 @@ try {
     }});
     assert.ok([400,403].includes(response.status));
   }
+  const invalid=await fetch(origin+'/api/bullet-assist',{method:'POST',body:'{"consent":true,"fixture":"demo1"}',headers:{
+    Origin:origin,Authorization:'Basic '+Buffer.from('tester:'+password).toString('base64'),'Content-Type':'application/json'
+  }});
+  assert.equal(invalid.status,400);
   await check(origin,password,false);
 } finally {server.kill();}

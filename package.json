@@ -7,6 +7,8 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "verify:retail": "npm run build && node scripts/check-ingestion.mjs && node --use-system-ca scripts/check-retail.mjs",
+    "ingest": "node src/server/worker.mjs",
     "dev": "node --watch src/server/main.mjs",
     "build": "node scripts/build.mjs",
     "start": "node dist/server/main.mjs",
@@ -14,10 +16,14 @@
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
     "lint": "eslint src scripts tests",
     "typecheck": "tsc",
-    "verify:browser": "node scripts/check-workflows.mjs && node scripts/check-mobile.mjs && node scripts/check-import.mjs && node scripts/check-disabled.mjs",
+    "verify:browser": "node scripts/check-workflows.mjs && node scripts/check-mobile.mjs && node scripts/check-import.mjs && node scripts/check-recommendations.mjs && node scripts/check-disabled.mjs",
     "verify:webkit": "node scripts/check-mobile.mjs --webkit",
+    "verify:rehearsal": "npm run build && node --use-system-ca scripts/preview/check-web.mjs",
+    "preview:application": "npm run build && node scripts/preview/run.mjs",
     "beta": "npm run build && node scripts/pilot/run.mjs --beta",
     "pilot": "npm run build && node scripts/pilot/run.mjs",
+    "demo:application": "npm run build && node scripts/pilot/run.mjs --demo",
+    "demo:boards": "npm run build && node scripts/pilot/run.mjs --boards",
     "verify:pilot": "npm run build && node scripts/pilot/run.mjs --check",
     "benchmark:cv": "npm run build && node --test tests/import-cv.test.mjs && node scripts/benchmark/run.mjs && node scripts/benchmark/run.mjs --simulate"
   },
@@ -29,6 +35,7 @@
   },
   "dependencies": {
     "fflate": "0.8.2",
-    "pdfjs-dist": "5.4.624"
+    "pdfjs-dist": "5.4.624",
+    "saxes": "6.0.0"
   }
 }

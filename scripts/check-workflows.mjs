@@ -1,24 +1,24 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { collectAnswers } from './pilot/question-fixture.mjs';
 
 const browser = await chromium.launch({ channel: 'chrome' });
+const server = spawn(process.execPath, ['main.mjs'], {
+  cwd: new URL('../dist/server/', import.meta.url),
+  env: { ...process.env, PORT: '0', FIELDBOOK_DB: '', FIELDBOOK_SCHEDULE: '0' },
+});
 try {
-  const server = spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '0' } });
-  try {
-    const [line] = await once(server.stdout, 'data');
-    const base = String(line).trim().split(' ').pop();
-    for (const name of await readdir('src/web/assets')) {
-      const response = await fetch(base + '/assets/' + name);
-      assert.equal(response.status, 200);
-      const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.woff2') ? 'font/woff2' : 'text/plain';
-      assert.equal(response.headers.get('content-type').split(';')[0], type);
-      assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile('src/web/assets/' + name));
-    }
-  } finally {
-    server.kill();
+  const [line] = await once(server.stdout, 'data');
+  const base = String(line).trim().split(' ').pop();
+  for (const name of await readdir('src/web/assets')) {
+    const response = await fetch(base + '/assets/' + name);
+    assert.equal(response.status, 200);
+    const type = name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.woff2') ? 'font/woff2' : 'text/plain';
+    assert.equal(response.headers.get('content-type').split(';')[0], type);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile('src/web/assets/' + name));
   }
   const offline = await browser.newPage();
   const external = [];
@@ -29,6 +29,17 @@ try {
   await offline.evaluate(() => document.fonts.ready);
   assert.deepEqual(external, []);
   await offline.close();
+  await mkdir('dist/greenhouse-check',{recursive:true});
+  const sample = {id:123,title:'Test role',absolute_url:'https://job-boards.greenhouse.io/example/jobs/123',
+    questions:[
+      {label:'First Name',required:true,fields:[{name:'first_name',type:'input_text'}]},
+      {label:'Do you consent to having your interview(s) recorded by Metaview?',required:true,
+        fields:[{name:'question_1',type:'multi_value_single_select',values:[{label:'Yes'},{label:'No'}]}]},
+      {label:'GDPR notice acknowledgement',required:true,fields:[{name:'question_2',type:'input_text'}]}
+    ]};
+  const fixture = await collectAnswers(browser,{...sample, absolute_url:sample.absolute_url+'?gh_src=QA'}, [{key:'first_name',value:'Robin'}],[]);
+  assert.deepEqual(fixture.values,{first_name:'Robin',question_1:'No'});
+  assert.deepEqual(fixture.rows,[{key:'first_name',value:'Robin',url:'',confirmed:true}]);
   const page = await browser.newPage();
   page.setDefaultTimeout(4500);
   const errors = [];
@@ -44,11 +55,25 @@ try {
     const jobs = ['Designer', 'Analyst'].map(role => ({ ...job, role, feedId: role, languageEvidence: 'confirmed' }));
     localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ thinkcell: { jobs, checkedAt: new Date() } }));
   });
-  await page.goto(process.env.FIELDBOOK_TEST_URL || new URL('../dist/Fieldbook.html', import.meta.url).href);
+  // Give reload and multi-tab storage tests a stable HTTP origin. The offline checks above
+  // and in check-import still exercise the standalone file directly.
+  await page.goto(process.env.FIELDBOOK_TEST_URL || base);
   await page.locator('nav [data-view="discover"]').first().click();
   await page.locator('#live-query').fill('analyst');
   assert.equal(await page.locator('[data-live-option]').count(), 1);
   assert.match(await page.locator('#live-status').innerText(), /1 job, /);
+  const saveSearch = page.locator('[data-action=save-search]');
+  await saveSearch.click();
+  const searchDialog = page.getByRole('dialog', { name: 'Save this search' });
+  await searchDialog.getByRole('textbox').press('Escape');
+  await searchDialog.waitFor({ state: 'hidden' });
+  assert.ok(await saveSearch.evaluate(el => el === document.activeElement));
+  await saveSearch.click();
+  await searchDialog.getByRole('textbox').fill('Analytics shortlist');
+  await searchDialog.getByRole('button', { name: 'Save search' }).click();
+  const savedOption = page.locator('#saved-search option').filter({ hasText: 'Analytics shortlist' });
+  await savedOption.waitFor({ state: 'attached' });
+  assert.equal(await savedOption.count(), 1);
   await button('Tracker').click();
   const addDate = page.locator('[data-owner="two"][data-date="followUp"]');
   await addDate.click();
@@ -436,6 +461,32 @@ try {
   await flush(b);
   assert.equal(await saved(a), undefined);
   await unlocked.close();
+  const deletion = await browser.newContext();
+  deletion.setDefaultTimeout(5000);
+  const erase = await deletion.newPage();
+  await erase.goto(base);
+  await erase.locator('[data-cv-profile=name]').fill('Fictional candidate');
+  await erase.evaluate(() => {
+    localStorage.setItem('jobsearch-fieldbook.v1.personal.backup.test','backup');
+    localStorage.setItem('jobsearch-fieldbook.v1.demo','{}');
+    localStorage.setItem('other-app','keep');
+  });
+  await erase.getByText('Local data',{exact:true}).click();
+  const remove = erase.getByRole('button',{name:'Delete local Fieldbook data'});
+  await remove.click();
+  await erase.getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.equal(await erase.locator('[data-cv-profile=name]').inputValue(),'Fictional candidate');
+  const mirror = await erase.context().newPage();
+  await mirror.goto(base);
+  await mirror.getByText(/Read-only. Another tab/).waitFor();
+  assert.equal(await nameInput(mirror).inputValue(),'Fictional candidate');
+  await remove.click();
+  await Promise.all([mirror.waitForEvent('load'),erase.waitForEvent('load'),erase.getByRole('button',{name:'Delete permanently'}).click()]);
+  assert.equal(await erase.locator('[data-cv-profile=name]').inputValue(),'');
+  assert.deepEqual(await erase.evaluate(()=>({...localStorage})),{'other-app':'keep'});
+  assert.equal(await nameInput(mirror).inputValue(),'');
+  await mirror.close();
+  await deletion.close();
   const cvReview = await browser.newPage();
   try {
     await cvReview.addInitScript(() => {
@@ -476,5 +527,6 @@ try {
   }
   assert.deepEqual(errors, []);
 } finally {
+  server.kill();
   await browser.close();
 }

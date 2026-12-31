@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { collect, disclosure, feeds, normalize } from '../src/domain/feeds.mjs';
+import { findDuplicate, salaryLabel } from '../src/domain/fieldbook.mjs';
+import { refresh, replay } from '../src/server/ingestion.mjs';
+import { openStore, snapshots, cadence } from '../src/server/store.mjs';
+import { liveRows } from '../src/web/session.mjs';
+import { retainSnapshot } from '../src/web/live.mjs';
+
+const gh = feeds[0], smart = feeds[3];
+const row = { id: 1, title: 'Analyst', location: { name: 'Berlin' }, absolute_url: 'https://example.org/1',
+  content: 'This is a full-time role. Fluent English.' };
+const board = (jobs = [row], total = jobs.length) => Response.json({ jobs, meta: { total } }, { headers: { etag: '"a"' } });
+const posting = { id: '123', name: row.title, location: { city: 'Berlin', country: 'DE' },
+  typeOfEmployment: { label: 'Full-time' }, postingUrl: row.absolute_url, jobAd: { sections: { qualifications: { text: row.content } } } };
+const xml = '<workzag-jobs><position><id>1</id><name>Analyst</name><office>Berlin</office><schedule>full-time</schedule><jobDescriptions><jobDescription><value><![CDATA[Fluent English.]]></value></jobDescription></jobDescriptions></position></workzag-jobs>';
+const page = (totalFound = 1) => Response.json({ content: [posting], totalFound });
+const options = request => ({ force: true, request });
+function database(t, path = ':memory:') {
+  const db = openStore(path);
+  db.exec('UPDATE sources SET spacing=0');
+  t.after(() => db.close());
+  return db;
+}
+
+test('each original board independently publishes the Fieldbook contract', async t => {
+  const db = database(t);
+  for (const feed of feeds.filter(f=>!('segment' in f) && !('nationwide' in f))) {
+    const run = await refresh(db, feed, options(url => {
+      if (feed.ats === 'Personio') return new Response(xml);
+      if (feed.ats === 'Greenhouse') return board();
+      return url.includes('?') ? page() : Response.json(posting);
+    }));
+    assert.equal(run.status, 'complete', feed.key);
+    const [job] = snapshots(db).find(entry => entry.key === feed.key).jobs;
+    assert.equal(job.role, row.title);
+    assert.equal(job.company, feed.company);
+    assert.equal(job.languageEvidence, 'confirmed');
+    assert.equal(await refresh(db, feed), undefined);
+  }
+  assert.equal(snapshots(db).flatMap(entry => entry.jobs).length, 9);
+});
+
+test('same employer and requisition coalesce across URLs, preserving location and requisition differences', () => {
+  const raw = { id: 1, req: 'A', title: 'Analyst', url: row.absolute_url, location: 'Berlin', berlin: true, description: row.content };
+  const records = normalize(gh, [raw, { ...raw, url: 'https://example.org/2' }, { ...raw, location: 'Berlin Mitte' },
+    { ...raw, req: 'B' }, { ...raw, req: '' }, { ...raw, req: '', url: raw.url + '?utm_source=ref' }], new Date().toISOString());
+  assert.equal(records.length, 4);
+  assert.equal(records[0].postings.length, 2);
+  assert.equal(findDuplicate([records[0].job], { ...records[1].job, id: 'different' }), undefined);
+});
+
+test('conditional refresh, failed validation, recovery, closure and offline corrected replay', async t => {
+  const db = database(t);
+  const first = await refresh(db, gh, options(() => board()));
+  const second = await refresh(db, gh, options((url, init) => {
+    assert.equal(init.headers['If-None-Match'], '"a"');
+    return new Response(null, { status: 304 });
+  }));
+  assert.equal(second.changes, 0);
+  const [before] = snapshots(db).filter(entry => entry.key === gh.key);
+  await refresh(db, gh, options(() => board([], 1)));
+  const stale = snapshots(db).find(entry => entry.key === gh.key);
+  assert.equal(stale.checkedAt, before.checkedAt);
+  assert.equal(stale.stale, true);
+  assert.deepEqual(stale.jobs, before.jobs);
+  assert.equal(liveRows({ liveCache: { stale } })[0].open, 'Unchecked');
+  assert.deepEqual(retainSnapshot(before, { partial: true, jobs: [] }).jobs, before.jobs);
+  const closed = await refresh(db, gh, options(() => board([])));
+  assert.equal(closed.status, 'complete');
+  assert.ok(db.prepare('SELECT closed FROM vacancies').get().closed);
+  assert.equal(db.prepare('SELECT count(*) n FROM history').get().n, 3);
+  assert.equal(snapshots(db).flatMap(entry => entry.jobs).length, 0);
+  const [fixed] = await replay(db, first.id, (source, load, parse, observed) =>
+    collect(source, url => load(url).replace('Analyst', 'Corrected'), parse, observed));
+  assert.equal(fixed.title, 'Corrected');
+  assert.equal(fixed.evidence.fields.salary, 'unknown');
+  assert.equal(fixed.evidence.fields.title, 'employer');
+  assert.equal(fixed.evidence.observed, new Date(first.started).toISOString());
+  assert.equal(snapshots(db).flatMap(entry => entry.jobs).length, 0);
+});
+
+test('retry only the failed detail, never publish a partial page or broken XML', async t => {
+  const db = database(t);
+  let calls = 0;
+  const run = await refresh(db, smart, options(() => {
+    calls++;
+    if (calls === 1) return page();
+    if (calls === 2) return new Response('', { status: 503 });
+    return Response.json(posting);
+  }));
+  assert.equal(run.requests, 3);
+  assert.equal(run.relevant, 1);
+  for (const request of [() => page(2), url => url.includes('?') ? page() : new Response('', { status: 404 })]) {
+    const failed = await refresh(db, smart, options(request));
+    assert.equal(failed.status, 'failed');
+    assert.equal(snapshots(db).flatMap(entry => entry.jobs).length, 1);
+  }
+  assert.equal((await refresh(db, feeds[7], options(() => new Response(xml.slice(0, -2))))).status, 'failed');
+});
+
+test('a crashed process leaves its staged page invisible and the next scheduled run recovers once', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'fieldbook-'));
+  const path = join(dir, 'test.sqlite');
+  const db = database(t, path);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const request = async url => url.includes('?') ? page() : Response.json(posting);
+  await refresh(db, smart, options(request));
+  db.exec('UPDATE sources SET due=0');
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { openStore } from './src/server/store.mjs';
+    import { refresh } from './src/server/ingestion.mjs';
+    import { feeds } from './src/domain/feeds.mjs';
+    await refresh(openStore(process.argv[1]), feeds[3], { request(url) {
+      if (!url.includes('?')) process.exit(42);
+      return Response.json({ content: [${JSON.stringify(posting)}], totalFound: 1 });
+    }});
+  `, path]);
+  assert.equal(child.status, 42, String(child.stderr));
+  assert.equal(db.prepare('SELECT count(*) n FROM raw WHERE run=2').get().n, 1);
+  assert.equal(snapshots(db).flatMap(s => s.jobs).length, 1);
+  const runs = await Promise.all([refresh(db, smart, { request }), refresh(db, smart, { request })]);
+  assert.equal(runs.filter(Boolean).length, 1);
+  assert.equal(db.prepare('SELECT status FROM runs WHERE id=2').get().status, 'interrupted');
+  assert.equal(db.prepare('SELECT count(*) n FROM vacancies WHERE closed IS NULL').get().n, 1);
+  assert.equal(db.prepare('SELECT count(*) n FROM history').get().n, 2);
+});
+
+test('pay provenance and schedule cost remain explicit', () => {
+  const pay = { currency: 'EUR', min: 60000, max: 80000, period: 'YEARLY', method: 'survey' };
+  const posted = disclosure(pay, null, row.absolute_url, '2026-01-01');
+  assert.equal(posted.type, 'Employer-posted');
+  const estimate = disclosure(null, pay, row.absolute_url, '2026-01-01');
+  assert.equal(estimate.source, 'survey');
+  assert.match(salaryLabel({ salaryType: estimate.type, salaryMax: 80000, salaryMin: 60000 }), /Estimate/);
+  assert.equal(disclosure(null, null, '', '').type, 'Unknown');
+  const policy = { freshness: 3600000, budget: 100 };
+  assert.ok(cadence(policy, 200, 80, 1) < cadence(policy, 4, 0, 1));
+  assert.ok(cadence(policy, 200, 80, 90) > cadence(policy, 200, 80, 1));
+});
+
+test('a late publication failure rolls back closure and throttling survives manual retries', async t => {
+  const db = database(t);
+  await refresh(db, gh, options(() => board()));
+  db.exec("CREATE TRIGGER reject_update BEFORE UPDATE OF published ON sources BEGIN SELECT RAISE(ABORT,'write failure'); END");
+  const failed = await refresh(db, gh, options(() => board([])));
+  assert.equal(failed.status, 'failed');
+  assert.equal(db.prepare('SELECT closed FROM vacancies').get().closed, null);
+  assert.equal(db.prepare('SELECT count(*) n FROM history').get().n, 1);
+  assert.equal(snapshots(db).find(r => r.key === gh.key).stale, true);
+  await refresh(db, gh, options(() => new Response('', { status: 429, headers: { 'Retry-After': '60' } })));
+  assert.equal(await refresh(db, gh, options(() => board())), undefined);
+});
+
+test('missing locations and ambiguous pay do not acquire a location or pay basis', () => {
+  const [record] = normalize(gh, [{ id: 1, title: 'Engineer', url: row.absolute_url, compensation: { min: 20, max: 30 } }], '2026-01-01');
+  assert.equal(record.evidence.fields.location, 'unknown');
+  assert.equal(record.salary.basis, null);
+  assert.equal(record.salary.currency, null);
+  assert.equal(record.job, null);
+});

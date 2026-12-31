@@ -30,3 +30,17 @@ The check now creates a fictional profile in the standalone app, confirms 16 val
 Planet retained the explicitly confirmed first source of awareness, prior employment and exact work authorization choice. These are scoped to that employer. The fourth answer, how the candidate found this particular vacancy, is scoped to the posting. The city input cleared Berlin when offline autocomplete was blocked, so it earned no credit.
 
 This measures local form completion. It includes an answer entered for this vacancy. It does not measure candidate effort, online validation or time saved. The questionnaire list is limited to tested templates. No personal data was sent to employers.
+
+## Questions on Apply · 30 December 2026
+
+Tracker → select a Greenhouse job → Apply. The browser requests the public question list for the exact posting. It sends no CV or answers. Review confirmed answers, answer missing prompts or skip them. Remember is off by default. Only recognised questions have a durable scope. Other supported text and single-choice answers clear on reload. Documents, city verification, demographics and legal acknowledgements need separate review.
+
+Run `npm run build` then `node scripts/pilot/greenhouse-check.mjs` with Chrome installed. The script opens each posting in Fieldbook using an empty profile and captures its public question response. An offline browser replays that response with a fictional candidate. The employer page is separately loaded and sealed offline before entry. The script checks visible values, disables submission and writes screenshots under dist/greenhouse-check.
+
+| Posting | Library only | Guided | Reused from earlier jobs | Remaining required |
+| --- | ---: | ---: | ---: | --- |
+| think-cell 5084230101 | 8/9 | 9/9 | 0 | None observed |
+| AutoScout24 8218278003 | 10/11 | 10/11 | 6 | GDPR notice |
+| Planet 8190766 | 10/14 | 11/14 | 6 | City autocomplete and two demographic questions |
+
+Starting empty, the fictional candidate opted to remember 15 answers and gave two session-only answers. The candidate explicitly declined recording and answered No to the listed-residence question. These two answers explain the gain from 28 to 30. The 12 repeat entries avoided include optional LinkedIn fields. The counts measure filled controls before submission. Online validation, employer acceptance and time saved remain unmeasured.

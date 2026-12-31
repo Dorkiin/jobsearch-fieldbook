@@ -31,3 +31,10 @@ node --input-type=module -e "import {check} from './scripts/check-synthetic.mjs'
 ```
 
 Run `npm run verify:browser` after building to exercise disabled mode locally without a provider key. Check for 401 without authentication, consent, validated 200, manual recovery on 429, review, persistence, isolated contexts and deletion including a seeded recovery copy. Inspect app, build and request logs for fixture markers without exporting raw logs. To stop inference, set FIELDBOOK_SYNTHETIC_AI to disabled in Render, redeploy and repeat with false for two 503 responses. Keep FIELDBOOK_STAGE=synthetic and the password guard in place.
+## Release check
+
+After each production deployment fetch main and merge the live production revision into staging/mistral-synthetic. Run node scripts/check-parity.mjs on the merge commit and run npm run verify and npm run verify:browser before triggering the restricted Render service. Staging pushes run a parity check against main. Production releases still require a sync. Verify the live revision and authenticated UI after deployment.
+
+## Bullet preview
+
+Open Tracker, choose Explore an example, open Analytics Engineer and select Tailor CV. In an empty draft select Optimise a bullet with Mistral. Pick a fictional achievement and review the exact two clauses and focus. Consent and request a preview. The server accepts only sql01 or art02, renders approved clauses in the proposed order and rejects free text. Read the proposal, tick approval and apply it to the draft. An edited draft needs manual review. The importer and bullet endpoint share the test allowance.
