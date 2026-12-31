@@ -354,7 +354,15 @@ export async function click(event) {
   }
   if (['compare','semantic','managed'].includes(action) && !ui.liveLoading && !ui.comparison && ui.recommendation && !waiting) {
     try {
-      ui.comparison = startComparison(liveRows(ui),state.profile,ui.recommendation,(comparison,rows)=>{
+      let preferences=ui.recommendation;
+      if(action==='semantic') {
+        const goal=root.querySelector('[data-personal-goal]');
+        if(!(goal instanceof HTMLTextAreaElement)||!goal.value.trim()) return toast('Describe the work you want to do.');
+        preferences={...preferences,roles:[goal.value.trim()]};
+      }
+      const history=root.querySelector('[data-use-history]');
+      const profile=action==='semantic' && history instanceof HTMLInputElement && !history.checked ? {masterCv:''} : state.profile;
+      ui.comparison = startComparison(liveRows(ui),profile,preferences,(comparison,rows)=>{
         if (comparison!==ui.comparison) return;
         if (!rows) {
           endComparison();

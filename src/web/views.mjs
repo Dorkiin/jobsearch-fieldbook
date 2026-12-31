@@ -248,9 +248,13 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const c = ui.comparison;
     if (!c) return `<button class="button secondary" data-action="compare" ${ui.liveLoading?'disabled':''}>Compare with experimental v2</button>
       ${document.querySelector('meta[name="managed-index"]') ? `<button class="button secondary" data-action="managed" ${ui.liveLoading?'disabled':''}>Explore 8 goals · Limited pilot</button>` : ''}
-      ${document.querySelector('meta[name="semantic-discovery"]') ? `<details class="matcher-test"><summary>Experimental · Semantic discovery</summary>
-      <p>Find similar work using your target roles and CV on this device. The first download is about 153 MB. Use Wi-Fi. Your CV stays here.</p>
-      <button class="button secondary" data-action="semantic" ${ui.liveLoading?'disabled':''}>Try semantic discovery</button></details>` : ''}`;
+      ${document.querySelector('meta[name="semantic-discovery"]') ? `<details class="matcher-test"><summary>Try a personal goal · Experimental</summary>
+      <label>What work would you like to do?
+        <textarea data-personal-goal maxlength="500" rows="3" placeholder="Describe the work in your own words">${escape(ui.recommendation.roles.join(', '))}</textarea>
+      </label>
+      <label><input type="checkbox" data-use-history checked> Include my CV in the ranking</label>
+      <p>Your goal selects jobs. CV experience can refine their order. Location and employment filters still apply. The model runs on this device and downloads about 153 MB the first time.</p>
+      <button class="button secondary" data-action="semantic" ${ui.liveLoading?'disabled':''}>Compare with Standard</button></details>` : ''}`;
     if(c.goals?.length) return `<section class="matcher-test"><h3>Choose a work goal</h3>
       <p>Limited pilot · 8 preset goals across selected full-time jobs in Berlin. Your chosen goal determines the ranking. This pilot does not provide personalized CV matching.</p>
       <div class="form-actions">${c.goals.map((goal,i)=>`<button class="button secondary" data-goal="${i}">${escape(goal)}</button>`).join('')}
