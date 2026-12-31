@@ -37,7 +37,7 @@ try {
         fields:[{name:'question_1',type:'multi_value_single_select',values:[{label:'Yes'},{label:'No'}]}]},
       {label:'GDPR notice acknowledgement',required:true,fields:[{name:'question_2',type:'input_text'}]}
     ]};
-  const fixture = await collectAnswers(browser,sample,[{key:'first_name',value:'Robin'}],[]);
+  const fixture = await collectAnswers(browser,{...sample, absolute_url:sample.absolute_url+'?gh_src=QA'}, [{key:'first_name',value:'Robin'}],[]);
   assert.deepEqual(fixture.values,{first_name:'Robin',question_1:'No'});
   assert.deepEqual(fixture.rows,[{key:'first_name',value:'Robin',url:'',confirmed:true}]);
   const page = await browser.newPage();
@@ -461,6 +461,32 @@ try {
   await flush(b);
   assert.equal(await saved(a), undefined);
   await unlocked.close();
+  const deletion = await browser.newContext();
+  deletion.setDefaultTimeout(5000);
+  const erase = await deletion.newPage();
+  await erase.goto(base);
+  await erase.locator('[data-cv-profile=name]').fill('Fictional candidate');
+  await erase.evaluate(() => {
+    localStorage.setItem('jobsearch-fieldbook.v1.personal.backup.test','backup');
+    localStorage.setItem('jobsearch-fieldbook.v1.demo','{}');
+    localStorage.setItem('other-app','keep');
+  });
+  await erase.getByText('Local data',{exact:true}).click();
+  const remove = erase.getByRole('button',{name:'Delete local Fieldbook data'});
+  await remove.click();
+  await erase.getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.equal(await erase.locator('[data-cv-profile=name]').inputValue(),'Fictional candidate');
+  const mirror = await erase.context().newPage();
+  await mirror.goto(base);
+  await mirror.getByText(/Read-only. Another tab/).waitFor();
+  assert.equal(await nameInput(mirror).inputValue(),'Fictional candidate');
+  await remove.click();
+  await Promise.all([mirror.waitForEvent('load'),erase.waitForEvent('load'),erase.getByRole('button',{name:'Delete permanently'}).click()]);
+  assert.equal(await erase.locator('[data-cv-profile=name]').inputValue(),'');
+  assert.deepEqual(await erase.evaluate(()=>({...localStorage})),{'other-app':'keep'});
+  assert.equal(await nameInput(mirror).inputValue(),'');
+  await mirror.close();
+  await deletion.close();
   const cvReview = await browser.newPage();
   try {
     await cvReview.addInitScript(() => {

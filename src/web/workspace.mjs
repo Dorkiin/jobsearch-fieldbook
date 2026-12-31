@@ -196,7 +196,42 @@ export function leave() {
   waiting = true;
 }
 
+let erasing = false;
+function clearPending() {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  dirty = false;
+  waiting = true;
+  originals.clear();
+}
+
+export async function eraseLocalData() {
+  const other = mode === 'personal' ? 'demo' : 'personal';
+  const unlock = fallback ? undefined : await acquire(other, true);
+  try {
+    if (waiting || unlock === null) return 'Close the other editing tab and try again.';
+    const owned = key => key.startsWith(keyFor(''));
+    const keys = Object.keys(localStorage).filter(owned);
+    clearPending();
+    for (const key of keys) localStorage.removeItem(key);
+    // Notify idle tabs too, even if the workspace was never saved.
+    localStorage.setItem(keyFor('erased'), '1');
+    localStorage.removeItem(keyFor('erased'));
+    if (Object.keys(localStorage).some(owned)) throw Error('Storage changed');
+  } catch {
+    return 'Deletion incomplete. Clear site data in your browser and reload.';
+  } finally {
+    unlock?.();
+  }
+}
+
 export function followStorage(key, refresh) {
+  if (key === keyFor('erased') && !erasing) {
+    erasing = true;
+    clearPending();
+    location.reload();
+    return;
+  }
   if (key === keyFor('live-feeds')) return refresh(true);
   if (waiting && !dirty && (!key || key === keyFor(mode))) {
     state = loadWorkspace();

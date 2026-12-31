@@ -4,7 +4,7 @@ import { showQuestions } from './questions.mjs';
 import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
 import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
-import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
+import { eraseLocalData, originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
 import { questionFor } from '../domain/qualifications.mjs';
 import { employmentOptions } from '../domain/recommendations.mjs';
@@ -319,6 +319,15 @@ export async function click(event) {
   if (action === 'tracker-filters') {
     ui.trackerFiltersOpen = !ui.trackerFiltersOpen;
     button.setAttribute('aria-expanded', String(ui.trackerFiltersOpen));
+    return;
+  }
+  if (action === 'erase-local') {
+    if (waiting || !await confirmDecision('Delete local Fieldbook data?',
+      'Permanently remove both workspaces, CVs, tracker, answers, unsaved edits, listings and recovery copies from this site in this browser. Other sites, devices, downloads and employer records are unaffected.',
+      'Delete permanently')) return;
+    const error = await eraseLocalData();
+    if (error) return toast(error, true);
+    location.reload();
     return;
   }
   if (action === 'import-cv') {
@@ -716,12 +725,12 @@ export function submit(event) {
     }
     case 'add-answer': {
       if (damaged.has(mode)) return;
-      const key = value('key'), url = value('url');
+      const key = value('key'), url = posting(value('url'))?.url ?? '';
       const row = { key, url, value: '', confirmed: false };
       const spec = scopedAnswers.find(s => s.key === key);
-      if (!spec || !validAnswer(row)) return toast('Use the matching employer’s Greenhouse job link without tracking parameters.');
+      if (!spec || !validAnswer(row)) return toast('Use the matching employer’s Greenhouse job link.');
       const rows = state.profile.answers ??= [];
-      if (rows.some(r => r.key === key && (r.url === url ||
+      if (rows.some(r => r.key === key && (posting(r.url)?.url === url ||
         (spec.scope === 'employer' && posting(r.url).employer === posting(url).employer)))) return toast('This question is already in your library.');
       rows.unshift(row);
       persist();

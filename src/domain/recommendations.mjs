@@ -65,11 +65,11 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
   const roles = [...distinct].map(([phrase, label]) => {
     const key = phrase === 'embedded' ? 'embedded systems' : phrase;
     const family = families.find(([name]) => normalize(name) === key);
-    if (family) return { label, pattern: family[1] };
+    if (family) return { label, pattern: family[1], family: true };
     const words = label.split(/[^\p{L}\d+#]+/u).filter(Boolean).map(word => word.replaceAll('+', '\\+'));
     const boundary = '[^\\p{L}\\d+#]';
     const pattern = new RegExp('(?:^|(?<=' + boundary + '))' + words.join(boundary + '+') + '(?=$|' + boundary + ')', 'iu');
-    return { label, pattern };
+    return { label, pattern, family: false };
   });
   const analytics = roles.some(({ label }) => /^(?:data analytics|business intelligence|business analyst|data analyst|analytics engineer)/i.test(label));
   return jobs.flatMap(job => {
@@ -78,12 +78,14 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
     const description = [job.mustHaves, job.posting].join(' ');
     const targetMatches = [], postingMatches = [];
     let broadOnly = true;
-    for (const { label, pattern } of roles) {
+    let familyMention = false;
+    for (const { label, pattern, family } of roles) {
       const title = job.role.match(pattern)?.[0];
       if (title) targetMatches.push(label + ' · Title contains “' + title + '”');
       else {
         const mention = description.match(pattern)?.[0];
         if (mention) {
+          familyMention ||= family;
           if (!/^(?:data engineering|data analytics)$/i.test(label)) broadOnly = false;
           postingMatches.push(label + ' · Posting mentions “' + mention + '”');
         }
@@ -97,7 +99,8 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
     const direct = analytics && /\b(?:product|business|data|marketing|commercial|financial|web) analyst\b/i.test(job.role);
     if (indirect && !analyst && !direct) return [];
     const assessment = assess(job, profile, answers, payCheck(job, profile), evidenceLines);
-    const group = assessment.conflicts.length ? 'Conflicts' : indirect && !direct ? 'Adjacent' : 'Shortlist';
+    const incidental = !targetMatches.length && !familyMention;
+    const group = assessment.conflicts.length ? 'Conflicts' : (incidental || indirect) && !direct ? 'Adjacent' : 'Shortlist';
     const pending = assessment.conflicts.length ? [] : assessment.pending;
     const shared = cvSkills.filter(([, pattern]) => pattern.test(job.role + ' ' + description)).map(([label]) => label);
     const reasons = [
@@ -113,6 +116,7 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
     ].filter(Boolean);
     return [{ ...job, recommendation: { reasons, checks, pending, group, score: (targetMatches.length ? 6 : 1)
       + Math.min(3, targetMatches.length + postingMatches.length) + Math.min(6, shared.length) * 2 } }];
-  }).sort((a, b) => b.recommendation.score - a.recommendation.score ||
+  }).sort((a, b) => Number(b.recommendation.group === 'Shortlist') - Number(a.recommendation.group === 'Shortlist') ||
+    b.recommendation.score - a.recommendation.score ||
     (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0) || a.feedId.localeCompare(b.feedId));
 }
