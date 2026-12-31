@@ -116,11 +116,13 @@ export async function check(site,password,live) {
     const draft=mobile.locator('#application-form [name=application]');
     await draft.waitFor();
     assert.equal(await draft.inputValue(),'');
-    await mobile.locator('[data-optimize]').click();
+    await mobile.locator('[data-sample-lines]').click();
+    const original=await draft.inputValue();
+    const remaining=original.split('\n')[1];
     const editor=mobile.locator('dialog[open]');
-    const ask=editor.locator('[data-request]');
+    const ask=editor.locator('section button');
     assert.ok(await ask.isDisabled());
-    await editor.locator('[data-allow]').check();
+    await editor.locator('section input').check();
     await mobile.route('**/api/bullet-assist',route=>{
       assert.ok(['{"consent":true,"fixture":"sql01"}','{"consent":true,"fixture":"art02"}'].includes(route.request().postData()));
       if(!live && route.request().postData().includes('sql01')) return route.fulfill({json:{
@@ -133,31 +135,35 @@ export async function check(site,password,live) {
     await ask.click();
     assert.equal((await answer).status(),200);
     {
-      await editor.locator('[data-proposal]').waitFor();
-      const revision=await editor.locator('[data-proposal]').textContent();
+      await editor.getByText(/Mistral EU preview/).waitFor();
+      const revision=await editor.locator('[data-revision]').inputValue();
       assert.equal(revision,'Built SQL models for order tracking and gave four teams weekly reports.');
-      assert.equal(await draft.inputValue(),'');
-      const apply=editor.locator('[data-apply]');
+      assert.equal(await draft.inputValue(),original);
+      const apply=editor.locator('[data-replace]');
       assert.ok(await apply.isDisabled());
       assert.ok(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth));
-      await editor.locator('[data-approved]').check();
+      await editor.locator('[data-reviewed-line]').check();
+      await editor.locator('[data-revision]').fill(revision+' ');
+      assert.ok(await apply.isDisabled());
+      await editor.locator('[data-revision]').fill(revision);
+      await editor.locator('[data-reviewed-line]').check();
       await apply.click();
-      assert.equal(await draft.inputValue(),revision);
+      assert.equal(await draft.inputValue(),revision+'\n'+remaining);
       await mobile.waitForFunction(()=>sessionStorage.getItem('jobsearch-fieldbook.v1.demo')?.includes('Built SQL models for order tracking'));
     }
     if(!live){
-      await draft.fill('');
-      await mobile.locator('[data-optimize]').click();
-      await editor.locator('select').selectOption('art02');
-      await editor.locator('[data-allow]').check();
+      await draft.fill(original);
+      await mobile.locator('[data-action=edit-lines]').click();
+      await editor.locator('select').selectOption('1');
+      await editor.locator('section input').check();
       await ask.click();
       await editor.getByText(/Suggestion unavailable/).waitFor();
-      assert.ok(await editor.locator('[data-apply]').isDisabled());
+      assert.ok(await editor.locator('[data-replace]').isDisabled());
       await editor.locator('[data-dismiss]').click();
     }
     await draft.fill('FICTION user edits');
-    await mobile.locator('[data-optimize]').click();
-    await editor.getByText(/Edited text stays local/).waitFor();
+    await mobile.locator('[data-action=edit-lines]').click();
+    assert.ok(await editor.locator('section input').isHidden());
     await editor.locator('[data-dismiss]').click();
     mobile.once('dialog',d=>d.accept());
     await Promise.all([mobile.waitForEvent('load'),mobile.locator('#erase').click()]);

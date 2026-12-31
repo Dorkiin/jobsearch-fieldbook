@@ -16,6 +16,17 @@ export function contactHints(cv = {}) {
       cv.link.replace(/^(?!https?:\/\/)/i,'https://') : ''};
 }
 
+// A hint can populate a field. Only a separate confirmation permits reuse.
+export function contactDefaults(profile) {
+  const hints = contactHints(profile.cv);
+  const city = profile.cv?.location?.split(',')[0].trim();
+  if (city && !/^(?:remote|hybrid|germany|deutschland)$/i.test(city)) hints.city = city;
+  for (const row of profile.answers ?? []) {
+    if (!row.url) hints[row.key] = '';
+  }
+  return hints;
+}
+
 function addField(parent,name,label,choices,value,required,description='') {
   const row = document.createElement('label');
   row.className='field';
@@ -82,7 +93,12 @@ export function rehearse(panel,job,profile,data,plans,answers) {
     controls.push(addField(fields,f.name,q.label,plan?.choices ?? [f.values[0].label],value||'',q.required,q.description));
   }
   if (data.location_questions?.length) {
-    controls.push(addField(fields,'city','City (local text only)',[],'',true));
+    const location = profile.answers?.filter(row => row.key === 'city' && !row.url) ?? [];
+    const city = location.length === 1 && location[0].confirmed ? location[0].value : contactDefaults(profile).city;
+    const input = addField(fields,'city','City (local text only)',[],city || '',true);
+    input.disabled = false;
+    if (city) input.before(document.createTextNode(location.length ? 'Prefilled from your answers' : 'Prefilled from your CV'));
+    controls.push(input);
     gaps.push('Select a city from the employer’s suggestions. Coordinates are unverified.');
   }
   for (const q of data.demographic_questions?.questions ?? []) {

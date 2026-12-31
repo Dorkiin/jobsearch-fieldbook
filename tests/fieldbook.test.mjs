@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { achievementMatch, canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+import { tailorCv, achievementMatch, canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
 
 test('achievement selection uses original offsets and tolerates bullet and spacing changes', () => {
   const draft = 'Experience\n- Built  C++ tools\nfor 25 users.\nNext';
@@ -129,4 +129,22 @@ test('export quotes cells and neutralises formulas interpreted by Excel', () => 
   assert.match(csv, /"'=2\+2","A ""quoted"", name"/);
   assert.match(csv, /"one\ntwo"/);
   assert.equal(csv[0], '\uFEFF');
+});
+
+test('job drafts promote matching lines only within their own roles and preserve the master', () => {
+  const profile = { cv: { roles: [
+    { id: 'one', title: 'Engineer', organisation: 'First', details: 'Kept project records.\nBuilt SQL reports using Python.\nUsed SQL to audit errors.' },
+    { id: 'two', title: 'Analyst', organisation: 'Second', details: 'Led a SQL migration.' },
+  ] } };
+  const master = cvDocument(profile);
+  const original = cvText(master);
+  const plan = tailorCv(master, { role: 'SQL engineer', posting: 'Python, AWS and SQL' });
+  assert.equal(plan.reordered, true);
+  assert.deepEqual(plan.missing, ['AWS']);
+  assert.match(plan.draft, /First\nBuilt SQL reports using Python.\nUsed SQL to audit errors.\nKept project records.\nAnalyst/);
+  assert.doesNotMatch(plan.draft, /AWS/);
+  assert.equal(cvText(master), original);
+  assert.equal(tailorCv(master, { role: 'Designer' }).draft, original);
+  const pasted = cvDocument({ masterCv: 'Pasted CV: Built Python tools.' });
+  assert.equal(tailorCv(pasted, { role: 'Python developer' }).draft, cvText(pasted));
 });

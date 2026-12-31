@@ -37,4 +37,4 @@ After each production deployment fetch main and merge the live production revisi
 
 ## Bullet preview
 
-Open Tracker, choose Explore an example, open Analytics Engineer and select Tailor CV. In an empty draft select Optimise a bullet with Mistral. Pick a fictional achievement and review the exact two clauses and focus. Consent and request a preview. The server accepts only sql01 or art02, renders approved clauses in the proposed order and rejects free text. Read the proposal, tick approval and apply it to the draft. An edited draft needs manual review. The importer and bullet endpoint share the test allowance.
+Choose Tracker → Explore an example → open a job → Tailor CV → Try two fictional bullets. In Edit achievements choose a line, check the exact focus and source, consent once and preview. Review the proposed wording and facts before applying. Changing lines resets consent. Editing the revision clears approval. Only fixture IDs sql01 and art02 are accepted. Both routes share the staging limit.

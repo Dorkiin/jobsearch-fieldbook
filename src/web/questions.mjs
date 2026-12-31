@@ -1,4 +1,4 @@
-import { contactHints, rehearse } from './rehearsal.mjs';
+import { contactDefaults, rehearse } from './rehearsal.mjs';
 import { confirmDecision } from './decision-dialog.mjs';
 import { plainText } from '../domain/listings.mjs';
 import { answerFor, applicationQuestions, posting, validAnswer } from '../domain/answers.mjs';
@@ -60,7 +60,7 @@ export async function showQuestions(panel, job, profile, save) {
     panel.append(heading,list);
   }
   const preview=panel.querySelector('[data-rehearse]');
-  const hints=contactHints(profile.cv);
+  const hints=contactDefaults(profile);
   preview.onclick=()=>{
     if (!preview.disabled && panel.isConnected && job.url===url)
       rehearse(panel,job,profile,data,plans,reviewed.get(panel));
@@ -135,10 +135,13 @@ export async function showQuestions(panel, job, profile, save) {
       help.textContent=plainText(description);
       field.append(help);
     }
-    if (key && hints[key] && !choices.length) {
-      control.value=hints[key];
+    const rows = key ? profile.answers?.filter(row => !row.url && row.key === key) : [];
+    const stored = rows?.length === 1 && !rows[0].confirmed ? rows[0] : undefined;
+    if (key && (stored?.value || hints[key]) && !choices.length) {
+      control.value=stored?.value ?? hints[key];
       const hint=document.createElement('small');
-      hint.textContent='From your CV · Check before confirming';
+      hint.textContent=stored ? 'Prefilled from your answers · Review before confirming' : 'Prefilled from your CV · Review before confirming';
+      control.addEventListener('input', () => hint.remove(), { once:true });
       field.append(hint);
     }
     control.name = 'value';

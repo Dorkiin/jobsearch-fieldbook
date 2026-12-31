@@ -106,6 +106,7 @@ try {
       if (panel === 'application') {
         const draft = page.getByLabel('CV draft');
         await action('use-master-cv');
+        await tap('.application-reference > summary');
         await page.locator('select[name=proof]').selectOption({ label: 'Built SQL dashboards' });
         await action('draft');
         assert.equal(await draft.inputValue(), 'Built SQL dashboards');
