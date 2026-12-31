@@ -1,10 +1,66 @@
 // Keys identify exact, reusable questions. Never use these answers in employer forms.
+const preferences = {
+  seniorRoles: 'Include roles explicitly advertised as senior?',
+  flexibleRoles: 'Include titles with a possible senior option, such as “(Senior)”?',
+  managementRoles: 'Include roles that involve managing people?',
+};
 const questions = {
+  ...preferences,
   infrastructure: 'Are you experienced and proficient with infrastructure as code?',
   infrastructureExperience: 'Have you used infrastructure as code?',
   experiments: 'Do you understand A/B testing and how to interpret the results statistically?',
   citizenship: 'Are you a citizen of an EU member state?',
 };
+
+export function isPreference(key) {
+  return Object.hasOwn(preferences,key);
+}
+
+// Use the advertised scope. A senior title alone says nothing about years required.
+function rolePreferences(job) {
+  const items = [];
+  const title = job.role;
+  const management = job.mustHaves?.split('\n').find(line =>
+    /^(?:[-•*]\s*)?(?:previous |prior )?experience (?:in )?managing (?:and developing )?(?:software |engineering |technical )*teams?\.?$/i.test(line.trim()));
+  if (management || /\b(?:engineering manager|people manager|head of|teamleiter\w*|disziplinarische führung)\b/i.test(title)) {
+    items.push({key:'managementRoles',quote:management || title});
+  }
+  if (/\b(?:senior|sr)\b/i.test(title)) {
+    const flexible = /\(\s*(?:senior|sr\.?)\s*\)|\b(?:junior|jr|mid[- ]level|all levels)\b/i.test(title);
+    items.push({key:flexible?'flexibleRoles':'seniorRoles',quote:title});
+  }
+  return items;
+}
+
+// Both engines use this after ranking. Preferences can set a job aside,
+// never establish suitability or override a confirmed conflict.
+export function applyPreferences(rows, answers) {
+  return rows.map(job=>{
+    const rec=job.recommendation;
+    if (rec.group==='Conflicts') return job;
+    const items=rolePreferences(job);
+    const excluded=items.filter(item=>answers[item.key]==='No');
+    const checks=items.filter(item=>['Skip','No'].includes(answers[item.key]))
+      .map(item=>(answers[item.key]==='No'?'Outside your preferences':'Unverified')+' · '+item.quote);
+    return {...job,recommendation:{...rec,group:excluded.length?'Set aside':rec.group,
+      checks:[...checks,...rec.checks],pending:excluded.length?[]:[
+        ...items.filter(item=>!answers[item.key]),...rec.pending]}};
+  });
+}
+
+// For each possible No, count distinct top-five jobs that would leave.
+// Yes leaves them in place. Recompute after each answer.
+export function nextQuestion(rows) {
+  const options=new Map();
+  for (const job of rows.filter(j=>j.recommendation.group==='Shortlist').slice(0,5)) {
+    for (const item of job.recommendation.pending) {
+      if (!options.has(item.key)) options.set(item.key,{key:item.key,affected:new Map()});
+      options.get(item.key).affected.set(job.feedId,{job,quote:item.quote});
+    }
+  }
+  return [...options.values()].sort((a,b)=>b.affected.size-a.affected.size ||
+    Number(isPreference(b.key))-Number(isPreference(a.key)))[0];
+}
 
 // A complete requirement is the key. Keep all alternatives together.
 const analyticsTenure = /^at least \d{1,2} years of relevant experience in product, web, or e-commerce analytics\.?$/i;

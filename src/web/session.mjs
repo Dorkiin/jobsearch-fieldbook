@@ -1,6 +1,7 @@
 import { filterLiveJobs, liveCandidates } from '../domain/listings.mjs';
 import { rankRecommendations } from '../domain/recommendations.mjs';
 import { trialRows } from './comparison.mjs';
+import { applyPreferences } from '../domain/qualifications.mjs';
 import { findDuplicate, sourceUrl } from '../domain/fieldbook.mjs';
 
 export function workspaceSelection(state) {
@@ -80,8 +81,9 @@ export function filteredLiveRows(ui, profile = undefined) {
   if (ui.recommendation && profile) {
     const jobs = liveRows(ui);
     const standard = rankRecommendations(jobs,profile,ui.recommendation,ui.temporaryChecks);
-    if (ui.comparison?.active!=='trial') return standard;
-    return trialRows(jobs,ui.comparison,profile,ui.temporaryChecks,standard);
+    const rows = ui.comparison?.active==='trial'
+      ? trialRows(jobs,ui.comparison,profile,ui.temporaryChecks,standard) : standard;
+    return applyPreferences(rows,{...profile.qualifications,...ui.temporaryChecks});
   }
   return filterLiveJobs(liveCandidates(liveRows(ui), ui.includeUnconfirmed, ui.liveQuery), ui.liveFilters);
 }

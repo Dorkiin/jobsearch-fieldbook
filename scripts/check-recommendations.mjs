@@ -15,6 +15,7 @@ const sample = [
   { ...job('student', 'Working Student Firmware', 'Dresden', 'Part-time', 'Working student', 'Develop firmware in C++.'),
     mustHaves: 'Experience with infrastructure as code' },
   job('graduate', 'Embedded Systems Engineer', 'Dresden', 'Full-time', '', 'Develop firmware in C++.'),
+  job('senior','Senior Firmware Developer','Dresden','Full-time','','Develop firmware.'),
   job('accounting', 'Accounting Intern', 'Dresden', 'Full-time', 'Internship', 'Prepare tax documents.'),
   { ...job('stale', 'Embedded Test Engineering Intern', 'Dresden', 'Full-time', 'Internship', 'C++, firmware, Linux'), stale: true },
 ];
@@ -211,10 +212,10 @@ try {
     await forget();
     await prompt.getByRole('button', { name: 'Yes' }).click();
     assert.equal(await prompt.count(), 0);
-    const repeatSearch = async () => {
+    const repeatSearch = async (type='Working student') => {
       await page.reload();
       await page.locator('[data-action=setup-recommendations]').click();
-      await form.getByLabel('Employment type').selectOption('Working student');
+      await form.getByLabel('Employment type').selectOption(type);
       await form.getByRole('button', { name: 'Find matching jobs' }).click();
       await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
     };
@@ -238,6 +239,22 @@ try {
     await rows.first().click();
     await prompt.waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await repeatSearch('Full-time');
+    const preference=prompt.getByRole('heading',{name:/explicitly advertised as senior/});
+    await preference.waitFor();
+    assert.equal(await prompt.getByRole('checkbox').isChecked(),false);
+    await prompt.getByRole('button',{name:'No'}).click();
+    assert.equal(await page.locator('[data-live-option=senior]').count(),0);
+    await repeatSearch('Full-time');
+    await preference.waitFor();
+    await prompt.getByRole('checkbox').check();
+    await prompt.getByRole('button',{name:'No'}).click();
+    await repeatSearch('Full-time');
+    await page.locator('[data-shortlist-group="Set aside"]').click();
+    assert.equal(await page.locator('[data-live-option=senior]').count(),1);
+    await forget();
+    await repeatSearch('Full-time');
+    await preference.waitFor();
   }
   assert.deepEqual(outside, []);
 } finally {
