@@ -23,6 +23,8 @@ export function workspaceSelection(state) {
     trackerBackSection: 'jobs',
     masterCvInput: undefined,
     mobileDetail: false,
+    shortlistGroup: "Shortlist",
+    temporaryChecks: {},
     recommendation: null,
     recommendationSetup: false,
   };
@@ -73,7 +75,7 @@ export function liveRows(ui) {
 }
 
 export function filteredLiveRows(ui, profile = undefined) {
-  if (ui.recommendation && profile) return rankRecommendations(liveRows(ui), profile, ui.recommendation);
+  if (ui.recommendation && profile) return rankRecommendations(liveRows(ui), profile, ui.recommendation, ui.temporaryChecks);
   return filterLiveJobs(liveCandidates(liveRows(ui), ui.includeUnconfirmed, ui.liveQuery), ui.liveFilters);
 }
 
