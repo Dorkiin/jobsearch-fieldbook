@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright';
+import { feeds } from '../src/domain/feeds.mjs';
+
+const job = (feedId, role, location, employment, contract, posting) => ({
+  feedId, role, company: 'Example employer', location, employment, contract, posting,
+  url: 'https://example.org/' + feedId, nationwide: true,
+});
+const sample = [
+  { ...job('embedded', 'Embedded Systems Intern', 'Dresden', 'Full-time', 'Internship', 'Develop firmware in C++ on Linux.'), applicationRoute: 'Unverified', requisition: 'sample' },
+  job('hr', 'People Partner Intern', 'Dresden', 'Full-time', 'Internship', 'Our team is embedded in the business.'),
+  job('test', 'Test Infrastructure Intern', 'Wuerselen', 'Part-time', 'Internship', 'Use Python for hardware testing and test automation.'),
+  job('student', 'Working Student Firmware', 'Dresden', 'Part-time', 'Working student', 'Develop firmware in C++.'),
+  job('graduate', 'Embedded Systems Engineer', 'Dresden', 'Full-time', '', 'Develop firmware in C++.'),
+  job('accounting', 'Accounting Intern', 'Dresden', 'Full-time', 'Internship', 'Prepare tax documents.'),
+  { ...job('stale', 'Embedded Test Engineering Intern', 'Dresden', 'Full-time', 'Internship', 'C++, firmware, Linux'), stale: true },
+];
+const live = process.argv.includes('--live');
+const entries = live
+  ? await (await fetch('https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings')).json()
+  : [{ key: 'amazon-de', checkedAt: new Date().toISOString(), jobs: sample }];
+const browser = await chromium.launch({ channel: 'chrome' });
+const server = spawn(process.execPath, ['main.mjs'], {
+  cwd: new URL('../dist/server/', import.meta.url),
+  env: { ...process.env, PORT: '0', FIELDBOOK_DB: '', FIELDBOOK_SCHEDULE: '0' },
+});
+try {
+  const [line] = await once(server.stdout, 'data');
+  const base = String(line).trim().split(' ').pop();
+  const writer = await browser.newPage();
+  await writer.setContent('<pre>' + [
+    'Robin Example', 'Dresden, Germany', 'Summary',
+    'Electrical engineering master’s student seeking an engineering internship.',
+    'Education', 'MSc Electrical Engineering | Example University | 2025 - Present',
+    'Projects', 'Embedded Systems Laboratory', 'Built microcontroller firmware in C++ on Linux.',
+    'Implemented hardware test automation with Python and benchmarked an FPGA.',
+    'Skills', 'C++, Python, Embedded systems, Linux, Firmware, FPGA',
+  ].join('\n') + '</pre>');
+  const buffer = await writer.pdf();
+  await writer.close();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(7000);
+  const listings = new Set(feeds.map(feed => feed.key));
+  assert.ok(entries.every(entry => listings.has(entry.key)));
+  const outside = [];
+  await page.route('**/*', route => {
+    const request = route.request();
+    if (request.url() === base + '/api/listings') {
+      assert.equal(request.method(), 'GET');
+      assert.equal(request.postData(), null);
+      return route.fulfill({ json: entries });
+    }
+    if (request.url().startsWith(base + '/') || request.url().startsWith('blob:')) return route.continue();
+    outside.push(new URL(request.url()).origin);
+    return route.abort();
+  });
+  await page.goto(base);
+  await page.getByRole('button', { name: 'Import CV', exact: true }).click();
+  await page.locator('.cv-import input[type=file]').setInputFiles({ name: 'Engineering.pdf', mimeType: 'application/pdf', buffer });
+  const review = page.locator('.cv-import');
+  await review.locator('.import-paper').waitFor();
+  if (await review.locator('[data-reviewed]').isVisible()) await review.locator('[data-reviewed]').check();
+  await review.getByRole('button', { name: 'Confirm import' }).click();
+  const form = page.locator('#recommendation-form');
+  const roles = form.getByLabel(/Target roles/);
+  assert.match(await roles.inputValue(), /Electrical engineering/);
+  assert.match(await roles.inputValue(), /Embedded systems/);
+  assert.match(await roles.inputValue(), /Test engineering/);
+  assert.match(await roles.inputValue(), /Semiconductor engineering/);
+  assert.equal(await form.getByLabel('Employment type').inputValue(), '');
+  assert.equal(await form.getByLabel('Location in Germany').inputValue(), '');
+  await form.getByLabel('Employment type').selectOption('Internship');
+  await form.getByRole('button', { name: 'Find matching jobs' }).click();
+  await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
+  const rows = page.locator('[data-live-option]');
+  const ids = await rows.evaluateAll(items => items.map(item => item.getAttribute('data-live-option')));
+  console.log(ids.length, 'recommended internships');
+  if (live) {
+    for (const id of ['10615428', '10631868', 'JR2030593', 'JR2030743']) {
+      assert.equal(ids.filter(row => row?.includes('%3A' + id + ':')).length, 1, id);
+      console.log(id, 'rank', ids.findIndex(row => row?.includes('%3A' + id + ':')) + 1);
+    }
+  } else {
+    assert.deepEqual(ids, ['embedded', 'test']);
+    assert.match(await rows.first().innerText(), /Application link unverified/);
+    assert.match(await rows.first().innerText(), /Title contains “Embedded Systems”/);
+  }
+  await rows.first().click();
+  await page.getByRole('heading', { name: 'Why it matches' }).waitFor();
+  assert.match(await page.locator('.live-detail').innerText(), /CV and posting both mention/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+  await page.getByRole('button', { name: 'Back to results' }).click();
+  await page.getByRole('button', { name: 'Edit preferences' }).click();
+  if (live) {
+    await form.getByLabel('Employment type').selectOption('Full-time');
+    await form.getByRole('button', { name: 'Find matching jobs' }).click();
+    await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
+    const graduate = rows.filter({ hasText: 'Software Dev Engineer - Embedded Development' });
+    const reference = page.locator('[data-live-option*="%3A10492700:"]');
+    assert.equal(await graduate.and(reference).count(), 1);
+    console.log('10492700 found under full-time jobs');
+  } else {
+    await form.getByLabel('Location in Germany').fill('Dresden');
+    await form.getByLabel('Employment type').selectOption('Working student');
+    await form.getByRole('button', { name: 'Find matching jobs' }).click();
+    await rows.first().waitFor();
+    assert.deepEqual(await rows.evaluateAll(items => items.map(item => item.getAttribute('data-live-option'))), ['student']);
+  }
+  assert.deepEqual(outside, []);
+} finally {
+  server.kill();
+  await browser.close();
+}

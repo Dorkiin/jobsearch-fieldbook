@@ -16,7 +16,7 @@
     "verify": "npm run lint && npm run typecheck && npm test && npm run build",
     "lint": "eslint src scripts tests",
     "typecheck": "tsc",
-    "verify:browser": "node scripts/check-workflows.mjs && node scripts/check-mobile.mjs && node scripts/check-import.mjs",
+    "verify:browser": "node scripts/check-workflows.mjs && node scripts/check-mobile.mjs && node scripts/check-import.mjs && node scripts/check-recommendations.mjs",
     "verify:webkit": "node scripts/check-mobile.mjs --webkit",
     "verify:rehearsal": "npm run build && node --use-system-ca scripts/preview/check-web.mjs",
     "preview:application": "npm run build && node scripts/preview/run.mjs",
