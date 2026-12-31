@@ -1,3 +1,4 @@
+import { editAchievements } from './achievement-editor.mjs';
 import { rememberOriginal } from './rehearsal.mjs';
 import { askDecision, confirmDecision } from './decision-dialog.mjs';
 import { showQuestions } from './questions.mjs';
@@ -8,7 +9,7 @@ import { eraseLocalData, originalData, continueRecovery, waiting, fallback, mode
 import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
 import { questionFor } from '../domain/qualifications.mjs';
 import { employmentOptions } from '../domain/recommendations.mjs';
-import { claimStatus, refreshEmployers, createViews } from './views.mjs';
+import { keywordCoverage, claimStatus, refreshEmployers, createViews } from './views.mjs';
 
 import { importDialog } from './import-dialog.mjs';
 
@@ -391,8 +392,16 @@ export async function click(event) {
     return render('#add-answer input');
   }
   if (nextCvSection) {
+    if (nextCvSection === 'match' && !ui.matchingJobId && !ui.comparedPosting) {
+      ui.matchingJobId = ui.selected || state.jobs.find(item => item.posting || item.mustHaves)?.id || '';
+    }
+    if (nextCvSection === 'letter' && !ui.letterJobId) ui.letterJobId = ui.matchingJobId || ui.selected || state.jobs[0]?.id || '';
+    if (ui.view !== 'profile') Object.assign(ui, { view: 'profile', returnToJobCv: false,
+      letterOrigin: nextCvSection === 'answers' ? ui.selected : '' });
     ui.cvSection = nextCvSection;
-    return render(`.cv-tabs [data-cv-section="${nextCvSection}"]`);
+    render(`.cv-tabs [data-cv-section="${nextCvSection}"]`);
+    window.scrollTo(0, 0);
+    return;
   }
   if (addCvEntry || removeCvEntry) { updateCvEntries(button, removeCvEntry); return; }
   if (matchJob) return updateMatchEvidence(matchJob);
@@ -402,7 +411,7 @@ export async function click(event) {
     if (!saved) return;
     ui.searchOrigin = tailorJob ? null : searchPosition(button);
     ui.matchOrigin = Boolean(tailorJob);
-    if (startTailoring && !saved.application?.trim()) {
+    if ((startTailoring || tailorJob) && !saved.application?.trim() && !waiting && !damaged.has(mode)) {
       const plan = tailorCv(cvDocument(state.profile), saved);
       editJob(saved, 'application', plan.draft);
       persist('Job and draft saved');
@@ -535,6 +544,21 @@ function askImpact() {
 
 const commands = {
   'ask-impact': askImpact,
+  'edit-lines'(action) {
+    const draft = textArea('#application-form [name=application]');
+    const job = selectedJob();
+    if (!draft?.value.trim() || waiting || !job || damaged.has(mode)) return;
+    const plan = tailorCv(cvDocument(state.profile), job);
+    const matches = new Map(plan.evidence.map(line => [line.text, line.skills]));
+    editAchievements(dialog, draft, matches, (before, after) => {
+      if (waiting || damaged.has(mode) || !draft.isConnected || selectedJob() !== job || draft.value !== before) {
+        return toast('This draft changed. Reopen the editor to review it.');
+      }
+      writeField(draft, after);
+      render('.draft-editor h3');
+    }, action === 'optimise');
+  },
+  optimise: () => commands['edit-lines']('optimise'),
   'tailor-copy'() {
     const job = selectedJob();
     if (job.application?.trim() || waiting) return;
@@ -681,7 +705,10 @@ const commands = {
       return copyText(field.value, 'Letter', () => field);
     }
     if (field.value.trim()) { field.focus(); return toast('Edit the draft directly, or clear it before starting again.'); }
-    const letter = coverLetter(selectedJob(ui.letterJobId), state.profile.cv?.name);
+    const job = selectedJob(ui.letterJobId);
+    const example = textArea('[name=letterProof]')?.value;
+    const reason = textArea('[name=letterWhy]')?.value;
+    const letter = coverLetter({ ...job, letterWhy: reason, letterProof: example }, state.profile.cv?.name);
     if (!letter) return toast('Add your reason for applying and an example from your experience.');
     writeField(field, letter);
   },
@@ -839,13 +866,14 @@ export function input(event) {
     if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement) || !(confirm instanceof HTMLInputElement)) return;
     const { key, url } = entry.dataset;
     const value = control.value.trim();
+    if (field !== confirm) entry.querySelector('[data-prefill]')?.remove();
     confirm.disabled = !value || !control.validity.valid;
     if (field !== confirm || confirm.disabled) confirm.checked = false;
     const rows = state.profile.answers ??= [];
     const index = rows.findIndex(r => r.key === key && r.url === url);
     const row = {key, url, value, confirmed: confirm.checked};
-    if (index >= 0) rows.splice(index, 1, ...(url || value ? [row] : []));
-    else if (url || value) rows.push(row);
+    if (index >= 0) rows[index] = row;
+    else rows.push(row);
     scheduleSave();
     return;
   }
@@ -895,6 +923,8 @@ export function input(event) {
     return;
   }
   const letter = ['cover-notes', 'cover-letter-form'].includes(field.form?.id);
+  if (field.name === 'letterWhy') field.form.querySelector('[data-source-note]')?.remove();
+  if (field.name === 'letterProof') field.form.querySelector('[data-prefill]')?.remove();
   const autoSaveForms = ['application-form', 'submitted-form', 'interview-form'];
   const decisionNote = field.form?.id === 'decision-form' && field.name === 'note';
   if ((!autoSaveForms.includes(field.form?.id) && !decisionNote && !letter) || !field.name) return;
@@ -906,6 +936,9 @@ export function input(event) {
   }
   if (field.name === 'application') {
     field.form.querySelector('.draft-change')?.remove();
+    const draft = field.value.trim();
+    field.form.querySelector('.draft-tools')?.toggleAttribute('hidden', !draft);
+    root.querySelector('#draft-coverage').innerHTML = keywordCoverage(job, draft || cvText(cvDocument(state.profile)), Boolean(draft));
     const suggestions = field.form.querySelector('.draft-suggestions');
     if (suggestions instanceof HTMLElement) {
       const lines = new Set(field.value.split('\n').map(line => line.trim()));
