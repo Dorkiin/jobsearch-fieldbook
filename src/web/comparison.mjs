@@ -3,13 +3,20 @@ import { cvDocument, payCheck } from '../domain/fieldbook.mjs';
 import { evidenceText, fitsLocation } from '../domain/recommendations.mjs';
 import { languageLabels } from '../domain/listings.mjs';
 
-export function startComparison(jobs,profile,preferences,finish,semantic=false,progress=(message)=>{void message;}) {
-  const experience = evidenceText(cvDocument(profile,undefined));
-  const stats = () => ({elapsed:0,useful:new Set()});
-  const comparison = {active:'standard',standard:stats(),trial:stats(),started:null,rows:null,stop,semantic,
-    progress:semantic?'Loading the local model…':'Comparing on this device…'};
-  const worker = new Worker(semantic?'/matcher/semantic.mjs':'/matcher/worker.mjs',{type:'module'});
+export function startComparison(jobs,profile,preferences,finish,semantic=false,progress=(message)=>{void message;},managed=false) {
+  const experience = managed?'':evidenceText(cvDocument(profile,undefined));
+  const stats = () => ({elapsed:0,useful:new Set(),first:null});
+  const comparison = {active:'standard',standard:stats(),trial:stats(),started:null,rows:null,stop,semantic,managed,
+    count:0,goals:[],choose,progress:managed?'Loading public job vectors…':semantic?'Loading the local model…':'Comparing on this device…'};
+  const worker = new Worker(managed?'/matcher/managed.mjs':semantic?'/matcher/semantic.mjs':'/matcher/worker.mjs',{type:'module'});
   let timeout = setTimeout(()=>complete(null),semantic?120000:30000);
+  function choose(i) {
+    if(!managed||!comparison.goals[i]) return;
+    worker.postMessage(comparison.goals[i]);
+    comparison.goals=[];
+    comparison.progress='Comparing on this device…';
+    timeout=setTimeout(()=>complete(null),15000);
+  }
   function stop() {
     clearTimeout(timeout);
     worker.terminate();
@@ -20,6 +27,16 @@ export function startComparison(jobs,profile,preferences,finish,semantic=false,p
   }
   worker.onerror = worker.onmessageerror = ()=>complete(null);
   worker.onmessage = event=>{
+    if(managed) {
+      if(event.data?.goals) {
+        clearTimeout(timeout);
+        comparison.goals=event.data.goals;
+        progress('');
+        return;
+      }
+      comparison.count=event.data?.count??0;
+      return complete(event.data?.rows??null);
+    }
     if (semantic && typeof event.data==='string') {
       clearTimeout(timeout);
       timeout=setTimeout(()=>complete(null),120000);
@@ -50,7 +67,7 @@ export function trialRows(jobs,comparison,profile,temporary,standard) {
       : row.group==='Adjacent' ? 'Adjacent' : 'Shortlist';
     const reasons = ['Compared with “'+row.target+'”'];
     const previous = baseline.get(row.id);
-    if (!previous) reasons.push(comparison.semantic?'Only found by semantic discovery.':'Only found by v2 for this search.');
+    if (!previous) reasons.push(comparison.semantic||comparison.managed?'Only found by semantic discovery.':'Only found by v2 for this search.');
     else if (previous!==group) reasons.push('Standard places this in '+previous+'.');
     if (row.duty) reasons.push('From the posting · '+row.duty);
     if (row.shared.length) reasons.push('Shared terms · '+row.shared.join(', '));
@@ -75,8 +92,9 @@ export function pauseReview(comparison,now=performance.now()) {
 }
 
 export function reviewSummary(comparison,engine,now=performance.now()) {
-  const {elapsed,useful} = comparison[engine];
+  const {elapsed,useful,first} = comparison[engine];
   const running = engine===comparison.active && comparison.started!=null;
   const seconds = Math.floor((elapsed+(running?now-comparison.started:0))/1000);
-  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' · '+useful.size+' useful';
+  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' · '+useful.size+' useful'+
+    (first==null?'':' · First mark at '+(first/1000).toFixed(1)+'s');
 }

@@ -247,17 +247,23 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     if (typeof Worker==='undefined' || location.protocol==='file:') return '';
     const c = ui.comparison;
     if (!c) return `<button class="button secondary" data-action="compare" ${ui.liveLoading?'disabled':''}>Compare with experimental v2</button>
+      ${document.querySelector('meta[name="managed-index"]') ? `<button class="button secondary" data-action="managed" ${ui.liveLoading?'disabled':''}>Explore occupations · Experimental</button>` : ''}
       ${document.querySelector('meta[name="semantic-discovery"]') ? `<details class="matcher-test"><summary>Experimental · Semantic discovery</summary>
       <p>Find similar work using your target roles and CV on this device. The first download is about 153 MB. Use Wi-Fi. Your CV stays here.</p>
       <button class="button secondary" data-action="semantic" ${ui.liveLoading?'disabled':''}>Try semantic discovery</button></details>` : ''}`;
+    if(c.goals?.length) return `<section class="matcher-test"><h3>Choose a work goal</h3>
+      <p>These example searches use a limited set of jobs. Your choice and CV stay on this device.</p>
+      <div class="form-actions">${c.goals.map((goal,i)=>`<button class="button secondary" data-goal="${i}">${escape(goal)}</button>`).join('')}
+      <button class="button text-button" data-action="end-comparison">Cancel</button></div></section>`;
     if (!c.rows) return `<p role="status"><span data-progress>${escape(c.progress)}</span> <button class="button text-button" data-action="end-comparison">Cancel</button></p>`;
     return `<section class="matcher-test" aria-label="Compare matchers">
       <div class="form-actions">${['standard','trial'].map(engine=>
         `<button class="button secondary" data-engine="${engine}" aria-pressed="${engine===c.active}">
-          ${engine==='standard'?'Standard':c.semantic?'Experimental · E5 + duties':'Experimental v2'} <small data-clock="${engine}">${reviewSummary(c,engine)}</small></button>`).join('')}
+          ${engine==='standard'?'Standard':c.managed?'Experimental · Mistral Embed':c.semantic?'Experimental · E5 + duties':'Experimental v2'} <small data-clock="${engine}">${reviewSummary(c,engine)}</small></button>`).join('')}
         <button class="button text-button" data-action="timer">${c.started==null?'Start timer':'Pause timer'}</button>
         <button class="button text-button" data-action="end-comparison">End comparison</button></div>
       ${c.semantic && c.active==='trial'?'<p>Ranked by similarity. Check the requirements and who performs the work. These suggestions do not establish eligibility.</p>':''}
+      ${c.managed && c.active==='trial'?`<p>Compared ${c.count} indexed jobs against your chosen goal. Check the actual duties and qualifications. Standard uses your original search.</p>`:''}
       <p class="muted">Time each review and mark jobs worth pursuing. Timing pauses when you switch matchers or hide this tab. Refreshing or leaving clears the comparison. Nothing is uploaded.</p>
     </section>`;
   }

@@ -26,7 +26,8 @@
     "demo:boards": "npm run build && node scripts/pilot/run.mjs --boards",
     "verify:pilot": "npm run build && node scripts/pilot/run.mjs --check",
     "benchmark:cv": "npm run build && node --test tests/import-cv.test.mjs && node scripts/benchmark/run.mjs && node scripts/benchmark/run.mjs --simulate",
-    "build:semantic": "npm run build && node scripts/semantic-assets.mjs"
+    "build:semantic": "npm run build && node scripts/semantic-assets.mjs",
+    "build:catalog": "npm run build && node scripts/install-catalog.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
