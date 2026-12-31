@@ -80,6 +80,8 @@ try {
       await start.click();
       const goal=page.locator('[data-goal]').first();
       await goal.waitFor();
+      assert.equal(await page.locator('[data-goal]').count(),8);
+      await page.getByText(/does not provide personalized CV matching/).waitFor();
       const ready=performance.now();
       await goal.click();
       await page.locator('[data-engine=trial][aria-pressed=true]').waitFor();

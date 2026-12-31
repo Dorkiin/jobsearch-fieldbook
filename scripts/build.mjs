@@ -91,4 +91,5 @@ const standalone = page
 if (standalone.includes('/assets/')) throw new Error('Unembedded asset in standalone file');
 
 await writeFile(new URL('Fieldbook.html', destination), standalone);
+if (process.env.FIELDBOOK_CATALOG !== 'off') await import('./install-catalog.mjs');
 console.log('Built Fieldbook in dist/. Open dist/Fieldbook.html without a server.');
