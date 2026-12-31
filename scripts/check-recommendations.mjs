@@ -104,6 +104,23 @@ try {
     }
   } else {
     assert.deepEqual(ids, ['embedded', 'test']);
+    assert.equal(await page.locator('[data-engine]').count(),0);
+    await page.locator('[data-action=compare]').click();
+    const experimental = page.locator('[data-engine=trial][aria-pressed=true]');
+    await experimental.waitFor();
+    await page.locator('[data-action=timer]').click();
+    await rows.first().click();
+    await page.locator('[data-useful]').click();
+    await page.getByRole('button', {name:'Back to results'}).click();
+    assert.match(await experimental.innerText(),/1 useful/);
+    await page.locator('[data-engine=standard]').click();
+    assert.match(await page.locator('[data-engine=standard]').innerText(),/0 useful/);
+    assert.equal(await page.locator('[data-action=timer]').innerText(),'Start timer');
+    await page.locator('[data-engine=trial]').click();
+    assert.match(await experimental.innerText(),/1 useful/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await page.locator('[data-action=end-comparison]').click();
+    assert.deepEqual(await rows.evaluateAll(items=>items.map(item=>item.getAttribute('data-live-option'))),ids);
     assert.match(await rows.first().innerText(), /Application link unverified/);
     assert.match(await rows.first().innerText(), /CV and posting both mention C\+\+/);
   }
@@ -208,6 +225,11 @@ try {
     assert.equal(await rows.count(), 0);
     await repeatSearch();
     assert.equal(await rows.count(), 0);
+    await page.locator('[data-action=compare]').click();
+    await page.locator('[data-engine=trial][aria-pressed=true]').waitFor();
+    await page.locator('[data-shortlist-group=Conflicts]').click();
+    assert.equal(await page.locator('[data-live-option=student]').count(),1);
+    await page.locator('[data-action=end-comparison]').click();
     await page.locator('[data-shortlist-group=Conflicts]').click();
     await rows.first().click();
     assert.match(await page.locator('.live-detail').innerText(), /You answered no/);

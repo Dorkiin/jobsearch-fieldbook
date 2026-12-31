@@ -7,6 +7,7 @@ import { engineeringQuery, languageLabels } from '../domain/listings.mjs';
 import { questionFor } from '../domain/qualifications.mjs';
 import { employmentOptions, suggestedRoles } from '../domain/recommendations.mjs';
 import { feeds } from './live.mjs';
+import { reviewSummary } from './comparison.mjs';
 
 export function refreshEmployers(section) {
   let previous = '';
@@ -242,15 +243,30 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <ul>${rows.join('')}</ul></details>` : '';
   }
 
+  function compareControls() {
+    if (typeof Worker==='undefined' || location.protocol==='file:') return '';
+    const c = ui.comparison;
+    if (!c) return '<button class="button secondary" data-action="compare" '+(ui.liveLoading?'disabled':'')+'>Compare with experimental v2</button>';
+    if (!c.rows) return '<p role="status">Comparing on this device… <button class="button text-button" data-action="end-comparison">Cancel</button></p>';
+    return `<section class="matcher-test" aria-label="Compare matchers">
+      <div class="form-actions">${['standard','trial'].map(engine=>
+        `<button class="button secondary" data-engine="${engine}" aria-pressed="${engine===c.active}">
+          ${engine==='standard'?'Standard':'Experimental v2'} <small data-clock="${engine}">${reviewSummary(c,engine)}</small></button>`).join('')}
+        <button class="button text-button" data-action="timer">${c.started==null?'Start timer':'Pause timer'}</button>
+        <button class="button text-button" data-action="end-comparison">End comparison</button></div>
+      <p class="muted">Time each review and mark jobs worth pursuing. Timing pauses when you switch matchers or hide this tab. Refreshing or leaving clears the comparison. Nothing is uploaded.</p>
+    </section>`;
+  }
+
   function liveList(roles) {
     if (!ui.recommendation) return resultList(roles);
     const groups = ['Shortlist', 'Adjacent', 'Conflicts'];
     const subset = group => roles.filter(job => job.recommendation.group === group);
-    return `<div class="form-actions match-groups">${groups.map(group =>
+    return `${compareControls()}<div class="form-actions match-groups">${groups.map(group =>
       `<button class="button"
         aria-pressed="${group === ui.shortlistGroup}" data-shortlist-group="${group}">${group} (${subset(group).length})</button>`).join('')}</div>
       ${checkLibrary()}
-      <p class="muted">${ui.shortlistGroup === 'Conflicts' ? 'A requirement conflicts with an answer or your minimum pay. You can still review these jobs.'
+      <p class="muted">${ui.shortlistGroup === 'Conflicts' ? 'Check for conflicts with your answers, pay or employment preference.'
         : ui.shortlistGroup === 'Adjacent' ? 'Related work outside your target roles.' : 'Open a job to see why it matches and tailor your CV.'}</p>
       ${resultList(subset(ui.shortlistGroup))}`;
   }
@@ -314,6 +330,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <h2 tabindex="-1">${escape(job.role)}</h2>
       ${job.stale ? `<p>Last seen ${escape(job.checked)}. Check the employer posting before applying.</p>` : ''}
       <p class="result-company">${escape([job.company, job.parent !== job.company && job.parent, listingLocation(job)].filter(Boolean).join(' · '))}</p>
+      ${ui.comparison?.rows ? `<button class="button secondary" data-useful="${escape(job.feedId)}" aria-pressed="${ui.comparison[ui.comparison.active].useful.has(job.feedId)}">${ui.comparison[ui.comparison.active].useful.has(job.feedId)?'Marked useful':'Mark useful'}</button>` : ''}
       ${keywordCoverage(job, alreadySaved?.application?.trim() || cvText(cvDocument(state.profile)), Boolean(alreadySaved?.application?.trim()))}
       <div class="form-actions">
         ${canTailor ? `<button class="button primary" data-start-tailoring="${escape(job.feedId)}">${alreadySaved?.application?.trim() ? 'Continue CV draft' : alreadySaved ? 'Tailor my CV' : 'Save and tailor my CV'}</button>` : ''}
@@ -321,6 +338,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('external-link')}</a></div>
       ${job.recommendation ? `<section class="profile-panel"><h3>Why it matches</h3>
         <ul>${job.recommendation.reasons.map(reason => `<li>${escape(reason)}</li>`).join('')}</ul>
+        ${job.recommendation.review ? `<p>Experimental match. Verify eligibility in the posting.</p>
+          ${job.recommendation.review.length ? `<details><summary>Review source passages (${job.recommendation.review.length})</summary><ul>${job.recommendation.review.map(text=>`<li>${escape(text)}</li>`).join('')}</ul></details>` : ''}` : ''}
         <p class="muted">${escape(job.recommendation.checks.join(' · '))}</p></section>${qualificationPrompt(job)}` : ''}
       ${job.applicationRoute === 'Unverified' ? `<p>${escape(job.requisition)} · Verify the application link on the employer site.</p>` : ''}
       ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Fieldbook. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
