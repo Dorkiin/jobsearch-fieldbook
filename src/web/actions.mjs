@@ -347,7 +347,7 @@ export async function click(event) {
   const button = event.target.closest('button');
   if (!button) return;
   const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
-  if (action==='compare' && !ui.liveLoading && !ui.comparison && ui.recommendation && !waiting) {
+  if ((action==='compare'||action==='semantic') && !ui.liveLoading && !ui.comparison && ui.recommendation && !waiting) {
     try {
       ui.comparison = startComparison(liveRows(ui),state.profile,ui.recommendation,(comparison,rows)=>{
         if (comparison!==ui.comparison) return;
@@ -358,6 +358,9 @@ export async function click(event) {
         }
         comparison.rows = rows;
         selectEngine('trial');
+      },action==='semantic',message=>{
+        const status = root.querySelector('[data-progress]');
+        if (status) status.textContent = message;
       });
       showLiveFilterResults();
     } catch { endComparison(); toast('Could not start the experimental matcher.'); }

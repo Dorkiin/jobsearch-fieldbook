@@ -246,14 +246,18 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function compareControls() {
     if (typeof Worker==='undefined' || location.protocol==='file:') return '';
     const c = ui.comparison;
-    if (!c) return '<button class="button secondary" data-action="compare" '+(ui.liveLoading?'disabled':'')+'>Compare with experimental v2</button>';
-    if (!c.rows) return '<p role="status">Comparing on this device… <button class="button text-button" data-action="end-comparison">Cancel</button></p>';
+    if (!c) return `<button class="button secondary" data-action="compare" ${ui.liveLoading?'disabled':''}>Compare with experimental v2</button>
+      ${document.querySelector('meta[name="semantic-discovery"]') ? `<details class="matcher-test"><summary>Experimental · Semantic discovery</summary>
+      <p>Find similar work using your target roles and CV on this device. The first download is about 150 MB. Use Wi-Fi. Your CV stays here.</p>
+      <button class="button secondary" data-action="semantic" ${ui.liveLoading?'disabled':''}>Try semantic discovery</button></details>` : ''}`;
+    if (!c.rows) return `<p role="status"><span data-progress>${escape(c.progress)}</span> <button class="button text-button" data-action="end-comparison">Cancel</button></p>`;
     return `<section class="matcher-test" aria-label="Compare matchers">
       <div class="form-actions">${['standard','trial'].map(engine=>
         `<button class="button secondary" data-engine="${engine}" aria-pressed="${engine===c.active}">
-          ${engine==='standard'?'Standard':'Experimental v2'} <small data-clock="${engine}">${reviewSummary(c,engine)}</small></button>`).join('')}
+          ${engine==='standard'?'Standard':c.semantic?'Experimental · E5 + duties':'Experimental v2'} <small data-clock="${engine}">${reviewSummary(c,engine)}</small></button>`).join('')}
         <button class="button text-button" data-action="timer">${c.started==null?'Start timer':'Pause timer'}</button>
         <button class="button text-button" data-action="end-comparison">End comparison</button></div>
+      ${c.semantic && c.active==='trial'?'<p>Ranked by similarity. Check the requirements and who performs the work. These suggestions do not establish eligibility.</p>':''}
       <p class="muted">Time each review and mark jobs worth pursuing. Timing pauses when you switch matchers or hide this tab. Refreshing or leaving clears the comparison. Nothing is uploaded.</p>
     </section>`;
   }
