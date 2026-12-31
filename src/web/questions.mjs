@@ -12,8 +12,7 @@ export function confirmedQuestions(panel) {
 
 export async function showQuestions(panel, job, profile, save) {
   const url = job.url;
-  const {board} = posting(url);
-  const id = url.split('/').at(-1);
+  const {board, id, url: canonical} = posting(url);
   let result, data;
   try {
     const response = await fetch(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs/${id}?questions=true`, {
@@ -159,11 +158,11 @@ export async function showQuestions(panel, job, profile, save) {
       const value = control.value.trim();
       if (!value || !panel.isConnected || job.url !== url || (choices.length && !choices.includes(value))) return;
       if (key && remember.checked) {
-        const row = {key,value,url:scope === 'profile' ? '' : url,confirmed:true};
+        const row = {key,value,url:scope === 'profile' ? '' : canonical,confirmed:true};
         if (!validAnswer(row)) return;
         const rows = profile.answers ?? [];
         const existing = rows.filter(r => r.key === key && (scope === 'employer'
-          ? posting(r.url).employer === posting(url).employer : r.url === row.url));
+          ? posting(r.url).employer === posting(url).employer : scope === 'job' ? posting(r.url)?.url === canonical : r.url === row.url));
         if (existing.length && !await confirmDecision('Replace the saved answer?',
           'Fieldbook will use this answer for future applications in the same scope.', 'Replace answer')) return;
         if (!panel.isConnected || job.url !== url || (profile.answers ?? rows) !== rows) return;

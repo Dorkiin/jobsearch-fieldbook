@@ -94,3 +94,23 @@ test('skip explicit CV evidence without assuming skill mentions are proof', () =
   assert.equal(check({mustHaves:'You must have a degree or equivalent experience'}).pending.length, 0);
   assert.equal(check({mustHaves:'You must have a degree or industry experience'}).pending.length, 0);
 });
+
+test('flag degree and graduation windows for review without inventing eligibility', () => {
+  for (const [title, requirement] of [
+    ['Robotics Engineer', "Bachelor's degree or above in Mechanical Engineering"],
+    ['ML Engineer', 'Expected graduation between October 2026 - September 2027, OR graduated within the last 24 months']
+  ]) {
+    const [row] = rankRecommendations([{...dataJob,role:title,mustHaves:'- • '+requirement}],{}, {...dataSearch,roles:[title]});
+    assert.equal(row.recommendation.group,'Shortlist');
+    assert.ok(row.recommendation.checks.some(c=>c.includes('Unverified') && c.includes(requirement)));
+  }
+});
+
+test('shared skills cannot turn an incidental custom title into a shortlist hit', () => {
+  const skills = 'SQL Python Linux C++ AWS FPGA';
+  const jobs = [{...dataJob,role:'People Partner',posting:'Work with a Systems Engineer. '+skills},
+    {...dataJob,role:'Systems Engineer',feedId:'direct'}];
+  const rows = rankRecommendations(jobs,{masterCv:skills},{...dataSearch,roles:['Systems Engineer']});
+  assert.deepEqual(rows.filter(j=>j.recommendation.group==='Shortlist').map(j=>j.feedId),['direct']);
+  assert.equal(rows[0].feedId,'direct');
+});

@@ -1,3 +1,5 @@
+import { canonicalUrl } from '../domain/fieldbook.mjs';
+
 // Only exact questions with a defined scope can consume a confirmed answer.
 const yesNo = ['Yes', 'No'];
 export const basicAnswers = [
@@ -19,8 +21,9 @@ export const scopedAnswers = [
 ];
 
 export function posting(url) {
-  const match = /^https:\/\/(job-boards(?:\.eu)?\.greenhouse\.io)\/([a-zA-Z0-9_-]+)\/jobs\/(\d+)$/.exec(url);
-  return match && { board: match[2], employer: match[1] + '/' + match[2] };
+  const match = /^(https:\/\/(job-boards(?:\.eu)?\.greenhouse\.io)\/([a-zA-Z0-9_-]+)\/jobs\/(\d+))(?:\?gh_jid=(\d+))?$/.exec(canonicalUrl(url));
+  if (!match || (match[5] && match[5] !== match[4])) return null;
+  return { url: match[1], board: match[3], employer: match[2] + '/' + match[3], id: match[4] };
 }
 
 export function validAnswer(row) {
@@ -36,7 +39,7 @@ export function validAnswer(row) {
 export function answerFor(rows, key, url = '') {
   const spec = scopedAnswers.find(s => s.key === key);
   const matches = rows.filter(row => row.key === key && validAnswer(row) &&
-    (!spec || (spec.scope === 'job' ? row.url === url : posting(row.url).employer === posting(url)?.employer)));
+    (!spec || (spec.scope === 'job' ? posting(row.url).url === posting(url)?.url : posting(row.url).employer === posting(url)?.employer)));
   if (matches.length === 1 && matches[0].confirmed) return matches[0].value.trim();
 }
 
@@ -77,9 +80,11 @@ export function greenhouseAnswer(rows, url, question) {
 }
 
 export function applicationQuestions(url, data) {
-  const id=url?.split('/').at(-1);
-  if (!posting(url) || ![url,url+'?gh_jid='+id].includes(data.absolute_url) || !data.questions?.length)
+  const target = posting(url);
+  if (!target || target.url !== posting(data.absolute_url)?.url ||
+      (data.id != null && String(data.id) !== target.id) || !data.questions?.length)
     throw Error('Wrong posting');
+  url = target.url;
   const plans = [], manual = [], names = new Set();
   for (const q of data.questions) {
     const name = q.fields[0].name;

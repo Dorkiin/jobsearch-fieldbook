@@ -58,3 +58,16 @@ test('changed wording, missing choices and consent questions require review', ()
   assert.equal(greenhouseAnswer([saved],url,{label,fields:[{type:'multi_value_single_select',values:[]}]}),undefined);
   assert.equal(greenhouseAnswer([saved],url,{label,fields:[...fields,...fields]}),undefined);
 });
+
+test('tracked links share only the same Greenhouse vacancy and board', () => {
+  const tracked = url + '/?gh_src=QA&utm_medium=share#apply';
+  const data = {id:8190766,absolute_url:url,questions:[{label:'First Name', fields:[{name:'first_name',type:'input_text'}]}]};
+  assert.equal(applicationQuestions(tracked,data).plans[0].name,'first_name');
+  const source = {...saved,key:'source',value:'Other'};
+  assert.equal(answerFor([source],'source',tracked),'Other');
+  assert.equal(answerFor([source],'source',otherJob+'?gh_src=QA'),undefined);
+  for (const absolute_url of [otherJob,otherBoard,url+'?gh_jid=2',url+'?redirect=1']) {
+    assert.throws(()=>applicationQuestions(tracked,{...data,absolute_url}));
+  }
+  assert.throws(()=>applicationQuestions(tracked,{...data,id:5}));
+});

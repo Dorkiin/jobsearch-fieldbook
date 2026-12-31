@@ -55,6 +55,13 @@ export function assess(job, profile, answers, pay, evidence) {
   const seen = new Set();
   for (const raw of required.split('\n')) {
     const quote = raw.replace(/^[\s•*-]+/, '').trim();
+    // Keep degree alternatives and date windows intact. A missing CV entry
+    // cannot establish that a candidate fails either condition.
+    if (/\b(?:degree|bachelor|master['’]s|ph\.?d|graduat(?:e[ds]?|ion|ing)|studienabschluss|abschlussdatum)\b/i.test(quote)
+        && !/\b(?:preferred|optional|desirable|a plus|not required)\b/i.test(quote)) {
+      checks.push('Unverified · ' + quote);
+      continue;
+    }
     const key = requirement(quote);
     if (!key || seen.has(key)) continue;
     seen.add(key);

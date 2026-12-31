@@ -243,7 +243,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       const location = [listingLocation(job), job.nationwide && job.contract, job.hours || ((job.segment || job.nationwide) && job.employment !== 'Unspecified' && job.employment), job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
       return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" ${job === active ? 'data-preview' : ''}${job.feedId === ui.liveSelected ? ' aria-current="true"' : ''}><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([job.stale && 'Stale', location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small>
         ${job.recommendation ? `<small>${escape(job.recommendation.reasons[0])}</small>
-          ${job.recommendation.pending.length ? '<small>Qualification check needed</small>' : ''}
+          ${job.recommendation.pending.length || job.recommendation.checks.some(check => check.startsWith('Unverified ·')) ? '<small>Qualification check needed</small>' : ''}
           ${job.applicationRoute === 'Unverified' ? '<small>Application link unverified</small>' : ''}` : ''}</button></li>`;
     }).join('')}</ul></div>
       ${livePreview(active)}
@@ -755,7 +755,11 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <label class="field">Location<input name="location" value="${escape(profile.location)}"></label>
       <label class="field">Working language<input name="language" value="${escape(profile.language)}"></label>
       <div class="two"><label class="field">Minimum annual pay (€)<input type="number" min="0" step="1" name="floor" value="${profile.floor || ''}"></label><label class="field">Pay basis<select name="basis">${options(salaryBases.slice(1), profile.basis)}</select></label></div>
-      <button class="button secondary" type="submit">Save preferences</button></form></details></div>`;
+      <button class="button secondary" type="submit">Save preferences</button></form></details>
+    <details class="profile-panel"><summary>Local data</summary>
+      <p>Close other Fieldbook tabs first. Deleting your data also removes local recovery copies.</p>
+      <button type="button" class="button secondary" data-action="erase-local">Delete local Fieldbook data</button>
+    </details></div>`;
   }
 
   function cvEditorSection(section, entries) {
