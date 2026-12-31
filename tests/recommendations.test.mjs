@@ -114,3 +114,37 @@ test('shared skills cannot turn an incidental custom title into a shortlist hit'
   assert.deepEqual(rows.filter(j=>j.recommendation.group==='Shortlist').map(j=>j.feedId),['direct']);
   assert.equal(rows[0].feedId,'direct');
 });
+
+test('family mentions need a relevant title before shared skills affect shortlist rank', () => {
+  const skills = 'SQL Python Linux C++ AWS FPGA';
+  const jobs = [
+    { ...dataJob, role: 'People Partner', posting: 'Support the embedded systems team. ' + skills },
+    { ...dataJob, role: 'Embedded Systems Engineer', feedId: 'direct' },
+    { ...role, employment: 'Full-time', location: 'Berlin', contract: '', feedId: 'technical' },
+  ];
+  const rows = rankRecommendations(jobs, { masterCv: skills }, { ...dataSearch, roles: prefs.roles });
+  assert.deepEqual(rows.map(j => [j.feedId, j.recommendation.group]),
+    [['direct', 'Shortlist'], ['technical', 'Shortlist'], ['data', 'Adjacent']]);
+});
+
+test('statistical modelling stays scoped to the complete requirement and alternatives', () => {
+  for (const quote of ['Experience with statistical modeling / machine learning',
+    'Experience with machine learning/statistical modeling data analysis tools and techniques, and parameters that affect their performance',
+    'Statistical-modelling experience required']) {
+    const result = check({ mustHaves: quote }, {}, { masterCv: 'Statistics' });
+    assert.ok(result.checks.includes('Unverified · ' + quote));
+    assert.equal(result.group, 'Shortlist');
+  }
+});
+
+test('mixed clauses retain mandatory checks without promoting preferences', () => {
+  for (const mustHaves of ['Degree required, MBA preferred', 'Bachelor’s degree required and a master’s degree preferred', 'Abgeschlossenes Studium im Maschinenbau, Promotion wünschenswert',
+    'Hochschulabschluss in Informatik', 'Bachelorabschluss erforderlich', 'Master preferred; statistical modelling experience required',
+    'Preferred qualifications\nPython\nBasic qualifications\nExperience in statistical modelling']) {
+    assert.ok(check({ mustHaves }).checks.some(c => c.startsWith('Unverified')), mustHaves);
+  }
+  for (const mustHaves of ['Degree preferred', 'SQL required; degree preferred', 'Preferred qualifications: Experience with statistical modeling', 'Statistical modeling experience is not required',
+    'Abgeschlossenes Studium wünschenswert', 'Preferred qualifications\nExperience with statistical modeling']) {
+    assert.ok(!check({ mustHaves }).checks.some(c => c.startsWith('Unverified')), mustHaves);
+  }
+});

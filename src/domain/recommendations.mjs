@@ -99,7 +99,9 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
     const direct = analytics && /\b(?:product|business|data|marketing|commercial|financial|web) analyst\b/i.test(job.role);
     if (indirect && !analyst && !direct) return [];
     const assessment = assess(job, profile, answers, payCheck(job, profile), evidenceLines);
-    const incidental = !targetMatches.length && !familyMention;
+    // A team name in the description alone does not identify the occupation.
+    const technical = familyMention && /\b(?:engineer(?:ing)?|developer|development intern|entwickler\w*|entwicklung|ingenieur\w*)\b/i.test(job.role);
+    const incidental = !targetMatches.length && !technical;
     const group = assessment.conflicts.length ? 'Conflicts' : (incidental || indirect) && !direct ? 'Adjacent' : 'Shortlist';
     const pending = assessment.conflicts.length ? [] : assessment.pending;
     const shared = cvSkills.filter(([, pattern]) => pattern.test(job.role + ' ' + description)).map(([label]) => label);

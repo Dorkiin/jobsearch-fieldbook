@@ -42,6 +42,18 @@ function requirement(line) {
 
 }
 
+const qualification = /\b(?:degree|bachelor|master['’]s|ph\.?d|graduat(?:e[ds]?|ion|ing)|(?:studien|hochschul|universitäts|bachelor|master|fachhochschul)?abschluss|abschlussdatum|abgeschlossen\w* (?:\w+ )?studium|statistical[ -]modell?ing|statistische\w* modellierung)\b/i;
+const optional = /\b(?:preferred|optional|desirable|a plus|not required|nice to have|ideally|wünschenswert|bevorzugt|von vorteil|nicht erforderlich)\b/i;
+
+function needsReview(line) {
+  if (!qualification.test(line)) return false;
+  if (!optional.test(line)) return true;
+  // Inspect mixed clauses, but always show the original wording for review.
+  const mandatory = /\b(?:mandatory|must have|must hold|(?<!not )required|(?<!nicht )erforderlich|zwingend)\b/i;
+  return line.split(/;\s*|[.!]\s+|\s+but\s+|,\s+(?=(?:ideally|preferably|preferred|master|MBA|promotion|PhD)\b)/i)
+    .some(part => qualification.test(part) && (!optional.test(part) || mandatory.test(part)));
+}
+
 export function assess(job, profile, answers, pay, evidence) {
   const checks = [];
   const pending = [];
@@ -50,15 +62,25 @@ export function assess(job, profile, answers, pay, evidence) {
     if (job.salaryType === 'Employer-posted' && pay.tone === 'red') conflicts.push(pay.text);
     else checks.push(pay.text);
   }
-  const required = (job.mustHaves || '').split(/(?:^|\n)\s*(?:nice to have|preferred qualifications|bonus points|optional|desirable|wünschenswert)\b/i)[0];
+  const required = job.mustHaves || '';
   if (!required.trim()) checks.push('Check requirements in the employer posting.');
   const seen = new Set();
+  const heading = /^(?:basic qualifications|minimum qualifications|required qualifications|requirements|Mindestanforderungen|Grundqualifikationen)\s*:?\s*$/i;
+  let preferred = false;
   for (const raw of required.split('\n')) {
     const quote = raw.replace(/^[\s•*-]+/, '').trim();
+    if (/^(?:nice to have|preferred qualifications|bonus points|optional|desirable|wünschenswert)(?:\s*:|$)/i.test(quote)) {
+      preferred = true;
+      continue;
+    }
+    if (heading.test(quote)) {
+      preferred = false;
+      continue;
+    }
+    if (preferred) continue;
     // Keep degree alternatives and date windows intact. A missing CV entry
     // cannot establish that a candidate fails either condition.
-    if (/\b(?:degree|bachelor|master['’]s|ph\.?d|graduat(?:e[ds]?|ion|ing)|studienabschluss|abschlussdatum)\b/i.test(quote)
-        && !/\b(?:preferred|optional|desirable|a plus|not required)\b/i.test(quote)) {
+    if (needsReview(quote)) {
       checks.push('Unverified · ' + quote);
       continue;
     }
