@@ -25,7 +25,9 @@
     "demo:application": "npm run build && node scripts/pilot/run.mjs --demo",
     "demo:boards": "npm run build && node scripts/pilot/run.mjs --boards",
     "verify:pilot": "npm run build && node scripts/pilot/run.mjs --check",
-    "benchmark:cv": "npm run build && node --test tests/import-cv.test.mjs && node scripts/benchmark/run.mjs && node scripts/benchmark/run.mjs --simulate"
+    "benchmark:cv": "npm run build && node --test tests/import-cv.test.mjs && node scripts/benchmark/run.mjs && node scripts/benchmark/run.mjs --simulate",
+    "build:semantic": "npm run build && node scripts/semantic-assets.mjs",
+    "build:catalog": "npm run build"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
@@ -34,7 +36,9 @@
     "typescript": "5.8.3"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "0.3.0",
     "fflate": "0.8.2",
+    "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "5.4.624",
     "saxes": "6.0.0"
   }

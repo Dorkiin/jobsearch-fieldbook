@@ -1,5 +1,6 @@
 import { spanLabels, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
 import { parseImport } from './read-cv.mjs';
+import { maskedSpan } from '../domain/pilot.mjs';
 import { confirmDecision } from './decision-dialog.mjs';
 import { recordId } from './session.mjs';
 import { createViews, refreshEmployers } from './views.mjs';
@@ -34,6 +35,7 @@ export function importDialog(profile, replacing, save) {
   const manual = panel.querySelector('textarea');
   const source = document.querySelector('#synthetic-source');
   const synthetic = source instanceof HTMLTemplateElement;
+  const managed = !synthetic && !document.querySelector('meta[name=local-cv-assist]') && !!document.querySelector('meta[name=managed-cv]');
   if (synthetic) {
     manual.value = source.content.textContent;
     manual.readOnly = true;
@@ -103,7 +105,7 @@ export function importDialog(profile, replacing, save) {
     review.querySelector('pre').textContent = draft.cv.importSource;
     review.querySelector('textarea').value = draft.masterCv;
     updatePreview();
-    if (draft.pending.length && (synthetic || document.querySelector('meta[name=local-cv-assist]'))) offerHelp();
+    if (draft.pending.length && (managed || synthetic || document.querySelector('meta[name=local-cv-assist]'))) offerHelp();
     panel.scrollTop = 0;
     const heading = panel.querySelector('h2');
     heading.textContent = 'Review import';
@@ -113,7 +115,7 @@ export function importDialog(profile, replacing, save) {
 
   function offerHelp() {
     const fragments = fragmentsFor(draft.pending);
-    if (!fragments.length) return;
+    if (!fragments.length || (managed && fragments.length>32)) return;
     const block = document.createElement('section');
     block.className = 'import-source';
     block.innerHTML = `<details><summary>Review text for optional local model</summary><pre></pre></details>
@@ -125,16 +127,26 @@ export function importDialog(profile, replacing, save) {
       block.querySelector('label').lastChild.textContent=' Allow Mistral EU to label this fictional excerpt once. You can edit manually instead.';
     }
     review.prepend(block);
-    const parts = fragments.map(f => f.text);
+    const parts = managed ? fragments.map(maskedSpan) : fragments.map(f => f.text);
+    if (managed) {
+      block.querySelector('details').open=true;
+      block.querySelector('summary').textContent='Check the masked text and line order before sharing';
+      block.querySelector('label').lastChild.textContent=' I agree to send these markers and job terms once through Fieldbook in Frankfurt to Mistral EU for CV structure suggestions. I can edit locally instead.';
+      block.insertAdjacentHTML('afterbegin','<label class="field">Pilot access code<input type="password" data-pilot autocomplete="off"></label>');
+    }
     block.querySelector('pre').textContent = parts.join('\n');
-    const check = block.querySelector('input');
+    const check = block.querySelector('label.practice-check').querySelector('input');
+    const code = block.querySelector('label.field')?.querySelector('input');
+    if(code) code.oninput=event=>event.stopPropagation();
     const suggest = block.querySelector('button');
     const progress = block.querySelector('p');
     check.oninput = event => { event.stopPropagation(); suggest.disabled = !check.checked; };
     suggest.onclick = async () => {
       if (!check.checked || controller.signal.aborted) return;
+      if (managed && !code.value) {progress.textContent='Enter the pilot access code or continue manually.';return;}
       suggest.disabled = check.disabled = true;
       const stats = draft.cv.importStats;
+      if(managed) stats.apiCostUsd=null;
       stats.fallback = 'attempted';
       stats.inputTokens = stats.outputTokens = null;
       const before = JSON.stringify(draft);
@@ -142,15 +154,22 @@ export function importDialog(profile, replacing, save) {
       const timeout = setTimeout(() => controller.abort(), Math.min(60000, 89000 - stats.ms));
       progress.textContent = 'Checking the selected lines. You can still edit manually.';
       try {
-        const response = await fetch('/api/cv-assist', {
-          method:'POST', signal:controller.signal, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify(synthetic ? {consent:true,fixture:'demo1'} : {consent:true, fragments:parts, lines:fragments.map(f=>f.index)}),
+        const headers=new Headers({'Content-Type':'application/json'});
+        if (managed) {
+          headers.set('Authorization','Bearer '+code.value);
+          code.value='';
+        }
+        const response = await fetch(managed?'/api/pilot/structure':'/api/cv-assist', {
+          method:'POST', signal:controller.signal, headers,redirect:'error',referrerPolicy:'no-referrer',
+          body:JSON.stringify(synthetic ? {consent:true,fixture:'demo1'} : {consent:true, fragments:parts, lines:fragments.map(f=>managed?f.index-fragments[0].index:f.index)}),
         });
         if (!panel.open) throw Error();
         const prediction = await response.json();
         if (!panel.open || before !== JSON.stringify(draft)) throw Error();
         stats.inputTokens = prediction.inputTokens ?? null;
         stats.outputTokens = prediction.outputTokens ?? null;
+        if(managed) stats.apiCostUsd=stats.inputTokens==null||stats.outputTokens==null?null:
+          (stats.inputTokens*.15+stats.outputTokens*.60)/1e6;
         if (!response.ok) throw Error();
         const roles = groundedRoles(fragments, spanLabels(fragments,prediction.references), recordId);
         if ((draft.cv.roles?.length ?? 0) + roles.length > 200) throw Error();

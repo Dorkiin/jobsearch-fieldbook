@@ -1,4 +1,5 @@
 import { assist } from './cv-assist.mjs';
+import { gateway } from './managed.mjs';
 import { readers } from './readers.mjs';
 import { existsSync } from 'node:fs';
 import { openStore, snapshots } from './store.mjs';
@@ -23,6 +24,7 @@ if (shared) {
   });
 }
 const files = new Map([
+  ['/domain/pilot.mjs',['../domain/pilot.mjs','text/javascript']],
   ['/comparison.mjs', ['../web/comparison.mjs', 'text/javascript']],
   ['/', ['../web/index.html', 'text/html']],
   ['/questions.mjs', ['../web/questions.mjs', 'text/javascript']],
@@ -32,7 +34,7 @@ for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views',
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
-for (const name of ['worker','compare','matching/evidence','matching/occupations','matching/shadow',
+for (const name of ['worker','semantic','managed','discovery','compare','matching/evidence','matching/occupations','matching/shadow',
   ...['layout','language','conditions','alternatives','programme','gaps','safety','listing','query',
     'body','career','title','duties','trial'].map(file=>'retrieval/'+file)]) {
   files.set('/matcher/'+name+'.mjs', ['../web/matcher/'+name+'.mjs','text/javascript']);
@@ -41,6 +43,12 @@ for (const [name, path] of Object.entries(readers)) {
   files.set('/readers/' + name, ['../../node_modules/' + path, name.endsWith('.mjs') ? 'text/javascript' : 'text/plain']);
 }
 
+for (const file of ['public.json','model_quantized.onnx','tokenizer.json','ort.wasm.min.mjs','tokenizers.min.mjs',
+  'ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']) {
+  const url='/e5-761b726/'+file;
+  const mime=file.endsWith('.mjs')?'text/javascript':file.endsWith('.wasm')?'application/wasm':'application/octet-stream';
+  files.set(url,['../web'+url,mime]);
+}
 const mediaTypes = { woff2: 'font/woff2', svg: 'image/svg+xml', txt: 'text/plain' };
 for (const name of [
   'fieldbook-mark.svg',
@@ -59,8 +67,18 @@ for (const name of [
 const feedOrigins = 'https://closed.jobs.personio.de https://boards-api.greenhouse.io https://api.smartrecruiters.com https://light-art-space-ggmbh.jobs.personio.de https://1komma5grad.jobs.personio.de';
 
 const localModel = process.env.FIELDBOOK_LOCAL_MODEL;
+const pilot=gateway(process.env);
+const managedIndex=new URL('../web/pilot-index.json',import.meta.url);
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
+  if (pilot && path==='/api/pilot/structure') return pilot(request,response);
+  if (path==='/pilot-index.json' && request.method==='GET') {
+    try {
+      const body=await readFile(managedIndex);
+      response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-cache'}).end(body);
+    } catch { response.writeHead(503).end(); }
+    return;
+  }
   if (path === '/api/cv-assist' && localModel) return assist(request, response, localModel);
   if (shared && (path === '/healthz' || path === '/api/metrics') && request.method === 'GET') {
     try {
@@ -95,15 +113,19 @@ const server = createServer(async (request, response) => {
 
   try {
     let body = await readFile(new URL(file[0], import.meta.url));
+    if (path==='/' && pilot) body=Buffer.from(body.toString().replace('<head>','<head><meta name="managed-cv" content="enabled">'));
     if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
     if (path === '/' && (shared || process.env.FIELDBOOK_DB || existsSync('fieldbook.sqlite'))) {
       body = Buffer.from(body.toString().replace('<head>', '<head><meta name="fieldbook-shared" content="1">'));
     }
     response.writeHead(200, {
-      'Content-Type': `${file[1]}; charset=utf-8`,
+      'Content-Type': path.startsWith('/e5-')?file[1]:`${file[1]}; charset=utf-8`,
+      'Cache-Control': path.startsWith('/e5-')?'public, max-age=86400':'no-cache',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': `default-src 'self'; connect-src 'self' ${shared ? 'https://boards-api.greenhouse.io' : feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'Content-Security-Policy': path==='/matcher/semantic.mjs'
+        ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'"
+        : `default-src 'self'; connect-src 'self' ${shared ? 'https://boards-api.greenhouse.io' : feedOrigins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     });
     response.end(request.method === 'HEAD' ? undefined : body);
   } catch {

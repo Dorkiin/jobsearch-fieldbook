@@ -1,0 +1,27 @@
+# Fieldbook managed pilot
+
+Standard stays the default. The static catalog and the private CV helper switch on independently.
+
+## What we measured
+
+Eight occupational queries against 28 vacancies from a Berlin full-time snapshot of 183. Both models saw the same short generic job phrases. We fixed 13 useful pairs before scoring, with a five percentage point tolerance for pooled recall at three and mean reciprocal rank. Author judgments only.
+
+| Encoder | Useful pairs in top three | Mean reciprocal rank |
+| --- | --- | --- |
+| E5 | 11/13 | 0.900 |
+| Mistral Embed 2312 | 12/13 | 0.938 |
+
+Use Embed for this limited catalog. Android improved and one native iOS match dropped out. This does not establish full CV quality, current inventory coverage or time saved. The pilot offers fixed goals. Arbitrary CV vectors from E5 cannot be compared to Mistral vectors.
+
+## Data flow and rollback
+
+1. An operator reviews a manifest of public occupation phrases keyed by vacancyKey under jobs, plus a goals array. Exclude identifiers, names, quotations and candidate data. Check reuse rights. Pin the reviewed file digest in FIELDBOOK_APPROVED_SHA256. Run `node scripts/managed-index.mjs snapshot.json manifest.json catalog.json` against complete board data. Only missing phrases go to the [EU embedding endpoint](https://docs.mistral.ai/models/mistral-embed-23-12). Preserve the previous output for cache reuse. Changed listings require renewed approval. No scheduled publication is enabled.
+2. The default build includes catalog/occupations.json. To preview a replacement set FIELDBOOK_EMBED_INDEX to the reviewed file and run `npm run build:catalog`. Serve dist/web on Render. The file is public, including the phrases and vectors. A worker downloads the catalog on opt-in and scores the selected goal locally. Review requirements locally. No CV, preferences or selections go to the embedding API. Set FIELDBOOK_CATALOG=off and rebuild to remove the catalog. Keep snapshots, manifests and secrets outside Git.
+3. For private testing only, use the existing Frankfurt Node service with same-origin UI. Static hosting alone cannot run the gateway. Set FIELDBOOK_AI_ORIGIN to the exact HTTPS origin and FIELDBOOK_PILOT_TOKEN to a random secret of at least 32 characters. Keep FIELDBOOK_LOCAL_MODEL unset. The tester previews masked fragments and approves each request. Render forwards only structural markers, generic role terms and relative line grouping to [Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03). Source spans are mapped locally and require review. Declining or a timeout leaves manual editing available. Remove FIELDBOOK_AI_REVIEW and restart to disable.
+4. Both server tools require MISTRAL_API_KEY, FIELDBOOK_AI_REVIEW=approved and the same durable absolute FIELDBOOK_AI_LEDGER path outside the web root. No payload logging in the gateway. SQLite retains aggregate UTC month, attempt count and last request time. Allow one request per 15 seconds and 500 per month, failures included. Reserve $2.50/month at $0.005 per bounded request. Set a provider spending cap separately. No new instance required for the proposed pilot.
+
+## Privacy and release checks
+
+The signed-in organization showed [ZDR](https://docs.mistral.ai/admin/monitor-comply/zero-data-retention) enabled, training and Labs off. Both stateless endpoints are covered. [EU region](https://docs.mistral.ai/inference/regional-inference) includes EFTA. Masked patterns can still be personal. Before real CV traffic verify the deployment key belongs to that organization, processor terms, transfer safeguards, notices and retention of edge logs. Disable request tracing. Use fictional CVs until cleared.
+
+Run `npm run verify`, then build the catalog and run `node scripts/check-managed.mjs snapshot.json` and `npm run verify:browser`. Check the live catalog overlap before rollout. Test unavailable index and gateway, manual recovery and switching back to Standard. Measure first useful mark with participants on real phones. Browser automation checks the timer only.
