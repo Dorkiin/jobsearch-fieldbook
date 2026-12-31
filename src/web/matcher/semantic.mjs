@@ -2,7 +2,7 @@ import { discover } from './discovery.mjs';
 
 const dir='/e5-761b726/';
 async function asset(file) {
-  const response=await fetch(dir+file,{credentials:'omit',redirect:'error',cache:'force-cache'});
+  const response=await fetch(dir+file,{credentials:'omit',redirect:'error',cache:file==='public.json'?'no-cache':'force-cache'});
   if (!response.ok) throw Error('Model unavailable');
   return response;
 }

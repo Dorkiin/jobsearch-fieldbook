@@ -92,4 +92,7 @@ if (standalone.includes('/assets/')) throw new Error('Unembedded asset in standa
 
 await writeFile(new URL('Fieldbook.html', destination), standalone);
 if (process.env.FIELDBOOK_CATALOG !== 'off') await import('./install-catalog.mjs');
+if (process.env.RENDER_SERVICE_NAME === 'jobsearch-fieldbook' && process.env.FIELDBOOK_PERSONAL !== 'off') {
+  await import('./semantic-assets.mjs');
+}
 console.log('Built Fieldbook in dist/. Open dist/Fieldbook.html without a server.');
