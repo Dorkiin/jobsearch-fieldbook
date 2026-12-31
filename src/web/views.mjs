@@ -3,6 +3,7 @@ import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answe
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
 import { compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
 import { engineeringQuery, languageLabels } from '../domain/listings.mjs';
+import { employmentOptions, suggestedRoles } from '../domain/recommendations.mjs';
 import { feeds } from './live.mjs';
 
 export function refreshEmployers(section) {
@@ -88,13 +89,14 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function discoveryView() {
-    const roles = filteredLiveRows(ui);
+    const roles = filteredLiveRows(ui, state.profile);
     const role = ui.searchRole || state.profile.roles.split(',')[0].trim();
     const city = ui.searchCity || state.profile.location || 'Berlin';
     return `<header class="page-heading"><h1>Find jobs</h1>
       <button class="button secondary" data-action="add">${icon('plus')} Add a posting</button></header>
       <section class="live-panel" aria-label="Germany jobs from ${feeds.length} employers">
-        ${searchControls(roles.length)}
+        ${ui.recommendationSetup ? recommendationForm() : ''}
+        ${ui.recommendation ? recommendationControls(roles.length) : searchControls(roles.length)}
         <div id="live-list">${liveList(roles)}</div>
         <details class="feed-checks">${feedChecks()}</details>
       </section>
@@ -106,6 +108,41 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         </form>
         ${role ? `<div class="source-list">${searchSources(role, city).map(item => `<a href="${escape(item.url)}" target="_blank" rel="noopener noreferrer"><span><strong>${escape(item.name)}</strong><small>${escape(item.detail)}</small></span>${icon('external-link')}</a>`).join('')}</div>` : ''}
       </details>`;
+  }
+
+  function recommendationForm() {
+    const selected = ui.recommendation;
+    const roles = selected?.roles ?? suggestedRoles(state.profile);
+    return `<form id="recommendation-form" class="profile-panel">
+      <h2 id="recommendation-heading" tabindex="-1">Find jobs from your CV</h2>
+      <p class="muted">Confirm what you want to do next. Fieldbook uses your CV on this device to rank listings from its employer feeds.</p>
+      <label class="field">Target roles (up to six, comma-separated)
+        <input name="roles" required maxlength="300" value="${escape(roles.join(', ').slice(0, 300))}" placeholder="e.g. Embedded systems, Test engineering">
+      </label>
+      <div class="two">
+        <label class="field">Location in Germany
+          <input name="location" maxlength="100" value="${escape(selected?.location)}" placeholder="City, Remote, or leave blank for all Germany">
+        </label>
+        <label class="field">Employment type
+          <select name="employment" required><option value="">Choose one</option>${employmentOptions.map(option =>
+            `<option value="${option}"${option === selected?.employment ? ' selected' : ''}>${['Full-time', 'Part-time'].includes(option) ? option + ' job' : option}</option>`).join('')}</select>
+        </label>
+      </div>
+      <div class="form-actions"><button type="submit" class="button primary">Find matching jobs</button>
+        <button type="button" class="button text-button" data-action="dismiss-recommendation-setup">Close</button></div>
+    </form>`;
+  }
+
+  function recommendationControls(count) {
+    const { roles, location, employment } = ui.recommendation;
+    return `<h2 id="recommendation-results" tabindex="-1">Recommended jobs</h2>
+      <p class="muted">${escape([...roles, location || 'Across Germany', employment].join(' · '))}</p>
+      <div class="search-tools">
+        <div id="live-status" role="status" aria-live="polite">${liveStatus(count)}</div>
+        <button class="button text-button" data-action="setup-recommendations">Edit preferences</button>
+        <button class="button text-button" data-action="clear-recommendations">Browse all jobs</button>
+        <button class="button text-button" data-action="refresh-live" aria-disabled="${ui.liveLoading}">${ui.liveLoading ? 'Checking employers…' : 'Refresh listings'}</button>
+      </div>`;
   }
 
   function searchControls(count) {
@@ -157,7 +194,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const stale = entries.filter(entry => !currentFeed(entry) && entry.jobs?.length).length;
     if (ui.liveLoading || !entries.length) return `<p class="muted">Checking ${feeds.length} employers…</p>`;
     if (!checked && !stale) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
-    const hint = engineeringQuery.test(ui.liveQuery) ? ' Includes related terms such as embedded systems, firmware and semiconductors in job descriptions.' : '';
+    const hint = !ui.recommendation && engineeringQuery.test(ui.liveQuery) ? ' Includes related terms such as embedded systems, firmware and semiconductors in job descriptions.' : '';
     return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'}, ${checked} of ${feeds.length} employers checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}.${hint}</p>`;
   }
 
@@ -170,6 +207,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     if (!roles.length) {
       if (ui.liveLoading || !Object.keys(ui.liveCache).length) return '';
       if (!Object.values(ui.liveCache).some(currentFeed)) return '';
+      if (ui.recommendation) return '<p class="list-message">No recommendations from the current employer listings. Try a broader target role or location.</p>';
       if (!Object.values(ui.liveCache).some(entry => currentFeed(entry) && entry.jobs.length)) return '<p class="list-message">No matching jobs from the employers checked.</p>';
       return `<p class="list-message">${ui.liveQuery.trim() ? 'No jobs match your search. Try a broader title or clear the search.' : 'No jobs match these filters. Try including postings with unclear working language.'}</p>`;
     }
@@ -178,7 +216,9 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <div class="live-results-list" role="region" aria-label="Job results"><ul role="list">${roles.map(job => {
       const posted = formatPosted(job.published);
       const location = [listingLocation(job), job.nationwide && job.contract, job.hours || ((job.segment || job.nationwide) && job.employment !== 'Unspecified' && job.employment), job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
-      return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" ${job === active ? 'data-preview' : ''}${job.feedId === ui.liveSelected ? ' aria-current="true"' : ''}><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([job.stale && 'Stale', location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small></button></li>`;
+      return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" ${job === active ? 'data-preview' : ''}${job.feedId === ui.liveSelected ? ' aria-current="true"' : ''}><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([job.stale && 'Stale', location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small>
+        ${job.recommendation ? `<small>${escape(job.recommendation.reasons[0])}</small>
+          ${job.applicationRoute === 'Unverified' ? '<small>Application link unverified</small>' : ''}` : ''}</button></li>`;
     }).join('')}</ul></div>
       ${livePreview(active)}
     </div>`;
@@ -204,6 +244,9 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <h2 tabindex="-1">${escape(job.role)}</h2>
       ${job.stale ? `<p>Last seen ${escape(job.checked)}. Check the employer posting before applying.</p>` : ''}
       <p class="result-company">${escape([job.company, job.parent !== job.company && job.parent, listingLocation(job)].filter(Boolean).join(' · '))}</p>
+      ${job.recommendation ? `<section class="profile-panel"><h3>Why it matches</h3>
+        <ul>${job.recommendation.reasons.map(reason => `<li>${escape(reason)}</li>`).join('')}</ul>
+        <p class="muted">${escape(job.recommendation.checks.join(' · '))}</p></section>` : ''}
       ${job.applicationRoute === 'Unverified' ? `<p>${escape(job.requisition)} · Check that the employer’s Apply link still works before tailoring your CV.</p>` : ''}
       ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Fieldbook. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
       <div class="form-actions">${alreadySaved ? `<button class="button secondary" data-open-saved="${escape(alreadySaved.id)}">Open saved job</button>` : `<button class="button primary" data-save-live="${escape(job.feedId)}">Save and review</button>`}
@@ -643,11 +686,13 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function cvEditor() {
     const profile = state.profile;
     const content = profile.cv ?? {};
-    return `<div class="cv-builder">
+    return `${ui.recommendationSetup ? recommendationForm() : ''}
+    <div class="cv-builder">
       <div class="profile-panel master-cv">
         <div class="import-start"><button class="button primary" data-action="import-cv">Import CV</button>
           <button class="button text-button phone-only" data-action="paste-cv">Paste CV</button>
           <span class="muted">PDF, DOCX or ODT · Read on this device</span></div>
+        ${!ui.recommendationSetup && cvText(cvDocument(profile)) ? '<button class="button secondary" data-action="setup-recommendations">Find jobs from your CV</button>' : ''}
         ${content.importSource ? `<details class="import-source"><summary>Original extracted text</summary><pre>${escape(content.importSource)}</pre></details>` : ''}
         ${cvFields()}
         <details class="paste-section" ${profile.masterCv || ui.masterCvInput || ui.returnToJobCv ? 'open' : ''}><summary>Paste a CV</summary><form id="master-cv-form">

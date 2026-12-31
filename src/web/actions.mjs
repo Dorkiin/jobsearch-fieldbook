@@ -6,6 +6,7 @@ import { recordId, editJob, stageChange, removeAchievement, saveContact, createS
 import { achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
 import { originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
+import { employmentOptions } from '../domain/recommendations.mjs';
 import { claimStatus, refreshEmployers, createViews } from './views.mjs';
 
 import { importDialog } from './import-dialog.mjs';
@@ -118,7 +119,7 @@ async function updateLiveFeeds() {
 
 function showLiveFilterResults() {
   const listScroll = root.querySelector('.live-results-list')?.scrollTop ?? 0;
-  const roles = filteredLiveRows(ui);
+  const roles = filteredLiveRows(ui, state.profile);
   root.querySelector('#live-list').innerHTML = views().liveList(roles);
   root.querySelector('#live-status').innerHTML = views().liveStatus(roles.length);
   const list = root.querySelector('.live-results-list');
@@ -315,9 +316,19 @@ export async function click(event) {
       }
       rememberOriginal(state.profile,file);
       ui.masterCvInput = undefined;
-      render('[data-action="import-cv"]');
+      Object.assign(ui, { recommendation: null, recommendationSetup: true });
+      render('#recommendation-heading');
       return true;
     });
+  }
+  if (action === 'setup-recommendations' || action === 'dismiss-recommendation-setup') {
+    ui.recommendationSetup = action === 'setup-recommendations';
+    return render(ui.recommendationSetup ? '#recommendation-heading' : '');
+  }
+  if (action === 'clear-recommendations') {
+    Object.assign(ui, { recommendation: null, recommendationSetup: false, liveDetailOpen: false, liveSelected: '',
+      liveQuery: '', liveFilters: {}, includeUnconfirmed: false });
+    return render('#live-query');
   }
   if (nextView) {
     if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
@@ -656,6 +667,17 @@ export function submit(event) {
   const data = new FormData(form);
   const value = name => String(data.get(name) ?? '').trim();
   switch (form.getAttribute('id')) {
+    case 'recommendation-form': {
+      const employment = value('employment');
+      const roles = [...new Set(value('roles').split(',').map(role => role.trim()).filter(Boolean))];
+      if (roles.length > 6) return toast('Choose up to six target roles.');
+      if (!roles.length || !employmentOptions.includes(employment)) return toast('Enter a target role and choose an employment type.');
+      Object.assign(ui, { recommendation: { roles, location: value('location'), employment },
+        recommendationSetup: false, view: 'discover', liveDetailOpen: false, liveSelected: '', searchOrigin: null });
+      render('#recommendation-results');
+      if (usesSharedListings() || !Object.values(ui.liveCache).some(currentFeed)) void updateLiveFeeds();
+      return;
+    }
     case 'add-answer': {
       if (damaged.has(mode)) return;
       const key = value('key'), url = value('url');

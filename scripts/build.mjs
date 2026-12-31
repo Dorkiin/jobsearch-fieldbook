@@ -26,6 +26,7 @@ const moduleNames = {
   '../domain/fieldbook.mjs': 'fieldbook-domain',
   '../domain/feeds.mjs': 'fieldbook-feeds',
   '../domain/listings.mjs': 'fieldbook-listings',
+  '../domain/recommendations.mjs': 'fieldbook-recommendations',
   './import-dialog.mjs': 'fieldbook-import',
   './decision-dialog.mjs': 'fieldbook-decision',
   './read-cv.mjs': 'fieldbook-reader',
@@ -40,6 +41,7 @@ const moduleNames = {
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
+  'fieldbook-recommendations': inlineModule(await read('domain/recommendations.mjs')),
   'fieldbook-retail': inlineModule(await read('domain/retail.mjs')),
   'fieldbook-rehearsal': inlineModule(await read('web/rehearsal.mjs')),
   'fieldbook-questions': inlineModule(await read('web/questions.mjs')),

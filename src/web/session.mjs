@@ -1,4 +1,5 @@
 import { filterLiveJobs, liveCandidates } from '../domain/listings.mjs';
+import { rankRecommendations } from '../domain/recommendations.mjs';
 import { findDuplicate, sourceUrl } from '../domain/fieldbook.mjs';
 
 export function workspaceSelection(state) {
@@ -22,6 +23,8 @@ export function workspaceSelection(state) {
     trackerBackSection: 'jobs',
     masterCvInput: undefined,
     mobileDetail: false,
+    recommendation: null,
+    recommendationSetup: false,
   };
 }
 
@@ -69,7 +72,8 @@ export function liveRows(ui) {
     (entry.jobs ?? []).map(job => ({ ...job, stale: true, open: 'Unchecked' })));
 }
 
-export function filteredLiveRows(ui) {
+export function filteredLiveRows(ui, profile = undefined) {
+  if (ui.recommendation && profile) return rankRecommendations(liveRows(ui), profile, ui.recommendation);
   return filterLiveJobs(liveCandidates(liveRows(ui), ui.includeUnconfirmed, ui.liveQuery), ui.liveFilters);
 }
 
