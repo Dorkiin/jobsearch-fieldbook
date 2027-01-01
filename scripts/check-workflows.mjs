@@ -204,6 +204,19 @@ try {
     configurable:true, value:{availability:async ()=>'unavailable'}
   }));
   await applicationDemo.goto(base);
+  await applicationDemo.evaluate(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'local-tailoring';
+    document.head.append(meta);
+  });
+  let calls = 0;
+  await applicationDemo.route('**/api/pilot/tailor', async route => {
+    calls++;
+    const payload = route.request().postDataJSON();
+    assert.deepEqual(payload.lines, [example[1]]);
+    assert.equal(payload.consent, true);
+    await route.fulfill({json:{edits:{edit0:'Built SQL dashboards and data models used by four operations teams to review weekly performance.'}}});
+  });
   await applicationDemo.locator('[data-action=demo]').click();
   const optimise = applicationDemo.locator('[data-action=optimise]');
   await optimise.click();
@@ -215,6 +228,18 @@ try {
   await dialogEditor.locator('[data-local-note]').filter({hasText:'unavailable'}).waitFor();
   assert.ok(await dialogEditor.locator('[data-local]').isHidden());
   assert.ok(await checkRevision.isVisible());
+  await dialogEditor.getByRole('button',{name:/Rewrite this achievement/}).click();
+  const pilotDialog = applicationDemo.locator('dialog[open]').last();
+  await pilotDialog.getByLabel('Private pilot access code').fill('mock');
+  assert.equal(calls,0);
+  assert.ok(await pilotDialog.getByText('Generate draft').isDisabled());
+  await pilotDialog.locator('[data-consent]').check();
+  await pilotDialog.getByText('Generate draft').click();
+  await pilotDialog.getByLabel('I reviewed the changes').check();
+  await pilotDialog.getByText('Use in this draft').click();
+  assert.equal(calls,1);
+  assert.match(await revision.inputValue(), /SQL dashboards and data models/);
+  assert.ok(!await checkRevision.isChecked());
   await checkRevision.check();
   assert.ok(await applyRevision.isEnabled());
   await revision.fill(example[1]);
@@ -242,6 +267,10 @@ try {
   await applicationDemo.locator('[name=letterProof]').fill('An updated example from my CV.');
   assert.equal(await coverDraft.inputValue(), 'I wrote my own letter.');
   await applicationDemo.locator('[data-cv-section=answers]').click();
+  const demoEmail = applicationDemo.locator('[data-key=email]');
+  assert.equal(await demoEmail.locator('[data-answer]').inputValue(),'robin@example.org');
+  assert.ok(!await demoEmail.locator('[data-confirm-answer]').isChecked());
+  assert.ok(await demoEmail.locator('[data-prefill]').isVisible());
   await applicationDemo.locator('[data-cv-section=letter]').click();
   assert.equal(await coverDraft.inputValue(), 'I wrote my own letter.');
   await applicationDemo.getByRole('button', {name:'Back to home'}).click();

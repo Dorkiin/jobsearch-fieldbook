@@ -886,8 +886,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     }
     return `<div class="cv-builder">
       <section class="profile-panel basic-profile"><h2>Application answers</h2>
-      <p>Confirm your email once. Under Tracker → Apply, you’ll see it filled in when you preview a supported Greenhouse application.</p>
-      <p class="prefill">Optional. Entries save in this browser as you type, even if unchecked. Only confirmed answers are reused. Nothing is sent to employers here.</p>
+      <p>Skip repeat typing. Confirm your details once. Under Tracker → Apply, you’ll see them filled in when you preview a supported Greenhouse application.</p>
+      <p class="prefill">Optional. Entries save in this browser as you type, even if unchecked. Anyone using this browser profile can read them. Only confirmed answers are reused. Nothing is sent to employers here.</p>
       <p class="muted">Editing resets confirmation. Clear a field to delete its saved answer.</p>
       ${basicAnswers.map(([key,label,type]) => entry(key,label,type || 'text')).join('')}${checkLibrary()}</section>
       <section class="profile-panel"><h2>Employer and job questions</h2>

@@ -87,16 +87,17 @@ export function editAchievements(dialog, field, skills, apply, suggest = false, 
     const eligible=new Set(context.master.sections.filter(s=>['roles','projects'].includes(s.key))
       .flatMap(s=>s.entries.flatMap(e=>(e.details??'').split('\n'))).filter(Boolean));
     syncRewrite = () => {
-      rewrite.hidden = !eligible.has(current()) || editor.value !== current();
+      const untouched = editor.value === current() || editor.value === previewEdits(current(), options);
+      rewrite.hidden = !eligible.has(current()) || !untouched;
     };
     rewrite.onclick=()=>{
       const index=Number(picker.value);
-      if(!eligible.has(lines[index]) || editor.value!==lines[index]) return;
+      if(rewrite.hidden || !eligible.has(lines[index])) return;
       rewriteDialog(context.master,{...context.job,application:snapshot},next=>{
         if(!dialog.open || index!==Number(picker.value)) return;
         editor.value=next.split('\n')[index];
         changed();
-        status.textContent='Review this suggestion before applying it.';
+        status.textContent=use.hidden ? 'The original wording was retained. You can edit it below.' : 'Review this suggestion before applying it.';
       },[],index);
     };
   }

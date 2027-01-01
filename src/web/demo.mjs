@@ -10,6 +10,10 @@ const common = {
 export const examples = {
   profile: {
     ...defaultProfile,
+    cv: {
+      name: 'Robin Example', email: 'robin@example.org', location: 'Berlin',
+      roles: [{ id: 'reporting', title: 'Data Analyst', details: sampleBullet }],
+    },
     achievements: [
       { id: 'models', text: sampleBullet },
       { id: 'quality', text: 'Added automated checks for missing and duplicate records to a daily reporting pipeline.' },
