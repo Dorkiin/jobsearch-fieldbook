@@ -1,4 +1,4 @@
-import { importDiagnostics } from './import-diagnostics.mjs';
+import { startDiagnostics } from './import-diagnostics.mjs';
 import { assist } from './cv-assist.mjs';
 import { gateway } from './managed.mjs';
 import { readers } from './readers.mjs';
@@ -25,8 +25,8 @@ if (shared) {
   });
 }
 const sites = ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'];
-const diagnostics = process.env.FIELDBOOK_IMPORT_COUNTS === 'approved'
-  ? importDiagnostics(sites, summary => console.log(summary)) : null;
+const diagnostics = shared && process.env.FIELDBOOK_IMPORT_COUNTS !== 'off'
+  ? startDiagnostics(process.env.FIELDBOOK_DB, ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com']) : null;
 const files = new Map([
   ['/domain/diagnostics.mjs', ['../domain/diagnostics.mjs', 'text/javascript']],
   ['/domain/pilot.mjs',['../domain/pilot.mjs','text/javascript']],
@@ -81,7 +81,7 @@ const tailoring=pilot && host==='127.0.0.1' && process.env.FIELDBOOK_TAILOR==='1
 const managedIndex=new URL('../web/pilot-index.json',import.meta.url);
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
-  if (diagnostics && path === '/api/import-failures') return diagnostics(request, response);
+  if (diagnostics && path === '/api/import-counts') return diagnostics(request, response);
   if (pilot && (path==='/api/pilot/structure' || path==='/api/pilot/tailor')) return pilot(request,response);
   if (path==='/pilot-index.json' && request.method==='GET') {
     try {

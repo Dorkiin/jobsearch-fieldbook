@@ -1,30 +1,48 @@
-import { failureCodes } from '../domain/diagnostics.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { decodeCounts, dimensions } from '../domain/diagnostics.mjs';
 
-// One bounded counter per category per process. No request or error objects
-// are retained. Even rare failures expire at the end of the daily window.
-export function failureCounters(emit) {
-  const counts = new Map();
+export function dailyCounts(db) {
+  db.exec(`PRAGMA secure_delete=ON;
+    CREATE TABLE IF NOT EXISTS import_counts (
+      day TEXT, version TEXT, outcome TEXT, format TEXT, browser TEXT, device TEXT, duration TEXT, total INTEGER,
+      PRIMARY KEY(day, version, outcome, format, browser, device, duration)
+    ) WITHOUT ROWID`);
+  const increment = db.prepare(`INSERT INTO import_counts VALUES(date('now'),?,?,?,?,?,?,1)
+    ON CONFLICT DO UPDATE SET total=total+1`);
+  const purge = db.prepare("DELETE FROM import_counts WHERE day < date('now','-13 days')");
+  const prune = () => purge.run();
+  prune();
   return {
-    add(code) {
-      if (!failureCodes.includes(code)) return false;
-      counts.set(code, (counts.get(code) ?? 0) + 1);
+    prune,
+    add(bytes) {
+      const labels = decodeCounts(bytes);
+      if (!labels) return false;
+      increment.run(...labels);
       return true;
-    },
-    flush() {
-      const totals = Object.fromEntries([...counts].filter(([, count]) => count >= 5));
-      counts.clear();
-      if (Object.keys(totals).length) emit(JSON.stringify({ cvImportFailures: totals }));
     },
   };
 }
 
-export function importDiagnostics(origins, emit) {
-  const counters = failureCounters(emit);
-  setInterval(counters.flush, 86400000).unref();
+export function startDiagnostics(path, origins) {
+  try {
+    const counts = dailyCounts(new DatabaseSync(path + '.imports.sqlite'));
+    setInterval(() => {
+      try { counts.prune(); } catch { console.error('Import counter cleanup failed'); }
+    }, 60000).unref();
+    return importDiagnostics(origins, counts);
+  } catch {
+    console.error('Import counters unavailable');
+    return null;
+  }
+}
+
+export function importDiagnostics(origins, counts) {
+  let remaining = 120;
+  setInterval(() => { remaining = 120; }, 60000).unref();
   return async (request, response) => {
     const end = status => response.writeHead(status, { 'Cache-Control': 'no-store' }).end();
     const origin = request.headers.origin;
-    if (!origins.includes(origin) || request.url !== '/api/import-failures') return end(403);
+    if (!origins.includes(origin) || request.url !== '/api/import-counts') return end(403);
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
     if (request.method === 'OPTIONS') {
@@ -33,12 +51,14 @@ export function importDiagnostics(origins, emit) {
       return end(204);
     }
     if (request.method !== 'POST' || request.headers['content-type'] !== 'application/octet-stream' ||
-        request.headers['content-length'] !== '1') return end(400);
+        request.headers['content-length'] !== String(dimensions.length) || request.headers['content-encoding'] ||
+        request.headers.cookie || request.headers.authorization) return end(400);
+    if (!remaining) return end(429);
+    remaining--;
     try {
-      for await (const chunk of request) {
-        if (chunk.length !== 1 || !counters.add(failureCodes[chunk[0]])) return end(400);
-      }
-      end(204);
-    } catch { response.destroy(); }
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      end(counts.add(Buffer.concat(chunks)) ? 204 : 400);
+    } catch { end(503); }
   };
 }

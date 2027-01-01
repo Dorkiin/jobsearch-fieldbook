@@ -38,7 +38,7 @@ try {
       ? Buffer.from(bytes).toString().replace('<head>','<head><meta name="import-counts" content="enabled">')
       : Buffer.from(bytes) });
   });
-  await test.route('**/api/import-failures', async route => {
+  await test.route('**/api/import-counts', async route => {
     const request = route.request();
     sent.push({body:[...request.postDataBuffer()], cookie: request.headers().cookie, referrer:request.headers().referer});
     await route.abort();
@@ -47,17 +47,31 @@ try {
   await test.locator('[data-action=import-cv]').click();
   const picker = test.locator('.cv-import input[type=file]');
   const invalid = { name:'Private Candidate.doc', mimeType:'application/msword', buffer:Buffer.from('private@example.org') };
-  const pendingRequest = test.waitForEvent('requestfailed', req => req.url().endsWith('/api/import-failures'));
+  const toggle = test.locator('[data-counts] input');
+  assert.equal(await toggle.isChecked(), false);
   await picker.setInputFiles(invalid);
   await test.locator('[data-copy-diagnostics]').waitFor();
-  await pendingRequest;
-  assert.deepEqual(sent,[{body:[1],cookie:undefined,referrer:undefined}]);
-  await test.locator('[data-counts] input').uncheck();
+  assert.equal(sent.length,0);
+  await toggle.check();
   await picker.setInputFiles({ ...invalid, name:'private.docx' });
   await test.locator('[data-diagnostics] pre').filter({ hasText:'office_read' }).waitFor({state:'attached'});
+  await toggle.uncheck();
   await picker.setInputFiles({ ...invalid, name:'example.pdf', buffer:files.pdf });
   await test.locator('.import-paper').waitFor();
-  assert.equal(sent.length,1);
+  assert.deepEqual(sent.map(r=>r.body.slice(0,5)).sort(), [[0,0,1,0,1],[0,10,1,0,1]]);
+  assert.ok(sent.every(r=>!r.cookie && !r.referrer && r.body.length===6));
+  await test.locator('.cv-import [data-cancel]').click();
+  await test.locator('[data-action=import-cv]').click();
+  assert.equal(await toggle.isChecked(), false);
+  await toggle.check();
+  await picker.setInputFiles({ ...invalid, name:'example.pdf', buffer:files.pdf });
+  await test.locator('.import-paper').waitFor();
+  const reviewed = test.locator('[data-reviewed]');
+  if (await reviewed.isVisible()) await reviewed.check();
+  const saved = test.waitForEvent('requestfailed', req => req.url().endsWith('/api/import-counts') && req.postDataBuffer()?.[1]===1);
+  await test.locator('.cv-import [data-confirm]').click();
+  await saved;
+  assert.deepEqual(sent.slice(2).map(r=>r.body.slice(0,3)).sort(), [[0,0,0],[0,1,0]]);
   await test.close();
   for (const url of [base, new URL('../dist/Matchmappe.html', import.meta.url).href]) {
     const page = await (safari ?? browser).newPage({ viewport: { width: url === base ? 1440 : 390, height: 900 } });
