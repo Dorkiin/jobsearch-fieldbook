@@ -27,6 +27,7 @@ export async function verifyBoards(page,browser,boards,db,submit) {
   const modal = page.locator('dialog[open]');
   const state = ()=>page.evaluate(()=>JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')));
   await button('Continue').click();
+  await page.locator('nav [data-view=profile]').click();
   const generator = await browser.newPage();
   await generator.context().setOffline(true);
   await generator.setContent('<pre>'+profile.join('\n')+'</pre>');
@@ -37,6 +38,7 @@ export async function verifyBoards(page,browser,boards,db,submit) {
   assert.equal(await modal.locator('[data-editor-section=roles] [data-cv-field=organisation]').inputValue(),'Example Studio');
   await modal.locator('[data-confirm]').click();
   await page.reload();
+  await button('My CV').click();
   assert.equal(await page.locator('[data-cv-profile=name]').inputValue(),'Robin Example');
   const results = [];
   for (const [index,{job,controls}] of boards.entries()) {
