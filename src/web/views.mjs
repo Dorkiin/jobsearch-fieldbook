@@ -1,3 +1,4 @@
+import { hostedTailoring, tailoringNotice } from '../domain/rewrite.mjs';
 import { contactDefaults } from './rehearsal.mjs';
 import { isAutoScout } from '../domain/fieldbook.mjs';
 import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answers.mjs';
@@ -603,8 +604,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <form id="application-form" class="application-grid">
         <div class="draft-editor">
           <h3 tabindex="-1">${draft ? 'Review your draft' : 'Tailor your CV for ' + escape(job.company)}</h3>
-          ${draft && document.querySelector('meta[name=local-tailoring]') && [plan.draft,plan.focused].includes(job.application) && master.sections.some(s=>s.key==='roles') ?
-            '<button type="button" class="button secondary" data-action="rewrite-cv">Tailor with Mistral</button>' : ''}
+          ${draft && (hostedTailoring || document.querySelector('meta[name=local-tailoring]')) && [plan.draft,plan.focused].includes(job.application) && master.sections.some(s=>s.key==='roles') ?
+            '<button type="button" class="button secondary" data-action="rewrite-cv">Tailor with Mistral · Private pilot</button>' : ''}
           ${draft && plan.evidence.length ? `<details class="keyword-coverage" data-tailoring>
             <summary>Why these achievements?</summary>
             <p>These are related topics from your master CV and the posting. Check that the work is comparable.</p>
@@ -891,6 +892,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <label class="field">Working language<input name="language" value="${escape(profile.language)}"></label>
       <div class="two"><label class="field">Minimum annual pay (€)<input type="number" min="0" step="1" name="floor" value="${profile.floor || ''}"></label><label class="field">Pay basis<select name="basis">${options(salaryBases.slice(1), profile.basis)}</select></label></div>
       <button class="button secondary" type="submit">Save preferences</button></form></details>
+    ${tailoringNotice}
     <details class="profile-panel"><summary>Local data</summary>
       <p>Close other Fieldbook tabs first. Deleting your data also removes local recovery copies.</p>
       <button type="button" class="button secondary" data-action="erase-local">Delete local Fieldbook data</button>

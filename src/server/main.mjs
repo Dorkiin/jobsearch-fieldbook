@@ -72,7 +72,7 @@ const tailoring=pilot && host==='127.0.0.1' && process.env.FIELDBOOK_TAILOR==='1
 const managedIndex=new URL('../web/pilot-index.json',import.meta.url);
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname;
-  if (pilot && (path==='/api/pilot/structure' || (tailoring && path==='/api/pilot/tailor'))) return pilot(request,response);
+  if (pilot && (path==='/api/pilot/structure' || path==='/api/pilot/tailor')) return pilot(request,response);
   if (path==='/pilot-index.json' && request.method==='GET') {
     try {
       const body=await readFile(managedIndex);
@@ -115,7 +115,7 @@ const server = createServer(async (request, response) => {
   try {
     let body = await readFile(new URL(file[0], import.meta.url));
     if (path==='/' && tailoring) body=Buffer.from(body.toString().replace('<head>','<head><meta name="local-tailoring" content="enabled">'));
-    if (path==='/' && pilot) body=Buffer.from(body.toString().replace('<head>','<head><meta name="managed-cv" content="enabled">'));
+    if (path==='/' && pilot && !shared) body=Buffer.from(body.toString().replace('<head>','<head><meta name="managed-cv" content="enabled">'));
     if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
     if (path === '/' && (shared || process.env.FIELDBOOK_DB || existsSync('fieldbook.sqlite'))) {
       body = Buffer.from(body.toString().replace('<head>', '<head><meta name="fieldbook-shared" content="1">'));

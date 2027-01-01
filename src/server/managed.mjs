@@ -24,15 +24,27 @@ export function gateway(env,send=fetch) {
   const {FIELDBOOK_AI_ORIGIN:origin,FIELDBOOK_PILOT_TOKEN:token,MISTRAL_API_KEY:key,FIELDBOOK_AI_LEDGER:file}=env;
   if (env.FIELDBOOK_AI_REVIEW!=='approved' || !key || !origin || !token || token.length<32 ||
     !file || !isAbsolute(file) || !/^(?:https:\/\/[^/]+|http:\/\/127\.0\.0\.1:\d+)$/.test(origin)) return null;
+  const hosted=origin==='https://jobsearch-fieldbook.onrender.com';
+  const tailoring=env.FIELDBOOK_TAILOR==='1' && (hosted || origin.startsWith('http://127.0.0.1:'));
   let reserve;
   try { reserve=budget(file); }
   catch { return null; }
   const expected=Buffer.from('Bearer '+token);
   return async (req,res)=>{
     const end=(code,value={})=>res.writeHead(code,{'Cache-Control':'no-store','Content-Type':'application/json'}).end(JSON.stringify(value));
+    const rewrite=req.url==='/api/pilot/tailor' && tailoring;
+    if (req.headers.origin!==origin || (!rewrite && (hosted || req.url!=='/api/pilot/structure'))) return end(403);
+    if (rewrite && hosted) {
+      res.setHeader('Access-Control-Allow-Origin',origin);
+      res.setHeader('Vary','Origin');
+      if (req.method==='OPTIONS') {
+        res.setHeader('Access-Control-Allow-Methods','POST');
+        res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
+        return res.writeHead(204).end();
+      }
+    }
     const supplied=Buffer.from(req.headers.authorization??'');
-    const rewrite=req.url==='/api/pilot/tailor' && env.FIELDBOOK_TAILOR==='1' && origin.startsWith('http://127.0.0.1:');
-    if (req.method!=='POST'||(!rewrite && req.url!=='/api/pilot/structure')||req.headers.origin!==origin||
+    if (req.method!=='POST'||
       req.headers['content-type']!=='application/json'||supplied.length!==expected.length||
       !timingSafeEqual(supplied,expected)) return end(403);
     const length=Number(req.headers['content-length']);
@@ -70,7 +82,7 @@ export function gateway(env,send=fetch) {
         try {
           const edits=JSON.parse(result.choices[0].message.content);
           validateRewrite(body,edits);
-          return end(200,{edits,inputTokens:result.usage?.prompt_tokens,outputTokens:result.usage?.completion_tokens});
+          return end(200,{edits});
         } catch { return end(422); }
       }
       const {fragments}=body;

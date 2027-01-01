@@ -1,4 +1,4 @@
-import { rewriteRequest, validateRewrite } from '../domain/rewrite.mjs';
+import { hostedTailoring, tailoringNotice, rewriteRequest, validateRewrite } from '../domain/rewrite.mjs';
 
 export function rewriteDialog(master,job,apply) {
   const draft=job.application.split('\n');
@@ -41,6 +41,8 @@ export function rewriteDialog(master,job,apply) {
     body.append(group);
     return input;
   }
+  body.insertAdjacentHTML('beforeend',tailoringNotice);
+  note('Optional private pilot. Render in Frankfurt forwards the text to Mistral in the EU/EEA for one draft. No training or text retention after inference. You can keep editing locally instead.');
   note('Review the text below. Remove identifiers and confidential details. Clear an excerpt to keep that line unchanged. Add only facts you can verify. Labels and your full document stay local.');
   const focus=field('Job focus',[job.role,job.mustHaves].filter(Boolean).map(minimise).join('\n').slice(0,900));
   const rows=[];
@@ -53,10 +55,18 @@ export function rewriteDialog(master,job,apply) {
   }
   const token=document.createElement('input');
   token.type='password';
-  token.placeholder='Private pilot token';
+  token.placeholder='Private pilot access code';
+  token.setAttribute('aria-label',token.placeholder);
   token.autocomplete='off';
   body.append(token);
   const consent=check('Send these excerpts once to Mistral’s EU API to draft my CV.');
+  button.disabled=true;
+  body.addEventListener('input',event=>{
+    if(!consent.isConnected) return;
+    if(event.target!==consent) consent.checked=false;
+    button.disabled=!consent.checked;
+  });
+  const endpoint=hostedTailoring ? 'https://fieldbook-ingestion-staging-9iai.onrender.com/api/pilot/tailor' : '/api/pilot/tailor';
   button.onclick=async()=>{
     const chosen=rows.filter(row=>row.input.value.trim());
     const payload={consent:consent.checked,focus:focus.value,lines:chosen.map(row=>row.input.value.trim())};
@@ -67,8 +77,13 @@ export function rewriteDialog(master,job,apply) {
     body.inert=true;
     consent.checked=false;
     try {
-      const response=await fetch('/api/pilot/tailor',{method:'POST',redirect:'error',signal:controller.signal,
+      const response=await fetch(endpoint,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
+        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]),
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+token.value},body:JSON.stringify(payload)});
+      if(response.status===429) {
+        status.textContent='Pilot limit reached. Wait at least 15 seconds or continue manually.';
+        return;
+      }
       if(!response.ok) throw Error();
       const edits=validateRewrite(payload,(await response.json()).edits);
       body.replaceChildren();
@@ -103,7 +118,7 @@ export function rewriteDialog(master,job,apply) {
       body.addEventListener('input',e=>{ if(e.target!==confirmed) confirmed.checked=false; });
       dialog.scrollTop=0;
     } catch { status.textContent='No changes made. Check your excerpts and access, or continue manually.'; }
-    finally { token.value=''; button.disabled=false; body.inert=false; }
+    finally { token.value=''; button.disabled=consent.isConnected; body.inert=false; }
   };
   dialog.showModal();
 }

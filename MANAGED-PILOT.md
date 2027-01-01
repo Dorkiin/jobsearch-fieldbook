@@ -26,6 +26,12 @@ The signed-in organization showed [ZDR](https://docs.mistral.ai/admin/monitor-co
 
 Run `npm run verify`, then build the catalog and run `node scripts/check-managed.mjs snapshot.json` and `npm run verify:browser`. Check the live catalog overlap before rollout. Test unavailable index and gateway, manual recovery and switching back to Standard. Measure first useful mark with participants on real phones. Browser automation checks the timer only.
 
+## Hosted CV tailoring
+
+The private pilot runs only from https://jobsearch-fieldbook.onrender.com through the Frankfurt listings service. Set FIELDBOOK_AI_ORIGIN to that exact site, FIELDBOOK_TAILOR=1 and the four private gateway variables above. Use a separate random invitation code of at least 32 characters for FIELDBOOK_PILOT_TOKEN. Never share the provider key. The hosted gateway rejects the parsing route. Removing FIELDBOOK_TAILOR and redeploying stops requests without affecting local editing.
+
+The signed-in organisation confirmed zero retention and training exclusion for Small 4. Check the workspace and masked key after rotation. Exercise the hosted path with fictional data, inspect accessible Render logs for input and output markers and confirm the ledger is outside the web root. No prompt, response, header or exception text in telemetry. Metadata can leave the EEA. Keep onboarding private pending controller and processor review.
+
 ## Local CV tailoring
 
 For a private test, build and run the Node server on 127.0.0.1 with the gateway variables above, FIELDBOOK_AI_ORIGIN=http://127.0.0.1:4319 and FIELDBOOK_TAILOR=1. Use a fresh pilot token, never the Mistral key, in the dialog. This server also enables the existing private parsing pilot. Keep both disabled on public hosts.

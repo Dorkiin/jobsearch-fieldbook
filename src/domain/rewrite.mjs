@@ -1,3 +1,11 @@
+export const hostedTailoring=globalThis.location?.origin==='https://jobsearch-fieldbook.onrender.com';
+export const tailoringNotice=`<details class="profile-panel"><summary>CV privacy and optional AI tailoring</summary>
+  <p>Fieldbook stores your CV and drafts in this browser as plain text. You can edit them without AI and erase them under Local data. Downloads and other devices are separate.</p>
+  <p>With your permission for one draft, Fieldbook sends only the displayed job focus and non-empty excerpts through Render in Frankfurt to Mistral Small 4 for EU/EEA processing. The original file stays here. Remove personal identifiers, sensitive information and confidential details before sending.</p>
+  <p>The gateway does not save or log the text. Mistral does not retain it after inference or use it for training. Fieldbook keeps an aggregate request counter and last request time. Hosting logs can include network and request metadata. Mistral may process usage, security and billing metadata outside the EEA.</p>
+  <p>Cancel before sending to decline. Closing after sending cannot undo processing. Review suggestions before saving. Nothing goes to an employer. For privacy requests, contact the pilot organiser through your invitation. <a href="https://legal.mistral.ai/terms/privacy-policy" target="_blank" rel="noreferrer">Mistral privacy policy</a></p>
+</details>`;
+
 const contact = /@|https?:|www\.|linkedin\.|(?:\d[\s()+.-]*){8}/i;
 const valid = (text,limit) => typeof text==='string' && text.trim() && text.length<=limit && !contact.test(text);
 const object = properties => ({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
@@ -24,8 +32,9 @@ function supported(text,source) {
 }
 
 export function validateRewrite({lines},result) {
+  if (Object.keys(result).length!==lines.length+2) throw Error('Unexpected edits');
   const sources=[result.lead,result.supporting];
-  if (sources.some(s=>!Number.isInteger(s.id)||!lines[s.id]||!supported(s.text,lines[s.id])))
+  if (sources.some(s=>Object.keys(s).length!==2||!Number.isInteger(s.id)||!lines[s.id]||!supported(s.text,lines[s.id])))
     throw Error('Unsupported profile');
   const bullets=lines.map((line,id)=>{
     const text=result['edit'+id];

@@ -20,6 +20,38 @@ try {
     assert.equal(response.headers.get('content-type').split(';')[0], type);
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile('src/web/assets/' + name));
   }
+  const pilot=await browser.newPage({viewport:{width:390,height:844}});
+  let attempts=0;
+  await pilot.route('**/api/pilot/tailor',async route=>{
+    attempts++;
+    const body=route.request().postDataJSON();
+    assert.deepEqual(body,{consent:true,focus:'Reporting',lines:['Built reports']});
+    await route.fulfill({status:503,body:'{}'});
+  });
+  await pilot.goto(base);
+  await pilot.evaluate(async()=>{
+    const modulePath='/rewrite-dialog.mjs';
+    const {rewriteDialog}=await import(modulePath);
+    rewriteDialog({name:'Test',sections:[{key:'roles',entries:[{title:'Analyst',details:'Built reports'}]}]},
+      {application:'Built reports',role:'Reporting'},()=>{throw Error('Unexpected change');});
+  });
+  const panel=pilot.locator('dialog[open]');
+  const consent=panel.getByRole('checkbox');
+  const generate=panel.getByRole('button',{name:'Generate draft'});
+  await panel.getByLabel('Private pilot access code').fill('test');
+  assert.ok(await generate.isDisabled());
+  await consent.check();
+  await panel.getByLabel('Job focus').fill('New focus');
+  assert.ok(!await consent.isChecked());
+  await panel.getByLabel('Job focus').fill('Reporting');
+  assert.equal(attempts,0);
+  await consent.check();
+  await generate.click();
+  await panel.getByText(/No changes made/).waitFor();
+  assert.ok(await generate.isDisabled());
+  assert.equal(attempts,1);
+  assert.equal(await panel.getByLabel('Private pilot access code').inputValue(),'');
+  await pilot.close();
   const offline = await browser.newPage();
   const external = [];
   offline.on('request', request => {

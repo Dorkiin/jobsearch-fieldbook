@@ -92,7 +92,7 @@ test('Tailoring accepts only consented local excerpts and checks references and 
     assert.throws(()=>validateRewrite(input,{...edits,...change}));
   const token=randomUUID();
   let calls=0;
-  async function send(origin,flag,body) {
+  async function send(origin,flag,body,method='POST',site=origin,access=token) {
     const serve=gateway({FIELDBOOK_AI_ORIGIN:origin,FIELDBOOK_AI_REVIEW:'approved',FIELDBOOK_TAILOR:flag,
       MISTRAL_API_KEY:'fake',FIELDBOOK_PILOT_TOKEN:token,FIELDBOOK_AI_LEDGER:ledger()},async(url,params)=>{
       calls++;
@@ -103,10 +103,15 @@ test('Tailoring accepts only consented local excerpts and checks references and 
       return Response.json({model:prompt.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(edits)}}]});
     });
     const raw=JSON.stringify(body);
-    const req=Object.assign(Readable.from([raw]),{method:'POST',url:'/api/pilot/tailor',headers:{
-      'content-type':'application/json','content-length':String(Buffer.byteLength(raw)),origin,authorization:'Bearer '+token}});
+    const req=Object.assign(Readable.from([raw]),{method,url:'/api/pilot/tailor',headers:{
+      'content-type':'application/json','content-length':String(Buffer.byteLength(raw)),origin:site,authorization:'Bearer '+access}});
     let status;
-    await serve(req,{once(){},writeHead(code){status=code;return {end(){}};}});
+    const headers=new Map();
+    await serve(req,{setHeader(k,v){headers.set(k,v);},once(){},writeHead(code){status=code;return {end(){}};}});
+    if(origin.startsWith('https://jobsearch') && site===origin) {
+      assert.equal(headers.get('Access-Control-Allow-Origin'),origin);
+      assert.equal(headers.get('Vary'),'Origin');
+    } else assert.equal(headers.size,0);
     return status;
   }
   const local='http://127.0.0.1:4319';
@@ -114,5 +119,11 @@ test('Tailoring accepts only consented local excerpts and checks references and 
   assert.equal(await send(local,'0',input),403);
   assert.equal(await send(local,'1',{...input,consent:false}),400);
   assert.equal(await send(local,'1',input),200);
-  assert.equal(calls,1);
+  const publicSite='https://jobsearch-fieldbook.onrender.com';
+  assert.equal(await send(publicSite,'1',input,'OPTIONS'),204);
+  assert.equal(await send(publicSite,'1',input,'POST','https://other.invalid'),403);
+  assert.equal(await send(publicSite,'1',input,'POST',publicSite,randomUUID()),403);
+  assert.equal(await send(publicSite,'1',{...input,consent:false}),400);
+  assert.equal(await send(publicSite,'1',input),200);
+  assert.equal(calls,2);
 });
