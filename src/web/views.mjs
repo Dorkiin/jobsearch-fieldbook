@@ -4,7 +4,7 @@ import { transferButton } from './transfer.mjs';
 import { isAutoScout } from '../domain/matchmappe.mjs';
 import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answers.mjs';
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
-import { tailorCv, impactQuestion, compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/matchmappe.mjs';
+import { coverLetter, letterNotes, tailorCv, impactQuestion, compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/matchmappe.mjs';
 import { engineeringQuery, languageLabels } from '../domain/listings.mjs';
 import { questionFor, isPreference, nextQuestion } from '../domain/qualifications.mjs';
 import { employmentOptions, suggestedRoles } from '../domain/recommendations.mjs';
@@ -154,7 +154,11 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           </nav>
         </div></header>
         <main class="main ${ui.view === 'discover' ? 'find-main' : ''}${ui.view === 'jobs' && ui.mobileDetail ? ' tracker-detail' : ''}${ui.view === 'jobs' && (ui.searchOrigin || ui.matchOrigin) ? ' search-job-main' : ''}" id="main-content" tabindex="-1">
-          ${mode === 'demo' ? '<div class="workspace-note"><span>Fictional example</span><button class="button text-button" data-action="use-own">Use my CV</button><button class="button text-button" aria-label="Exit example" data-action="personal">Exit</button></div>' : ''}
+          ${mode === 'demo' ? `<div class="workspace-note">
+            <button type="button" class="button secondary" data-action="personal">${icon('arrow-left')} ${ui.exampleFromHome ? 'Back to home' : 'Back to my tracker'}</button>
+            <span>Fictional example</span>
+            <button type="button" class="button text-button" data-action="use-own">Use my CV</button>
+          </div>` : ''}
           ${ui.view === 'jobs' ? jobsView() : ui.view === 'discover' ? discoveryView() : profileView()}
           ${mode === 'personal' && ui.view === 'jobs' ? '<footer class="workspace-footer">Browser storage only</footer>' : ''}
         </main>`}
@@ -470,7 +474,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <section id="job-detail" class="detail-panel" aria-label="Job details"><div id="role-detail">${detailView()}</div></section>`;
     }
     if (ui.trackerSection === 'jobs' && ui.trackerView === 'table' && ui.mobileDetail) {
-      return `<div class="job-return"><button class="button text-button" data-action="back-to-list">${icon('arrow-left')} Back to tracker</button></div><section id="job-detail" class="detail-panel" aria-label="Job details"><div id="role-detail">${detailView()}</div></section>`;
+      return `<div class="job-return"><button class="button text-button" data-action="back-to-list">${icon('arrow-left')} ${mode === 'demo' ? 'View example jobs' : 'Back to tracker'}</button></div><section id="job-detail" class="detail-panel" aria-label="Job details"><div id="role-detail">${detailView()}</div></section>`;
     }
     const tabs = `<nav class="tabs cv-tabs" aria-label="Tracker workspace">${[['jobs', 'Jobs'], ['people', 'People'], ['companies', 'Companies']].map(([id, label]) => `<button class="tab${ui.trackerSection === id ? ' active' : ''}" data-tracker-section="${id}"${ui.trackerSection === id ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
     if (ui.trackerSection !== 'jobs') return `<header class="page-heading"><h1>Tracker</h1></header>${tabs}${trackerDirectory()}`;
@@ -505,7 +509,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           <header class="list-header"><h2 id="shortlist-heading">Saved jobs</h2></header>
           <div id="job-list">${listItems()}</div>
         </section>
-        <section id="job-detail" class="detail-panel" aria-label="Job details"><button class="button text-button back-to-list" data-action="back-to-list">${icon('arrow-left')} Back to tracker</button><div id="role-detail">${detailView()}</div></section>
+        <section id="job-detail" class="detail-panel" aria-label="Job details"><button class="button text-button back-to-list" data-action="back-to-list">${icon('arrow-left')} ${mode === 'demo' ? 'View example jobs' : 'Back to tracker'}</button><div id="role-detail">${detailView()}</div></section>
       </div>`}
       <div class="tracker-export">${csv}</div>`;
   }
@@ -767,7 +771,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <form id="submitted-form" data-vacancy="${escape(job.id)}">
           <h3>${applied ? 'Application recorded' : 'Submit to the employer'}</h3>
           ${job.open === 'Closed' ? '<p class="muted">This posting is marked closed.</p>' : ''}
-          <button type="button" class="button text-button" data-cv-section="answers">Review application answers</button>
+          <button type="button" class="button text-button" data-cv-section="answers">Review application answers</button><p class="muted">Reuse confirmed details here and check them before filling in the employer’s form.</p>
           ${!applied && job.open !== 'Closed' ? posting ? `<p class="muted">Submit on the employer’s site, then mark the job as applied here.</p><a class="button primary" href="${escape(posting)}" target="_blank" rel="noopener noreferrer">Open employer posting ${icon('external-link')}</a>` : '<p class="muted">Add the employer’s posting link in Edit job.</p>' : ''}
           <label class="field">CV version sent<textarea name="submitted" rows="4" placeholder="Add the filename or paste the CV text you sent.">${escape(job.submitted)}</textarea></label>
           ${job.application?.trim() ? `<button type="button" class="button text-button" data-action="record-cv-draft"${job.submitted?.trim() ? ' hidden' : ''}>Use draft as version sent</button>` : ''}
@@ -864,6 +868,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function answerLibrary() {
     const hints = contactDefaults(state.profile);
     const rows = state.profile.answers ?? [];
+    const origin = state.jobs.find(item => item.id === ui.letterOrigin);
+    const formJob = origin && posting(origin.url) ? origin : null;
     function entry(key, label, type, url = '', options = undefined) {
       const row = rows.find(r => r.key === key && r.url === url);
       const hint = !row && !url ? hints[key] : '';
@@ -874,17 +880,20 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       return `<fieldset class="answer-row" data-key="${key}" data-url="${escape(url)}" ${damaged ? 'disabled' : ''}>
         <label class="field">${escape(label)}${control}</label>
         ${hint ? '<small class="prefill" data-prefill>Prefilled from your CV · Review before reuse</small>' : ''}
-        <label><input type="checkbox" data-confirm-answer ${row?.confirmed ? 'checked' : ''} ${!value ? 'disabled' : ''}> Confirm for reuse</label>
+        <label><input type="checkbox" data-confirm-answer ${row?.confirmed ? 'checked' : ''} ${!value ? 'disabled' : ''}> ${url ? 'Confirm for this ' + scopedAnswers.find(s=>s.key===key)?.scope : 'Confirm for reuse'}</label>
         ${url ? '<button type="button" class="button text-button" data-action="remove-answer">Remove</button>' : ''}
       </fieldset>`;
     }
     return `<div class="cv-builder">
       <section class="profile-panel basic-profile"><h2>Application answers</h2>
-      <p class="muted">Check the prefilled details. Confirm only the answers you want to reuse. Editing clears confirmation.</p>
+      <p>Confirm your email once. Under Tracker → Apply, you’ll see it filled in when you preview a supported Greenhouse application.</p>
+      <p class="prefill">Optional. Entries save in this browser as you type, even if unchecked. Only confirmed answers are reused. Nothing is sent to employers here.</p>
+      <p class="muted">Editing resets confirmation. Clear a field to delete its saved answer.</p>
       ${basicAnswers.map(([key,label,type]) => entry(key,label,type || 'text')).join('')}${checkLibrary()}</section>
       <section class="profile-panel"><h2>Employer and job questions</h2>
-      <p class="muted">Choose where an answer applies. You still review each application before sharing.</p>
-      <form id="add-answer"><label class="field">Greenhouse job URL<input required type="url" name="url" placeholder="https://job-boards.greenhouse.io/…"></label>
+      <p class="muted">Skip this unless a Greenhouse application asks a question you want to reuse. Salary applies to one job. Employer answers can apply to other jobs on the same board.</p>
+      <form id="add-answer"><label class="field">Greenhouse job URL<input required type="url" name="url" value="${escape(formJob?.url ?? '')}" placeholder="https://job-boards.greenhouse.io/…"></label>
+      ${formJob ? `<small class="prefill">From Tracker · ${escape(formJob.role)} at ${escape(formJob.company)}</small>` : ''}
       <label class="field">Question<select name="key">${scopedAnswers.map(s => `<option value="${s.key}">${s.scope === 'job' ? 'Job' : 'Employer'} · ${escape(s.label)}</option>`).join('')}</select></label>
       <button class="button secondary" ${damaged ? 'disabled' : ''}>Add question</button></form>
       ${rows.filter(row=>row.url).map(row=>{
@@ -896,39 +905,27 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function coverLetterView() {
     const job = state.jobs.find(item => item.id === ui.letterJobId);
-    const proof = job && state.profile.achievements.find(item => item.id === job.proof);
-    const draft = job?.application?.trim();
-    const master = cvDocument(state.profile);
-    const plan = job && tailorCv(master, job);
-    // Reuse the current wording, including changes approved in the editor.
-    const eligible = text => text.length <= 3000 && text.split(/\s+/).length >= 4;
-    const terms = new Set(plan?.evidence.flatMap(line => line.skills));
-    const best = draft ? draft.split('\n').map(line => line.trim()).filter(text =>
-      eligible(text) && (/^[•*-]\s/u.test(text) || /[.!?]$/.test(text)) && !text.includes('@'))
-      .map(text => ({text, skills: compareCvSkills(text, text).filter(skill => terms.has(skill.label)).map(skill => skill.label)}))
-      .filter(line => line.skills.length).sort((a,b) => b.skills.length - a.skills.length)[0]
-      : plan?.evidence.find(line => eligible(line.text));
-    const example = job?.letterProof === undefined ? [proof?.text, best?.text].find(text => text && text.length <= 3000) : '';
-    const focus = best?.skills.slice(0, 2).join(' and ');
-    const opening = job?.letterWhy === undefined && focus
-      ? `Your posting highlights ${focus}.` : '';
-    const source = proof?.text === example ? 'selected achievement' : draft ? 'job draft' : 'master CV';
+    const { example, opening, from, focus } = job ? letterNotes(job, state.profile) : { example:'', opening:'', from:'', focus:'' };
+    const starter = job && job.coverLetter === undefined
+      ? coverLetter({ ...job, letterWhy: opening, letterProof: example }, state.profile.cv?.name)
+      : '';
     return `<div class="cv-builder cover-workspace">
       <section class="profile-panel"><h2>Cover letter</h2>
         ${state.jobs.length ? `<div class="field"><label for="letter-job">Tracked job</label><select id="letter-job"><option value="">Choose a job</option>${state.jobs.map(item => `<option value="${escape(item.id)}"${job === item ? ' selected' : ''}>${escape(item.role)}, ${escape(item.company)}</option>`).join('')}</select></div>` : '<p class="muted">Save a job to write a letter for it.</p><button class="button secondary" data-view="discover">Find jobs</button>'}
-        ${job ? `<form id="cover-notes">
-          ${job.requirement ? `<p class="muted"><strong>Requirement</strong> ${escape(job.requirement)}</p>` : ''}
-          <label class="field">Why this role?<textarea name="letterWhy" rows="3" maxlength="1600" placeholder="Explain what drew you to this work.">${escape(job.letterWhy ?? opening)}</textarea></label>
-          ${opening ? '<small class="prefill" data-source-note>Suggested from the posting · Add your reason for applying</small>' : ''}
-          <label class="field">Relevant experience<textarea name="letterProof" rows="4" maxlength="3000" placeholder="Describe one example and its result.">${escape(job.letterProof ?? example)}</textarea></label>
-          ${example ? `<small class="prefill" data-prefill>Prefilled from your ${source} · Review before drafting</small>` : ''}
-          <div class="form-actions">${proof ? '<button type="button" class="button text-button" data-action="insert-letter-proof">Use selected CV achievement</button>' : ''}<button type="button" class="button secondary" data-action="draft-cover">Draft from my notes</button></div>
-        </form>` : ''}
-      </section>
-      ${job ? `<section class="profile-panel"><h2>${escape(job.role)}</h2><p class="muted">${escape(job.company)}</p>
-        <form id="cover-letter-form"><label class="field">Letter draft<textarea name="coverLetter" rows="14" maxlength="12000" placeholder="Write your letter here.">${escape(job.coverLetter)}</textarea></label></form>
+        ${job ? `<form id="cover-letter-form">
+          <p class="muted" data-letter-status role="status">${starter ? `Suggested from ${from} for this role. Check the facts before copying.` : job.coverLetter?.trim() ? 'Your saved letter. Edits save as you type.' : 'Add an example from your CV to start a draft.'}</p>
+          <label class="field">Letter draft<textarea name="coverLetter" rows="14" maxlength="12000" placeholder="Add an example or write your own letter.">${escape(job.coverLetter ?? starter)}</textarea></label></form>
         <div class="form-actions"><button type="button" class="button primary" data-action="copy-letter">Copy letter</button></div>
-      </section>` : '<section class="match-evidence"><h2>Your letter</h2><p class="muted">Choose a job to add its cover letter.</p></section>'}
+        ` : ''}
+      </section>
+      ${job ? `<form class="profile-panel" id="cover-notes"><h3>Draft notes</h3>
+          ${job.requirement ? `<p class="muted"><strong>Requirement</strong> ${escape(job.requirement)}</p>` : ''}
+          <label class="field">Why this role? (optional)<textarea name="letterWhy" rows="3" maxlength="1600" placeholder="Explain what drew you to this work.">${escape(opening)}</textarea></label>
+          ${focus && !opening ? `<small class="prefill" data-source-note>The posting mentions ${escape(focus)}. What interests you about that work?</small>` : ''}
+          <label class="field">Relevant experience<textarea name="letterProof" rows="4" maxlength="3000" placeholder="Describe one example and its result.">${escape(example)}</textarea></label>
+          ${example && job.letterProof === undefined ? `<small class="prefill" data-prefill>Prefilled from ${from} · Check the wording</small>` : ''}
+          <div class="form-actions"><button type="button" class="button secondary" data-action="draft-cover">${job.coverLetter?.trim() ? 'Redraft from notes' : 'Save draft from notes'}</button></div>
+        </form>` : '<section class="match-evidence"><h2>Your letter</h2><p class="muted">Choose a job to add its cover letter.</p></section>'}
     </div>`;
   }
 

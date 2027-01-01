@@ -383,16 +383,50 @@ export function jobsCsv(jobs) {
   return `\uFEFF${rows.map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
+// Use a posting to rank candidate evidence. Only a candidate can supply motivation.
+export function letterNotes(job, profile) {
+  const draft = job.application?.trim();
+  const proof = profile.achievements.find(item => item.id === job.proof)?.text;
+  const cv = cvDocument(profile);
+  const details = cv.sections.flatMap(section => section.entries.map(entry => entry.details));
+  const sources = draft ? [draft] : [cv.summary, ...details, cv.pasted, ...profile.achievements.map(entry => entry.text)];
+  const posting = [job.mustHaves, job.posting, job.requirement, job.role].filter(Boolean).join('\n');
+  const terms = skillTerms.filter(skill => skill.term.test(posting.normalize('NFKC')));
+  let matched = '', score = 0;
+  for (const source of sources) {
+    if (!source || !terms.length) continue;
+    for (const line of source.split('\n')) {
+      const text = line.trim().replace(/^[•*-]\s+/u, '');
+      if (text.length > 3000 || /@|https?:|www\.|\+\d[\d ()-]{6}/i.test(text)
+        || text.split(/\s+/).length < 4 || !/[.!?]$/.test(text)) continue;
+      const normal = text.normalize('NFKC');
+      const count = terms.filter(skill => skill.term.test(normal)).length;
+      if (count > score) {
+        matched = text;
+        score = count;
+      }
+    }
+  }
+  const evidence = proof?.trim() && proof.length <= 3000 ? proof : matched;
+  const from = job.letterProof !== undefined ? 'your notes' : proof === evidence ? 'your selected achievement'
+    : draft ? 'your job draft' : profile.achievements.some(entry=>entry.text===evidence) ? 'your achievements' : 'your master CV';
+  // Only adapt CV fragments. Preserve the candidate's own notes verbatim.
+  const example = job.letterProof ?? evidence.replace(/^(Built|Led|Created|Implemented|Developed|Managed|Reduced|Improved|Automated|Migrated|Designed|Added|Delivered) (?!by\b)/,
+      verb => 'I ' + verb.toLowerCase());
+  const focus = terms.slice(0, 2).map(skill => skill.label).join(' and ');
+  return { example, opening: job.letterWhy ?? '', from, focus };
+}
+
 export function coverLetter(job, name) {
-  if (!job.letterWhy?.trim() || !job.letterProof?.trim()) return "";
-  const signOff = ['Kind regards,', name?.trim()].filter(Boolean).join('\n');
+  if (!job.letterProof?.trim()) return "";
+  const signOff = name?.trim() ? `Kind regards,\n${name.trim()}` : '';
   return [
     'Dear Hiring Team,',
-    `I’m applying for the ${job.role} role at ${job.company}. ${job.letterWhy.trim()}`,
+    `I’m applying for the ${job.role} role at ${job.company}. ${job.letterWhy?.trim() || ""}`.trim(),
     job.letterProof.trim(),
     'Thank you for considering my application.',
     signOff,
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }
 
 const quantity = /\d+(?:[.,]\d+)*\+?\s*(?:%|(?:seconds?|minutes?|hours?|days?|weeks?|months?|users?|teams?|people|customers?|cases?|errors?|requests?|times)\b)|\d+(?:[.,]\d+)*\s*[x×](?!\w)/i;

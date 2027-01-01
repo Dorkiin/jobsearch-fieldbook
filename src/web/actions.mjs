@@ -904,25 +904,23 @@ const commands = {
     Object.assign(ui, { view: 'jobs', panel: 'apply', selected: ui.letterOrigin, letterOrigin: '' });
     render('.tab[data-panel="apply"]');
   },
-  'insert-letter-proof'() {
-    const jobForLetter = selectedJob(ui.letterJobId);
-    const proof = state.profile.achievements.find(item => item.id === jobForLetter?.proof);
-    const field = textArea('[name="letterProof"]');
-    if (proof && field && !field.value.trim()) return writeField(field, proof.text);
-    field?.focus();
-  },
-  'draft-cover'(action) {
+  async 'draft-cover'(action) {
     const field = textArea('#cover-letter-form textarea');
     if (action === 'copy-letter') {
       if (!field.value.trim()) { field.focus(); return toast('Write a letter first.'); }
       return copyText(field.value, 'Letter', () => field);
     }
-    if (field.value.trim()) { field.focus(); return toast('Edit the draft directly, or clear it before starting again.'); }
     const job = selectedJob(ui.letterJobId);
     const example = textArea('[name=letterProof]')?.value;
     const reason = textArea('[name=letterWhy]')?.value;
     const letter = coverLetter({ ...job, letterWhy: reason, letterProof: example }, state.profile.cv?.name);
-    if (!letter) return toast('Add your reason for applying and an example from your experience.');
+    if (!letter) {
+      textArea('[name=letterProof]')?.focus();
+      return toast('Add an example from your experience first.');
+    }
+    if (job.coverLetter?.trim() && field.value !== letter &&
+        !await confirmDecision('Replace your saved letter?', 'This will replace your edits with a new draft based on these notes.', 'Replace letter')) return;
+    if (!field.isConnected || selectedJob(ui.letterJobId) !== job) return;
     writeField(field, letter);
   },
   'copy-letter': action => commands['draft-cover'](action),
@@ -954,6 +952,7 @@ async function startWorkspace(target) {
   initialized = true;
   if (reset) {
     Object.assign(ui, workspaceSelection(state));
+    ui.exampleFromHome = target === 'demo';
     ui.view = damaged.has(mode) ? 'profile' : state.jobs.length ? 'jobs' :
       state.profile.masterCv || state.profile.cv?.importSource ? 'discover' : 'profile';
     ui.recommendationSetup = ui.view === 'discover';
@@ -1009,13 +1008,13 @@ export async function refreshWorkspace(feedsOnly = false) {
 }
 
 async function showWorkspace(action) {
-  if (action === 'personal' && !hasWorkspace()) {
+  if (action === 'personal' && ui.exampleFromHome) {
     if (!flushChanges()) return;
     visit('about');
     return showPublic();
   }
   if (!await enterWorkspace(action)) return;
-  ui.view = action === 'personal' && !state.jobs.length ? 'profile' : 'jobs';
+  ui.view = 'jobs';
   render('#main-content');
   window.scrollTo(0, 0);
 }
@@ -1220,6 +1219,21 @@ export function input(event) {
   if ((!autoSaveForms.includes(field.form?.id) && !decisionNote && !letter) || !field.name) return;
   const job = selectedJob(letter ? ui.letterJobId : ui.selected);
   if (!job) return;
+  if (letter) {
+    const draft = textArea('#cover-letter-form textarea');
+    const status = root.querySelector('[data-letter-status]');
+    const button = root.querySelector('[data-action=draft-cover]');
+    if (field.name === 'coverLetter') {
+      status.textContent = 'Your edits save in this browser.';
+      button.textContent = field.value.trim() ? 'Redraft from notes' : 'Draft from notes';
+    } else if (draft && job.coverLetter === undefined) {
+      draft.value = coverLetter({ ...job, letterWhy: textArea('[name=letterWhy]').value,
+        letterProof: textArea('[name=letterProof]').value }, state.profile.cv?.name);
+      status.textContent = draft.value ? 'Suggested draft · Review before saving or copying.' : 'Add an example to start a draft.';
+    } else {
+      status.textContent = 'Notes changed. Redraft to include them or keep editing your letter.';
+    }
+  }
   const resetPractice = editJob(job, field.name, field.type === 'checkbox' ? checked : field.value);
   if (field.name === 'application' || field.name === 'claimChecked') {
     root.querySelector('#claim-status').textContent = claimStatus(job);
