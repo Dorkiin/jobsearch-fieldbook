@@ -14,19 +14,27 @@ await cp(new URL('domain/', source), new URL('web/domain/', destination), { recu
 const read = path => readFile(new URL(path, source), 'utf8');
 const [page, styles, app, demo, domain, listings, live] = await Promise.all([
   read('web/index.html'), read('web/styles.css'), read('web/app.mjs'),
-  read('web/demo.mjs'), read('domain/fieldbook.mjs'), read('domain/listings.mjs'), read('web/live.mjs'),
+  read('web/demo.mjs'), read('domain/matchmappe.mjs'), read('domain/listings.mjs'), read('web/live.mjs'),
 ]);
+const hostedPage = process.env.FIELDBOOK_IMPORT_COUNTS !== 'off'
+  ? page.replace('<head>', '<head><meta name="import-counts" content="enabled">') : page;
+await writeFile(new URL('web/index.html', destination), hostedPage);
+for (const route of ['app', 'about']) {
+  await mkdir(new URL('web/' + route + '/', destination), { recursive: true });
+  await writeFile(new URL('web/' + route + '/index.html', destination), hostedPage);
+}
 const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.from(code).toString('base64')}`;
 
 // The standalone file uses the same ES modules without loading another file or a server.
 const moduleNames = {
+  '../domain/diagnostics.mjs':'fieldbook-diagnostics',
   '../domain/pilot.mjs':'fieldbook-pilot',
   '../domain/qualifications.mjs': 'fieldbook-qualifications',
   '../domain/retail.mjs': 'fieldbook-retail',
   './rehearsal.mjs': 'fieldbook-rehearsal',
   './questions.mjs': 'fieldbook-questions',
   '../domain/answers.mjs': 'fieldbook-answers',
-  '../domain/fieldbook.mjs': 'fieldbook-domain',
+  '../domain/matchmappe.mjs': 'fieldbook-domain',
   '../domain/feeds.mjs': 'fieldbook-feeds',
   '../domain/listings.mjs': 'fieldbook-listings',
   '../domain/recommendations.mjs': 'fieldbook-recommendations',
@@ -39,6 +47,7 @@ const moduleNames = {
   '../domain/import-cv.mjs': 'fieldbook-parser',
   './demo.mjs': 'fieldbook-demo',
   './workspace.mjs': 'fieldbook-workspace',
+  './transfer.mjs': 'fieldbook-transfer',
   './session.mjs': 'fieldbook-session',
   './comparison.mjs': 'fieldbook-comparison',
   './views.mjs': 'fieldbook-views',
@@ -48,6 +57,7 @@ const moduleNames = {
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
+  'fieldbook-diagnostics':moduleUrl(await read('domain/diagnostics.mjs')),
   'fieldbook-pilot':moduleUrl(await read('domain/pilot.mjs')),
   'fieldbook-qualifications': inlineModule(await read('domain/qualifications.mjs')),
   'fieldbook-recommendations': inlineModule(await read('domain/recommendations.mjs')),
@@ -68,6 +78,7 @@ const imports = {
   'fieldbook-session': inlineModule(await read('web/session.mjs')),
   'fieldbook-comparison': inlineModule(await read('web/comparison.mjs')),
   'fieldbook-workspace': inlineModule(await read('web/workspace.mjs')),
+  'fieldbook-transfer': inlineModule(await read('web/transfer.mjs')),
   'fieldbook-domain': moduleUrl(domain), 'fieldbook-listings': moduleUrl(listings),
   'fieldbook-demo': inlineModule(demo), 'fieldbook-live': inlineModule(live), 'fieldbook-app': inlineModule(app),
 };
@@ -94,9 +105,9 @@ const standalone = page
   .replace(/\/assets\/[\w.-]+/g, path => embedded.get(path) ?? path);
 if (standalone.includes('/assets/')) throw new Error('Unembedded asset in standalone file');
 
-await writeFile(new URL('Fieldbook.html', destination), standalone);
+await writeFile(new URL('Matchmappe.html', destination), standalone);
 if (process.env.FIELDBOOK_CATALOG !== 'off') await import('./install-catalog.mjs');
 if (process.env.RENDER_SERVICE_NAME === 'jobsearch-fieldbook' && process.env.FIELDBOOK_PERSONAL !== 'off') {
   await import('./semantic-assets.mjs');
 }
-console.log('Built Fieldbook in dist/. Open dist/Fieldbook.html without a server.');
+console.log('Built Matchmappe in dist/. Open dist/Matchmappe.html without a server.');

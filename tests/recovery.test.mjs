@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cvSections, cvDocument } from '../src/domain/fieldbook.mjs';
+import { cvSections, cvDocument } from '../src/domain/matchmappe.mjs';
 import { createSession } from '../src/web/session.mjs';
 import { createViews } from '../src/web/views.mjs';
 import { loadWorkspace, damaged } from '../src/web/workspace.mjs';

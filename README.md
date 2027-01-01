@@ -1,6 +1,6 @@
-# Job Search Fieldbook
+# [Matchmappe](https://matchmappe.de)
 
-Find full-time jobs in Germany worth applying to. The pilot starts with English-speaking professionals in Berlin.
+Find jobs in Germany, tailor your CV and track your applications. Your CV and tracker stay in the browser where you created them.
 
 ```mermaid
 flowchart TD

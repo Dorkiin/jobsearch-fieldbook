@@ -28,8 +28,8 @@ try {
         if(req.url().includes('/e5-')) assets.add(req.url());
         return route.continue();
       });
-      await page.goto(base);
-      await page.getByRole('button',{name:'Import CV',exact:true}).click();
+      await page.goto(base + '#matcher-lab');
+      await page.getByRole('button',{name:'Start with my CV',exact:true}).click();
       const review=page.locator('.cv-import');
       if (engine===chromium) {
         await review.locator('input[type=file]').setInputFiles({

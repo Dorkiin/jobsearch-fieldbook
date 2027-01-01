@@ -2,11 +2,13 @@ import { forgetCode, rewriteDialog } from './rewrite-dialog.mjs';
 import { editAchievements } from './achievement-editor.mjs';
 import { rememberOriginal } from './rehearsal.mjs';
 import { askDecision, confirmDecision } from './decision-dialog.mjs';
+import { transferDialog } from './transfer.mjs';
 import { showQuestions } from './questions.mjs';
 import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
-import { tailorCv, achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
-import { eraseLocalData, originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
+import { tailorCv, achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/matchmappe.mjs';
+import { examples } from './demo.mjs';
+import { leave, flushChanges, hasWorkspace, eraseLocalData, originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
 import { questionFor, isPreference } from '../domain/qualifications.mjs';
 import { employmentOptions } from '../domain/recommendations.mjs';
@@ -41,12 +43,13 @@ function focusElement(element, options = {}) {
 }
 
 export function render(selector = '') {
+  if (publicPage) return;
   if (ui.view!=='discover' || !ui.recommendation || ui.recommendationSetup || waiting) endComparison();
   root.innerHTML = views().render();
   checkQuestions();
   if (waiting) {
     dialog.close();
-    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-action=tracker-filters],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
+    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-action=tracker-filters],[data-layout],#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
   }
   if (selector) focusElement(selector);
 }
@@ -197,8 +200,9 @@ function selectEngine(engine) {
   focusElement('[data-engine][aria-pressed=true]');
 }
 
-function showLiveFilterResults() {
-  const listScroll = root.querySelector('.live-results-list')?.scrollTop ?? 0;
+function showLiveFilterResults(resetPage = false) {
+  if (resetPage) { ui.livePage = 0; ui.liveSelected = ''; }
+  const listScroll = resetPage ? 0 : root.querySelector('.live-results-list')?.scrollTop ?? 0;
   const roles = filteredLiveRows(ui, state.profile);
   root.querySelector('#live-list').innerHTML = views().liveList(roles);
   root.querySelector('#live-status').innerHTML = views().liveStatus(roles.length);
@@ -378,7 +382,42 @@ export async function click(event) {
   if (!(event.target instanceof Element)) return;
   const button = event.target.closest('button');
   if (!button) return;
-  const { action, job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
+  const { job, panel: nextPanel, view: nextView, removeEvidence, stageFilter, saveLive, openSaved, cvSection: nextCvSection, matchJob, tailorJob, addCvEntry, removeCvEntry, liveOption, trackerSection: nextTrackerSection, sortJob } = button.dataset;
+  const action = button.dataset.action;
+  if (nextView === 'welcome') {
+    if (publicPage) return window.scrollTo(0, 0);
+    if (!flushChanges()) return;
+    if (ui.masterCvInput !== undefined && ui.masterCvInput.trim() !== state.profile.masterCv &&
+        !await confirmDecision('Discard the pasted CV?', 'Your unsaved pasted text will be lost.', 'Discard and leave')) return;
+    ui.masterCvInput = undefined;
+    visit('about');
+    return showPublic();
+  }
+  if (action === 'how') {
+    focusElement('.welcome-steps');
+    return root.querySelector('.welcome-steps').scrollIntoView();
+  }
+  const firstImport = publicPage || action === 'use-own';
+  if (publicPage || action === 'use-own') {
+    if (!['workspace','use-own','import-cv','add','demo','restore-copy'].includes(action)) return;
+    if (publicPage) visit('app');
+    if (!await startWorkspace(action === 'demo' ? 'demo' : 'personal')) return;
+    if (action === 'workspace' || waiting || damaged.has(mode)) return;
+    if (action === 'demo') return openExample();
+    if (action === 'use-own' || action === 'import-cv') {
+      ui.view = 'profile';
+      ui.cvSection = 'master';
+      ui.recommendationSetup = false;
+      render();
+    }
+  }
+  if (button.dataset.resume) {
+    const draft = selectedJob(button.dataset.resume);
+    if (!draft) return;
+    openJob(ui, draft.id, resumePanel(draft));
+    return renderJob(true);
+  }
+  if (action === 'original-example' && mode === 'demo') return openExample(true);
   if(button.dataset.goal && ui.comparison?.managed && !ui.comparison.rows) {
     ui.comparison.choose(Number(button.dataset.goal));
     showLiveFilterResults();
@@ -441,7 +480,7 @@ export async function click(event) {
     ui.shortlistGroup = button.dataset.shortlistGroup;
     ui.liveSelected = '';
     ui.liveDetailOpen = false;
-    showLiveFilterResults();
+    showLiveFilterResults(true);
     return focusElement('[data-shortlist-group][aria-pressed=true]');
   }
   const forget = button.dataset.forgetCheck;
@@ -461,8 +500,14 @@ export async function click(event) {
     button.setAttribute('aria-expanded', String(ui.trackerFiltersOpen));
     return;
   }
+  if (action === 'make-copy' || action === 'restore-copy') {
+    if (mode !== 'personal' || waiting || damaged.has(mode)) return;
+    if (ui.masterCvInput !== undefined && ui.masterCvInput !== state.profile.masterCv)
+      return toast('Save your pasted CV before copying your workspace.', true);
+    return transferDialog(action === 'make-copy');
+  }
   if (action === 'erase-local') {
-    if (waiting || !await confirmDecision('Delete local Fieldbook data?',
+    if (waiting || !await confirmDecision('Delete local Matchmappe data?',
       'Permanently remove both workspaces, CVs, tracker, answers, unsaved edits, listings and recovery copies from this site in this browser. Other sites, devices, downloads and employer records are unaffected.',
       'Delete permanently')) return;
     forgetCode();
@@ -471,7 +516,7 @@ export async function click(event) {
     location.reload();
     return;
   }
-  if (action === 'import-cv') {
+  if (action === 'import-cv' || action === 'use-own') {
     const profile = state.profile;
     const replacing = Boolean(ui.masterCvInput || profile.masterCv || profile.cv?.importSource || cvText(cvDocument(profile)));
     return importDialog(profile, replacing, ({ cv, masterCv },file) => {
@@ -485,7 +530,9 @@ export async function click(event) {
       rememberOriginal(state.profile,file);
       ui.masterCvInput = undefined;
       Object.assign(ui, { temporaryChecks: {}, recommendation: null, recommendationSetup: true });
-      render('#recommendation-heading');
+      if (firstImport) ui.view = 'preferences';
+      render(firstImport ? '#main-content' : '#recommendation-heading');
+      if (firstImport) window.scrollTo(0, 0);
       return true;
     });
   }
@@ -498,11 +545,11 @@ export async function click(event) {
   }
   if (action === 'clear-recommendations') {
     Object.assign(ui, { recommendation: null, recommendationSetup: false, liveDetailOpen: false, liveSelected: '',
-      liveQuery: '', liveFilters: {}, includeUnconfirmed: false });
+      liveQuery: '', livePage: 0, liveFilters: {}, includeUnconfirmed: false });
     return render('#live-query');
   }
   if (nextView) {
-    if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
+    if (mode === 'demo' && nextView === 'discover' && !await enterWorkspace('personal')) return;
     Object.assign(ui, { view: nextView, recommendationSetup: false, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });
     if (ui.view === 'discover') ui.liveDetailOpen = false;
     if (ui.view === 'profile') ui.cvSection = 'master';
@@ -548,6 +595,14 @@ export async function click(event) {
     openJob(ui, saved.id, tailorJob || startTailoring ? 'application' : resumePanel(saved));
     return renderJob(true);
   }
+  if (button.dataset.livePage !== undefined) {
+    ui.livePage = Number(button.dataset.livePage);
+    ui.liveSelected = '';
+    ui.liveDetailOpen = false;
+    showLiveFilterResults();
+    root.querySelector('.live-results-list').scrollTop = 0;
+    return focusElement('[data-live-option]');
+  }
   if (liveOption || action === 'back-to-live-list') {
     if (liveOption) ui.liveSelected = liveOption;
     ui.liveDetailOpen = Boolean(liveOption);
@@ -561,7 +616,7 @@ export async function click(event) {
     return focusElement(active);
   }
   if (action === 'clear-live-filters') {
-    Object.assign(ui, { liveFilters: {}, includeUnconfirmed: false, liveDetailOpen: false });
+    Object.assign(ui, { livePage: 0, liveFilters: {}, includeUnconfirmed: false, liveDetailOpen: false });
     return render('#live-query');
   }
   if (button.dataset.setStage) {
@@ -573,6 +628,11 @@ export async function click(event) {
     if (button.closest('table')) dialog.querySelector('form').dataset.returnRow = 'true';
     focusElement(dialog.querySelector(`[name="${button.dataset.date}"]`));
     return;
+  }
+  if (button.dataset.layout) {
+    ui.trackerView = button.dataset.layout;
+    ui.mobileDetail = false;
+    return render(`[data-layout="${ui.trackerView}"]`);
   }
   if (nextTrackerSection || sortJob) {
     if (nextTrackerSection) { ui.trackerSection = nextTrackerSection; ui.directoryOpen = false; }
@@ -737,7 +797,7 @@ const commands = {
   },
   'download-original'() {
     const raw = originalData();
-    if (typeof raw === 'string') download(raw, 'application/json', 'fieldbook-' + mode + '-original.json');
+    if (typeof raw === 'string') download(raw, 'application/json', 'matchmappe-' + mode + '-original.json');
   },
   'continue-recovery'() {
     const error = continueRecovery();
@@ -755,7 +815,7 @@ const commands = {
   'review-practice-brief': () => showDialog(views().reviewPracticeBrief(selectedJob())),
   'cancel': () => dialog.close(),
   'export'() {
-    download(jobsCsv(state.jobs), 'text/csv', mode === 'demo' ? 'fieldbook-demo.csv' : 'fieldbook-vacancies.csv');
+    download(jobsCsv(state.jobs), 'text/csv', mode === 'demo' ? 'matchmappe-demo.csv' : 'matchmappe-vacancies.csv');
     toast('CSV exported');
   },
   'mark-applied': () => markStage('Applied', 'Marked as applied'),
@@ -869,6 +929,68 @@ const commands = {
 };
 
 let cacheRead = 0;
+export let publicPage = false;
+let initialized = false;
+const standalone = !document.querySelector('script[src="/app.mjs"]');
+
+function visit(route) {
+  history.pushState({ route }, '', standalone ? '#' + route : '/' + route);
+}
+
+function showPublic() {
+  if (initialized && !publicPage) leave();
+  publicPage = true;
+  endComparison();
+  forgetCode();
+  root.innerHTML = createViews({ view: 'welcome' }, undefined, 'personal', false, false).render();
+  window.scrollTo(0, 0);
+}
+
+async function startWorkspace(target) {
+  const reset = !initialized || mode !== target;
+  if (!reset && !publicPage) return true;
+  if (!await switchWorkspace(target, refreshWorkspace)) return false;
+  publicPage = false;
+  initialized = true;
+  if (reset) {
+    Object.assign(ui, workspaceSelection(state));
+    ui.view = damaged.has(mode) ? 'profile' : state.jobs.length ? 'jobs' :
+      state.profile.masterCv || state.profile.cv?.importSource ? 'discover' : 'profile';
+    ui.recommendationSetup = ui.view === 'discover';
+  }
+  await refreshWorkspace();
+  window.scrollTo(0, 0);
+  return true;
+}
+
+export function routePage() {
+  if (location.hash === '#main-content' && (initialized || publicPage)) return;
+  if (initialized && !publicPage && document.querySelector('dialog[open]')) return visit('app');
+  const route = standalone ? location.hash.slice(1) : location.pathname.split('/')[1];
+  if (route === 'about' || (!route && !document.querySelector('#synthetic-source') &&
+      (initialized && history.state?.route === 'welcome' || !hasWorkspace()))) {
+    if (!route) history.replaceState({ route: 'welcome' }, '');
+    if (!publicPage && initialized && !flushChanges()) return visit('app');
+    return showPublic();
+  }
+  return startWorkspace('personal');
+}
+
+function openExample(original = false) {
+  const sample = examples.jobs.find(job => job.id === 'linden');
+  let saved = state.jobs.find(job => job.id === sample.id);
+  if (!saved || original && saved.application !== sample.application) {
+    saved = state.jobs.find(job => job.id.startsWith('linden-') && job.application === sample.application);
+    if (!saved) {
+      saved = { ...sample, id: 'linden-' + recordId() };
+      state.jobs.unshift(saved);
+      if (!persist()) return render();
+    }
+  }
+  openJob(ui, saved.id, 'application');
+  return renderJob(true);
+}
+
 export async function refreshWorkspace(feedsOnly = false) {
   if (feedsOnly && ui.liveLoading) return;
   if (ui.comparison) {
@@ -887,9 +1009,15 @@ export async function refreshWorkspace(feedsOnly = false) {
 }
 
 async function showWorkspace(action) {
+  if (action === 'personal' && !hasWorkspace()) {
+    if (!flushChanges()) return;
+    visit('about');
+    return showPublic();
+  }
   if (!await enterWorkspace(action)) return;
-  ui.view = 'jobs';
+  ui.view = action === 'personal' && !state.jobs.length ? 'profile' : 'jobs';
   render('#main-content');
+  window.scrollTo(0, 0);
 }
 
 async function enterWorkspace(workspace, expected = undefined) {
@@ -1040,7 +1168,7 @@ export function input(event) {
     return;
   }
   if (field.id === 'job-search') { ui.query = field.value; return updateList(); }
-  if (field.id === 'live-query') { ui.liveQuery = field.value; ui.liveDetailOpen = false; return showLiveFilterResults(); }
+  if (field.id === 'live-query') { ui.liveQuery = field.value; ui.liveDetailOpen = false; return showLiveFilterResults(true); }
   const checked = field instanceof HTMLInputElement && field.checked;
   if (field.dataset.cvProfile || field.dataset.cvField || field.dataset.cvStyle) {
     const value = field.type === 'checkbox' ? checked : field.value;
@@ -1135,11 +1263,6 @@ export function input(event) {
 export function change(event) {
   const field = event.target;
   if (!(field instanceof HTMLSelectElement || field instanceof HTMLInputElement)) return;
-  if (field.id === 'tracker-view') {
-    ui.trackerView = field.value;
-    ui.mobileDetail = false;
-    return render('#tracker-view');
-  }
   if (field.id === 'mobile-sort') {
     const [key, order] = field.value.split(':');
     ui.trackerSort = { key, ascending: order === 'true' };
@@ -1154,12 +1277,12 @@ export function change(event) {
     ui.liveFilters = readLiveFilters(field.form);
     ui.includeUnconfirmed = field.form.querySelector('#live-unconfirmed:checked') !== null;
     ui.liveDetailOpen = false;
-    showLiveFilterResults();
+    showLiveFilterResults(true);
   }
   if (field.id === 'saved-search') {
     const saved = state.savedSearches?.find(search => search.id === field.value);
     if (!saved) return;
-    Object.assign(ui, { liveQuery: saved.query, liveFilters: saved.filters, includeUnconfirmed: saved.includeUnconfirmed, liveDetailOpen: false });
+    Object.assign(ui, { livePage: 0, liveQuery: saved.query, liveFilters: saved.filters, includeUnconfirmed: saved.includeUnconfirmed, liveDetailOpen: false });
     render('#saved-search');
     if (document.activeElement instanceof HTMLSelectElement) document.activeElement.value = saved.id;
   }

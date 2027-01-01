@@ -66,7 +66,7 @@ try {
     } });
   });
   await page.goto(base);
-  await page.getByRole('button', { name: 'Import CV', exact: true }).click();
+  await page.getByRole('button', { name: 'Start with my CV', exact: true }).click();
   await page.locator('.cv-import input[type=file]').setInputFiles({ name: 'Engineering.pdf', mimeType: 'application/pdf', buffer });
   const review = page.locator('.cv-import');
   await review.locator('.import-paper').waitFor();
@@ -79,6 +79,8 @@ try {
   assert.match(await roles.inputValue(), /Test engineering/);
   assert.match(await roles.inputValue(), /Semiconductor engineering/);
   assert.equal(await form.getByLabel('Employment type').inputValue(), 'Any employment type');
+  assert.equal(await page.locator('.cv-builder').count(),0);
+  await page.getByRole('button',{name:'Edit my CV instead'}).click();
   await page.locator('[data-cv-section=answers]').click();
   const firstName = page.locator('.answer-row[data-key=first_name]');
   assert.equal(await firstName.locator('[data-answer]').inputValue(), 'Robin');
@@ -106,6 +108,10 @@ try {
   } else {
     assert.deepEqual(ids, ['embedded', 'test']);
     assert.equal(await page.locator('[data-engine]').count(),0);
+    assert.equal(await page.locator('[data-action=compare],[data-action=managed],.matcher-test').count(),0);
+    assert.equal(await page.locator('[data-shortlist-group=Conflicts]').count(),0);
+    await page.evaluate(()=>{ location.hash='matcher-lab'; });
+    await page.locator('[data-shortlist-group=Shortlist]').click();
     await page.locator('[data-action=compare]').click();
     const experimental = page.locator('[data-engine=trial][aria-pressed=true]');
     await experimental.waitFor();
@@ -214,6 +220,7 @@ try {
     assert.equal(await prompt.count(), 0);
     const repeatSearch = async (type='Working student') => {
       await page.reload();
+      await page.locator('nav [data-view=profile]').click();
       await page.locator('[data-action=setup-recommendations]').click();
       await form.getByLabel('Employment type').selectOption(type);
       await form.getByRole('button', { name: 'Find matching jobs' }).click();
@@ -224,6 +231,7 @@ try {
     await prompt.getByRole('checkbox').check();
     await prompt.getByRole('button', { name: 'No' }).click();
     assert.equal(await rows.count(), 0);
+    assert.match(await page.locator('#live-list').innerText(),/No close matches/);
     await repeatSearch();
     assert.equal(await rows.count(), 0);
     await page.locator('[data-action=compare]').click();
@@ -232,7 +240,9 @@ try {
     assert.equal(await page.locator('[data-live-option=student]').count(),1);
     await page.locator('[data-action=end-comparison]').click();
     await page.locator('[data-shortlist-group=Conflicts]').click();
+    assert.match(await rows.first().innerText(), /You answered no/);
     await rows.first().click();
+    assert.match(await page.locator('.live-detail').innerText(), /Why it’s outside your shortlist/);
     assert.match(await page.locator('.live-detail').innerText(), /You answered no/);
     await forget();
     await repeatSearch();

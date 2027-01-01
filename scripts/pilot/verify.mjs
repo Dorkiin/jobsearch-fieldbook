@@ -17,6 +17,7 @@ function office(word) {
 export async function verify(page, browser, db, capture = null) {
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   assert.equal(await page.locator('meta[name=local-cv-assist]').count(),0);
+  await page.locator('nav [data-view=profile]').click();
   const generator = await browser.newPage();
   await generator.setContent('<pre>' + lines.join('\n') + '</pre>');
   const pdf = await generator.pdf();
@@ -45,6 +46,7 @@ export async function verify(page, browser, db, capture = null) {
     }
   }
   await page.reload();
+  await button('My CV').click();
   assert.equal(await page.locator('[data-cv-profile=name]').inputValue(), 'Robin Example');
   await button('Application answers').click();
   for (const [key, value] of [['first_name','Robin'],['last_name','Example']]) {
@@ -177,6 +179,7 @@ export async function verifyPrivacy(page, second) {
   const storage = tab => tab.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.cookie]));
   assert.doesNotMatch(await storage(second),/Robin Example|sandboxReceipt/);
   await second.getByText('Continue',{exact:true}).click();
+  await second.locator('nav [data-view=profile]').click();
   await second.locator('[data-action=import-cv]').click();
   const dialog = second.locator('dialog[open]');
   await dialog.locator('summary').first().click();

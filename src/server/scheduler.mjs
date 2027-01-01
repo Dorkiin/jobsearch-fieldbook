@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { statSync, statfsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { feeds, entryPoint } from '../domain/feeds.mjs';
@@ -24,12 +24,20 @@ export function ownSchedule(db, path) {
   }
 }
 
-export async function checkReplay(db, run) {
-  const records = await replay(db, run);
+export async function checkReplay(db, run, registry = feeds) {
+  const records = await replay(db, run, undefined, registry);
   const saved = new Map(db.prepare('SELECT id,data FROM vacancies WHERE run=? AND closed IS NULL').all(run)
     .map(row => [row.id, row.data]));
   if (saved.size !== records.length || records.some(record => saved.get(record.id) !== JSON.stringify(record)))
     throw Error('Replay mismatch for run ' + run);
+}
+
+// Leave headroom for the original boards and WAL commits on the shared 1 GB disk.
+function roomForExpansion(db) {
+  const file = db.prepare('PRAGMA database_list').get().file;
+  if (!file) return true;
+  const { bsize, bavail } = statfsSync(file);
+  return bsize * bavail >= 230 * 1024 * 1024;
 }
 
 export async function schedule(db, command, selected = feeds) {
@@ -37,7 +45,10 @@ export async function schedule(db, command, selected = feeds) {
   do {
     const queuedAt = Date.now();
     const groups = new Map();
+    const lowDisk = command === 'watch' && !roomForExpansion(db);
+    if (lowDisk) console.error('Low disk space. Pausing additional Germany boards and keeping their last snapshots.');
     for (const feed of selected) {
+      if (lowDisk && feed.key.startsWith('de-')) continue;
       const host = groupFor(entryPoint(feed));
       if (!groups.has(host)) groups.set(host, []);
       groups.get(host).push(feed);
@@ -49,7 +60,7 @@ export async function schedule(db, command, selected = feeds) {
         console.log(JSON.stringify(result));
         if (command === 'watch' && !result.error && !verified.has(result.source)) {
           try {
-            await checkReplay(db, result.id);
+            await checkReplay(db, result.id, selected);
             console.log(JSON.stringify({ replayVerified: result.source, run: result.id }));
             verified.add(result.source);
           } catch (error) { console.error('Replay failed', result.source, error.message); }

@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { sandbox } from './executor.mjs';
 import { examples } from '../../src/web/demo.mjs';
 
+// The pilot starts before tailoring, unlike the landing page demo.
+const pilotJob = { ...examples.jobs[0], application: '' };
 const origin = 'https://fieldbook.invalid';
 const demo = process.argv.includes('--demo') ? (await import('./report.mjs')).walkthrough() : null;
 const boards = process.argv.includes('--boards') ?
@@ -57,13 +59,13 @@ async function session(execute, simulate = false) {
         return route.fulfill({ contentType: 'text/javascript', body: await readFile(file, 'utf8') + `
           import * as store from './workspace.mjs';
           import { render } from './actions.mjs';
-          import { cvText, cvDocument } from './domain/fieldbook.mjs';
+          import { cvText, cvDocument } from './domain/matchmappe.mjs';
           import { confirmedQuestions } from './questions.mjs';
           import { answerFor } from './domain/answers.mjs';
           import { mount, privacy } from './ui.mjs';
           if (${beta}) privacy(store, window.endSession);
-          mount(store, render, profile => cvText(cvDocument(profile)), window.submitMock, ${JSON.stringify(boards ?? examples.jobs[0])}, answerFor, confirmedQuestions);
-          document.title = 'Fieldbook · Fictional sandbox';
+          mount(store, render, profile => cvText(cvDocument(profile)), window.submitMock, ${JSON.stringify(boards ?? pilotJob)}, answerFor, confirmedQuestions);
+          document.title = 'Matchmappe · Fictional sandbox';
         ` });
       }
       return await route.fulfill({ path: fileURLToPath(file), ...(path.endsWith('.mjs') ? { contentType: 'text/javascript' } : {}) });
@@ -81,7 +83,7 @@ async function session(execute, simulate = false) {
   await page.addInitScript(data => {
     if (location.origin === 'https://fieldbook.invalid' && !localStorage.getItem('jobsearch-fieldbook.v1.personal'))
       localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify(data));
-  }, { profile: { ...examples.profile, achievements: [] }, jobs: boards?.map(b=>b.job) ?? [examples.jobs[0]] });
+  }, { profile: { ...examples.profile, achievements: [] }, jobs: boards?.map(b=>b.job) ?? [pilotJob] });
   await page.goto(origin);
   return page;
 }

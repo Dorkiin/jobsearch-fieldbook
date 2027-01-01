@@ -1,4 +1,4 @@
-# Fieldbook managed pilot
+# Matchmappe managed pilot
 
 Standard stays the default. The static catalog and the private CV helper switch on independently.
 

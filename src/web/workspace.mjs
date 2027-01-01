@@ -1,10 +1,14 @@
 import { validQualifications } from '../domain/qualifications.mjs';
 import { validAnswer } from '../domain/answers.mjs';
-import { defaultProfile, cvEntryFields, cvSections } from '../domain/fieldbook.mjs';
+import { defaultProfile, cvEntryFields, cvSections } from '../domain/matchmappe.mjs';
 import { examples } from './demo.mjs';
 
 const keyFor = name => 'jobsearch-fieldbook.v1.' + name;
 const originals = new Map();
+export function hasWorkspace() {
+  try { return localStorage.getItem(keyFor('personal')) !== null; }
+  catch { return true; } // Let recovery explain the storage error.
+}
 export let waiting = false;
 export let fallback = !globalThis.navigator?.locks;
 let release;
@@ -60,9 +64,9 @@ function validJob(job) {
   return typeof job?.role === 'string' && typeof job.company === 'string';
 }
 
-function usableRows(key, rows, valid) {
+function usableRows(rows, valid, invalid) {
   const clean = Array.isArray(rows) ? rows.filter(valid) : [];
-  if (!Array.isArray(rows) || clean.length !== rows.length) damaged.add(key);
+  if (!Array.isArray(rows) || clean.length !== rows.length) invalid();
   return clean;
 }
 
@@ -79,7 +83,7 @@ export async function loadFeeds() {
   for (const [key, entry] of Object.entries(cache ?? {})) {
     if (entry?.error) feeds[key] = entry;
     else if (Array.isArray(entry?.jobs)) {
-      feeds[key] = { ...entry, jobs: usableRows('live-feeds', entry.jobs, job => validJob(job) && job.feedId) };
+      feeds[key] = { ...entry, jobs: usableRows(entry.jobs, job => validJob(job) && job.feedId, () => damaged.add('live-feeds')) };
     } else damaged.add('live-feeds');
   }
   return feeds;
@@ -89,24 +93,28 @@ export function loadWorkspace(workspace = mode) {
   const fallback = workspace === 'demo' ? structuredClone(examples) : { profile: { ...defaultProfile, roles: '', floor: 0 }, jobs: [] };
   damaged.delete(workspace);
   const data = read(workspace, fallback);
+  return validateWorkspace(data, fallback, () => damaged.add(workspace));
+}
+
+function validateWorkspace(data, fallback, invalid) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    damaged.add(workspace);
+    invalid();
     return fallback;
   }
-  const clean = (rows, valid) => usableRows(workspace, rows, valid);
+  const clean = (rows, valid) => usableRows(rows, valid, invalid);
   const optionalText = value => value == null || typeof value === 'string';
   const hasId = row => typeof row?.id === 'string' && row.id.length > 0;
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
   const jobText = ['location', 'language', 'application', 'submitted', 'posting', 'mustHaves', 'companyReports', 'requirement', 'letterWhy', 'letterProof', 'coverLetter'];
   data.jobs = clean(data.jobs, job => validJob(job) && hasId(job) && jobText.every(key => optionalText(job[key])));
-  if (!record(data.profile)) damaged.add(workspace);
+  if (!record(data.profile)) invalid();
   const profile = data.profile = { ...fallback.profile, ...(record(data.profile) ? data.profile : {}) };
   check(profile, 'qualifications', validQualifications);
   if ('answers' in profile) profile.answers = clean(profile.answers, validAnswer);
   profile.achievements = clean(profile.achievements, item => hasId(item) && typeof item.text === 'string');
   function check(object, key, valid, replacement = undefined) {
     if (object[key] === undefined || valid(object[key])) return;
-    damaged.add(workspace);
+    invalid();
     object[key] = replacement;
   }
   for (const key of ['roles', 'location', 'language', 'basis', 'masterCv']) {
@@ -155,6 +163,39 @@ export function persist(message = '') {
 
 export function originalData() {
   return originals.get(mode);
+}
+
+// A domain transfer must reject records that normal recovery would silently drop.
+export function inspectCopy(raw) {
+  const data = JSON.parse(raw);
+  const reject = () => { throw Error('Incomplete workspace'); };
+  if (!data?.profile || !Array.isArray(data.jobs) || !Array.isArray(data.profile.achievements)) reject();
+  if (Object.keys(data.profile).some(key => ['__proto__','constructor','prototype'].includes(key))) reject();
+  const collections = ['jobs', 'people', 'companies', 'savedSearches'];
+  for (const [key, value] of Object.entries(data)) {
+    if (key !== 'profile' && (!collections.includes(key) || !Array.isArray(value))) reject();
+  }
+  validateWorkspace(data, {profile:defaultProfile, jobs:[]}, reject);
+  return data;
+}
+
+export function savedCopy() {
+  if (mode !== 'personal' || waiting || damaged.has(mode) || !flushChanges()) return;
+  const raw = originalData();
+  if (raw && raw === localStorage.getItem(keyFor('personal'))) return raw;
+}
+
+// Only an empty destination with an exclusive lock may accept a copy. No replace mode.
+export function canReceiveCopy() {
+  return mode === 'personal' && !waiting && !fallback && !damaged.has(mode) &&
+    !dirty && release != null && originalData() === null && !hasWorkspace();
+}
+
+export function installCopy(raw) {
+  inspectCopy(raw);
+  if (!canReceiveCopy()) throw conflict;
+  localStorage.setItem(keyFor('personal'), raw);
+  originals.set('personal', raw);
 }
 
 export function continueRecovery() {

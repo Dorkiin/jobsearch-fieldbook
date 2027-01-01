@@ -16,10 +16,10 @@ if (process.argv.includes('--mistral')) {
   mode='Verified public labels · '+saved.model;
 }
 const notice=job.questions.find(q=>q.label==='GDPR notice acknowledgement').description.replace(/<[^>]*>/g,'');
-const shell=await readFile('dist/Fieldbook.html','utf8');
+const shell=await readFile('dist/Matchmappe.html','utf8');
 const ui=(await readFile('scripts/preview/ui.mjs','utf8'))
   .replace('../../src/web/import-dialog.mjs','fieldbook-import')
-  .replace('../../src/domain/fieldbook.mjs','fieldbook-domain');
+  .replace('../../src/domain/matchmappe.mjs','fieldbook-domain');
 const html=shell.replace("import 'fieldbook-app';",()=>ui+'\nstart(await window.postingDetails(),window.localPreview);');
 const browser=await chromium.launch({channel:'chrome',headless:check});
 try {

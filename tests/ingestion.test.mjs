@@ -4,15 +4,17 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { collect, disclosure, feeds, normalize } from '../src/domain/feeds.mjs';
-import { findDuplicate, salaryLabel } from '../src/domain/fieldbook.mjs';
+import { collect, disclosure, feeds, normalize, entryPoint } from '../src/domain/feeds.mjs';
+import { findDuplicate, salaryLabel } from '../src/domain/matchmappe.mjs';
 import { refresh, replay } from '../src/server/ingestion.mjs';
 import { openStore, snapshots, cadence } from '../src/server/store.mjs';
-import { liveRows } from '../src/web/session.mjs';
+import { liveRows, filteredLiveRows } from '../src/web/session.mjs';
 import { retainSnapshot } from '../src/web/live.mjs';
 import { metrics } from '../src/server/scheduler.mjs';
 import { groupFor, retryTime } from '../src/server/limits.mjs';
-import { entryPoint } from '../src/domain/feeds.mjs';
+import { filterLiveJobs } from '../src/domain/listings.mjs';
+
+import { combineMarkets, germanBoards } from '../src/server/markets.mjs';
 
 const gh = feeds[0], smart = feeds[3];
 const row = { id: 1, title: 'Analyst', location: { name: 'Berlin' }, absolute_url: 'https://example.org/1',
@@ -23,6 +25,60 @@ const posting = { id: '123', name: row.title, location: { city: 'Berlin', countr
 const xml = '<workzag-jobs><position><id>1</id><name>Analyst</name><office>Berlin</office><schedule>full-time</schedule><jobDescriptions><jobDescription><value><![CDATA[Fluent English.]]></value></jobDescription></jobDescriptions></position></workzag-jobs>';
 const page = (totalFound = 1) => Response.json({ content: [posting], totalFound });
 const options = request => ({ force: true, request });
+
+test('Germany pilot indexes German summaries without detail fan-out and rejects incomplete markets', async t => {
+  const feed = germanBoards.find(f=>f.ats==='SmartRecruiters');
+  const db = openStore(':memory:',[feed]);
+  t.after(()=>db.close());
+  const item = {id:'123',name:'Verkäufer (m/w/d)',company:{identifier:feed.board},
+    location:{city:'Hamburg',country:'de'},typeOfEmployment:{label:'Part-time'},language:{code:'de'}};
+  const result = await refresh(db,feed,options(url=>{
+    assert.equal(new URL(url).search,'?country=de&limit=100&offset=0');
+    return Response.json({totalFound:1,content:[item]});
+  }));
+  assert.equal(result.requests,1);
+  const [job] = snapshots(db)[0].jobs;
+  assert.equal(job.location,'Hamburg, Germany');
+  assert.equal(job.employment,'Part-time');
+  assert.equal(job.posting,'');
+  assert.equal(job.summaryOnly,true);
+  assert.deepEqual(filterLiveJobs([job],{withDescription:true}),[]);
+  assert.deepEqual(filteredLiveRows({liveCache:{feed:{jobs:[job]}},recommendation:{roles:['Verkäufer']}},{}),[]);
+  assert.equal(job.applicationRoute,'Unverified');
+  assert.equal(job.url,'https://jobs.smartrecruiters.com/'+feed.board+'/123');
+  assert.deepEqual((await replay(db,result.id,undefined,[feed]))[0].job,job);
+  for (const bad of [{...item,location:{country:'at'}},{...item,company:{identifier:'other'}},{...item,active:false}]) {
+    const failed = await refresh(db,feed,options(()=>Response.json({totalFound:1,content:[bad]})));
+    assert.equal(failed.status,'failed');
+    assert.ok(snapshots(db)[0].stale);
+    assert.deepEqual(snapshots(db)[0].jobs,[job]);
+  }
+});
+
+test('Germany index is isolated and does not infer a German location from global remote ads', async () => {
+  assert.equal(new Set(germanBoards.map(f=>f.key)).size,germanBoards.length);
+  assert.ok(germanBoards.every(f=>!feeds.some(existing=>f.key===existing.key)));
+  const board = germanBoards.find(f=>f.ats==='Greenhouse');
+  const rows = ['Munich','Remote, Germany','Berlin, CT','Remote EMEA','Hamburg, NY'].map((name,i)=>({
+    ...row,location:{name},id:i+1,absolute_url:'https://example.org/'+i,
+  }));
+  const records = await collect(board,async()=>JSON.stringify({jobs:rows,meta:{total:rows.length}}),null,new Date().toISOString());
+  assert.deepEqual(records.map(r=>r.job.location),['Munich','Remote, Germany']);
+});
+
+test('Germany pilot retains the Personio locale and keeps distinct jobs with identical titles', async () => {
+  const feed = germanBoards.find(f => f.ats === 'Personio' && f.locale === 'de');
+  assert.equal(new URL(entryPoint(feed)).searchParams.get('language'), 'de');
+  const role = { name:'Verkäufer', offices:['Store Berlin Mitte'], sections:[{name:'Dein Profil',value:'Freude am Verkauf'}] };
+  const roles = [role,role,{...role,name:'Initiativbewerbung'},{...role,offices:['Berlin, CT']},{...role,offices:['Remote EMEA']}];
+  const rows = await collect(feed,async()=>xml,()=>roles.map((item,id)=>({...item,id:id+1})),new Date().toISOString());
+  const jobs = rows.map(r=>r.job).filter(Boolean);
+  assert.equal(jobs.length,2);
+  assert.notEqual(jobs[0].feedId,jobs[1].feedId);
+  assert.equal(jobs[0].mustHaves,'Freude am Verkauf');
+  assert.ok(jobs.every(job=>job.url.endsWith('?language=de')));
+  assert.deepEqual(filterLiveJobs(jobs,{withDescription:true}),jobs);
+});
 
 test('shared API serializes slow bodies while an unrelated provider progresses', async t => {
   const db = database(t);
@@ -103,7 +159,7 @@ function database(t, path = ':memory:') {
   return db;
 }
 
-test('each original board independently publishes the Fieldbook contract', async t => {
+test('each original board independently publishes the Matchmappe contract', async t => {
   const db = database(t);
   for (const feed of feeds.filter(f=>!('segment' in f) && !('nationwide' in f))) {
     const run = await refresh(db, feed, options(url => {
@@ -244,4 +300,24 @@ test('Greenhouse vacancies with missing schedules remain discoverable without as
   const data=await collect(gh,async()=>JSON.stringify({jobs:[{...row,content:'Fluent English.'}],meta:{total:1}}),null,new Date().toISOString());
   assert.equal(data[0].job.employment,'Unspecified');
   assert.equal(data[0].evidence.fields.employment,'unknown');
+});
+
+test('nationwide publication keeps the original detail and removes overlapping board URLs', () => {
+  const local = { url: 'https://example.org/1', posting: 'Retail duties' };
+  const duplicate = { ...local, posting: '', summaryOnly: true };
+  const second = { ...duplicate, url: 'https://example.org/2' };
+  const feed = germanBoards[0];
+  const entries = [{ key: feed.key, jobs: [duplicate,second] },{ key: 'original', jobs: [local] }];
+  const merged = combineMarkets(entries, new Map([[feed.key, feed]]));
+  assert.equal(merged[0].company, feed.company);
+  assert.deepEqual(merged[0].jobs, [second]);
+  assert.deepEqual(merged[1].jobs, [local]);
+});
+
+test('rolled-back inventory is hidden while the database retains the nationwide snapshot', t => {
+  const db = openStore(':memory:',[gh,...germanBoards]);
+  t.after(()=>db.close());
+  assert.equal(snapshots(db).length, germanBoards.length + 1);
+  assert.deepEqual(snapshots(db,false).map(entry => entry.key), [gh.key]);
+  assert.equal(new Set(germanBoards.map(feed => feed.key)).size, germanBoards.length);
 });

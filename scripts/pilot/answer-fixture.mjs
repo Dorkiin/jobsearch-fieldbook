@@ -7,7 +7,7 @@ export async function confirmedFixture(browser) {
   try {
     page.setDefaultTimeout(4000);
     await page.context().setOffline(true);
-    await page.goto(new URL('../../dist/Fieldbook.html',import.meta.url).href);
+    await page.goto(new URL('../../dist/Matchmappe.html',import.meta.url).href);
     const open = () => page.locator('[data-cv-section=answers]').click();
     await open();
     const details = {first_name:'Robin',last_name:'Example',email:'robin@example.invalid',

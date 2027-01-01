@@ -1,6 +1,6 @@
 # CV import benchmark
 
-Run `npm run benchmark:cv` with Node 22, npm ci and Chrome installed. The command builds Fieldbook, runs the parser fixtures (including FB-08 through FB-13), and imports 50 synthetic files twice through the browser. Results, source text and expected records live in `dist/benchmark`. No account or model is required.
+Run `npm run benchmark:cv` with Node 22, npm ci and Chrome installed. The command builds Matchmappe, runs the parser fixtures (including FB-08 through FB-13), and imports 50 synthetic files twice through the browser. Results, source text and expected records live in `dist/benchmark`. No account or model is required.
 
 ## Initial Chrome results, 30 December 2026
 
@@ -27,7 +27,7 @@ A role requires the title, employer and date at source precision, including abse
 
 ## Teal spot check
 
-Three synthetic imports used shared history, so earlier records may affect later ones. Cases 4 (German grouped PDF), 5 (missing fields DOCX) and 1 (two-column PDF) yielded all nine titles and 18 selectable achievements in both tools. Fieldbook preserved 9/9 employer links and 9/9 exact role tuples. Teal preserved 8/9 links and 3/9 exact tuples. Teal added months to year-only dates, extended one 2019 role to Present and filled a blank employer from the preceding role. This small sample does not establish parity.
+Three synthetic imports used shared history, so earlier records may affect later ones. Cases 4 (German grouped PDF), 5 (missing fields DOCX) and 1 (two-column PDF) yielded all nine titles and 18 selectable achievements in both tools. Matchmappe preserved 9/9 employer links and 9/9 exact role tuples. Teal preserved 8/9 links and 3/9 exact tuples. Teal added months to year-only dates, extended one 2019 role to Present and filled a blank employer from the preceding role. This small sample does not establish parity.
 
 ## Optional local assistance
 

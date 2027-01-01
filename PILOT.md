@@ -1,4 +1,4 @@
-# Fieldbook | Application pilot, 30 December 2026
+# Matchmappe | Application pilot, 30 December 2026
 
 This supersedes earlier MVP notes. Measure qualified applications per candidate-hour. Track interviews per candidate-hour and willingness to pay separately. Neither outcome is established.
 
@@ -18,7 +18,7 @@ Run `npm run demo:application` with Node 22.13+ and Chrome after installing depe
 
 Use Node 22.13+ and Chrome. Run `npm ci`, then `npm run verify:pilot` for a repeatable, isolated test. Run `npm run pilot` for an interactive session.
 
-Only use trusted fictional files. The launcher serves the built Fieldbook UI inside Playwright at a reserved .invalid origin. It intercepts all page requests. The executor uses a separate context with a single fictional Greenhouse-style route. Neither browser has access to employer sites. No external model receives documents.
+Only use trusted fictional files. The launcher serves the built Matchmappe UI inside Playwright at a reserved .invalid origin. It intercepts all page requests. The executor uses a separate context with a single fictional Greenhouse-style route. Neither browser has access to employer sites. No external model receives documents.
 
 1. In My CV, import a text PDF, DOCX or ODT. For a test document, save the following as a PDF.
 
@@ -44,7 +44,7 @@ The interactive browser workspace disappears on exit. The local fictional-pilot.
 
 ## Limits and next decision
 
-The test starts with one saved vacancy. It covers one form fixture and zero verified live ATS routes. The matcher checks three explicit evidence patterns plus location, pay and hybrid availability. It cannot establish competence. The sandbox uses Fieldbook’s browser importer, including source comparison, editable roles and individual achievement selection. The test previews DOCX and ODT, cancels both, and takes a PDF through the full workflow. The office tests use minimal XML archives. Scans, legacy DOC, complex layouts, untrusted files and broader parsing accuracy need separate validation. There is no LLM fallback in this pilot.
+The test starts with one saved vacancy. It covers one form fixture and zero verified live ATS routes. The matcher checks three explicit evidence patterns plus location, pay and hybrid availability. It cannot establish competence. The sandbox uses Matchmappe’s browser importer, including source comparison, editable roles and individual achievement selection. The test previews DOCX and ODT, cancels both, and takes a PDF through the full workflow. The office tests use minimal XML archives. Scans, legacy DOC, complex layouts, untrusted files and broader parsing accuracy need separate validation. There is no LLM fallback in this pilot.
 
 Before inviting candidates, validate representative documents and an authorized ATS test route. Compare manual and assisted preparation on comparable roles. Record time through confirmation, unsupported routes, corrections, handoffs, duplicate attempts and unconfirmed results. Ask whether candidates would pay for the time saved.
 

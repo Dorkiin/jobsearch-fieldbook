@@ -120,10 +120,10 @@ export async function refresh(db, feed, { force = false, request = fetch, queued
   return db.prepare('SELECT * FROM runs WHERE id=?').get(run);
 }
 
-export async function replay(db, run, extract = collectBoard) {
+export async function replay(db, run, extract = collectBoard, registry = feeds) {
   const info = db.prepare('SELECT * FROM runs WHERE id=?').get(run);
   if (!info) throw Error('Unknown run');
-  const feed = feeds.find(f => f.key === info.source);
+  const feed = registry.find(f => f.key === info.source);
   const source = info.version === 'feeds-6' && info.source === 'nvidia-de' ? { ...feed, legacyWorkday: true } : feed;
   return extract(source, url => payload(db, run, url), parseXml, new Date(info.started).toISOString());
 }

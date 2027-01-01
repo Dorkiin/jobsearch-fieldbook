@@ -26,13 +26,60 @@ try {
     odt: office('content.xml', '<doc xmlns:text="urn:text">' + odt + '</doc>'),
   };
   await writer.close();
-  for (const url of [base, new URL('../dist/Fieldbook.html', import.meta.url).href]) {
+  // Exercise an enabled build without contacting a hosted collector.
+  const test = await browser.newPage();
+  test.setDefaultTimeout(5000);
+  const sent = [];
+  await test.route('https://matchmappe.de/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const asset = await fetch(new URL(path,base));
+    const bytes = await asset.arrayBuffer();
+    await route.fulfill({ contentType:asset.headers.get('content-type'), body: path === '/'
+      ? Buffer.from(bytes).toString().replace('<head>','<head><meta name="import-counts" content="enabled">')
+      : Buffer.from(bytes) });
+  });
+  await test.route('**/api/import-counts', async route => {
+    const request = route.request();
+    sent.push({body:[...request.postDataBuffer()], cookie: request.headers().cookie, referrer:request.headers().referer});
+    await route.abort();
+  });
+  await test.goto('https://matchmappe.de/');
+  await test.locator('[data-action=import-cv]').click();
+  const picker = test.locator('.cv-import input[type=file]');
+  const invalid = { name:'Private Candidate.doc', mimeType:'application/msword', buffer:Buffer.from('private@example.org') };
+  const toggle = test.locator('[data-counts] input');
+  assert.equal(await toggle.isChecked(), false);
+  await picker.setInputFiles(invalid);
+  await test.locator('[data-copy-diagnostics]').waitFor();
+  assert.equal(sent.length,0);
+  await toggle.check();
+  await picker.setInputFiles({ ...invalid, name:'private.docx' });
+  await test.locator('[data-diagnostics] pre').filter({ hasText:'office_read' }).waitFor({state:'attached'});
+  await toggle.uncheck();
+  await picker.setInputFiles({ ...invalid, name:'example.pdf', buffer:files.pdf });
+  await test.locator('.import-paper').waitFor();
+  assert.deepEqual(sent.map(r=>r.body.slice(0,5)).sort(), [[0,0,1,0,1],[0,10,1,0,1]]);
+  assert.ok(sent.every(r=>!r.cookie && !r.referrer && r.body.length===6));
+  await test.locator('.cv-import [data-cancel]').click();
+  await test.locator('[data-action=import-cv]').click();
+  assert.equal(await toggle.isChecked(), false);
+  await toggle.check();
+  await picker.setInputFiles({ ...invalid, name:'example.pdf', buffer:files.pdf });
+  await test.locator('.import-paper').waitFor();
+  const reviewed = test.locator('[data-reviewed]');
+  if (await reviewed.isVisible()) await reviewed.check();
+  const saved = test.waitForEvent('requestfailed', req => req.url().endsWith('/api/import-counts') && req.postDataBuffer()?.[1]===1);
+  await test.locator('.cv-import [data-confirm]').click();
+  await saved;
+  assert.deepEqual(sent.slice(2).map(r=>r.body.slice(0,3)).sort(), [[0,0,0],[0,1,0]]);
+  await test.close();
+  for (const url of [base, new URL('../dist/Matchmappe.html', import.meta.url).href]) {
     const page = await (safari ?? browser).newPage({ viewport: { width: url === base ? 1440 : 390, height: 900 } });
     page.setDefaultTimeout(5000);
     page.on('pageerror', err => console.error(err.message.slice(0,200)));
     const outbound = [];
     page.on('request', r => {
-      if (!r.isNavigationRequest() && !r.url().startsWith('data:') &&
+      if (!r.isNavigationRequest() && !r.url().startsWith('data:') && !r.url().startsWith('blob:') &&
         (url !== base || !r.url().startsWith(base) || r.method() !== 'GET')) outbound.push(r.url().slice(0,60));
     });
     await page.goto(url);
@@ -61,6 +108,8 @@ try {
       await dialog.locator('[data-cancel]').click();
       await page.unroute('**/read-cv.mjs');
     }
+    if (url !== base) await page.locator('[data-action=workspace]').click();
+    await page.locator('nav [data-view=profile]').click();
     await name.fill('Previous CV');
     await start();
     for (const [ext, buffer, message] of [
@@ -68,6 +117,16 @@ try {
     ]) {
       await upload(ext, buffer);
       await dialog.locator('[role=status]').filter({ hasText: String(message) }).waitFor();
+      const code = { doc:'legacy', docx:'office_read', pdf:'no_text' }[ext];
+      const diagnostics = dialog.locator('[data-diagnostics]');
+      const report = await diagnostics.locator('pre').textContent();
+      const [issue,format,duration,...extra] = report.split('\n');
+      assert.equal(issue,'Matchmappe CV import v1 · ' + code);
+      assert.equal(format,'Format: ' + ext);
+      assert.match(duration,/^Duration: (under 1 s|1–10 s|10 s or more)$/);
+      assert.deepEqual(extra,[]);
+      await dialog.getByRole('button',{name:'Copy diagnostics'}).click();
+      await diagnostics.locator('small').filter({hasText:/copied|Select and copy/}).waitFor();
     }
     await dialog.locator('textarea').fill('Manual Example\nExperience\nEngineer | Studio | 2024');
     await dialog.locator('[data-map]').click();
@@ -121,6 +180,7 @@ try {
       }
     }
     await page.reload();
+    await page.locator('nav [data-view=profile]').click();
     assert.equal(await name.inputValue(), 'Ada Example');
     assert.match(await page.locator('.import-source pre').textContent(), /Data Analyst/);
     assert.match(await page.locator('#cv-preview-paper').textContent(), /Analyst II/);

@@ -1,10 +1,10 @@
 import { metrics, schedule, ownSchedule } from './scheduler.mjs';
-import { feeds } from '../domain/feeds.mjs';
+import { registry as feeds } from './markets.mjs';
 import { openStore } from './store.mjs';
 import { replay } from './ingestion.mjs';
 
 const [command = 'due', key] = process.argv.slice(2);
-const db = openStore();
+const db = openStore(undefined, feeds);
 if (command === 'resume') {
   const lock = ownSchedule(db, process.env.FIELDBOOK_DB || 'fieldbook.sqlite');
   try {
@@ -18,7 +18,7 @@ if (command === 'resume') {
     throw Error('Expected maintenance <source> <minutes> <note>');
   db.prepare('INSERT INTO maintenance VALUES(?,?,?,?)').run(key, Date.now(), minutes, note);
 } else if (command === 'replay') {
-  console.log(JSON.stringify(await replay(db, Number(key))));
+  console.log(JSON.stringify(await replay(db, Number(key), undefined, feeds)));
 } else if (command === 'metrics') {
   console.table(metrics(db).sources);
 } else {

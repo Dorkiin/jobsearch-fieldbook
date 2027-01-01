@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const safari = process.argv.includes('--webkit');
 const browser = safari ? await webkit.launch() : await chromium.launch({ channel: 'chrome' });
 try {
-  const html = await readFile(new URL('../dist/Fieldbook.html', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../dist/Matchmappe.html', import.meta.url), 'utf8');
   for (const width of [320, 390, 430]) {
     const page = await browser.newPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
     page.setDefaultTimeout(4500);
@@ -34,6 +34,29 @@ try {
     }
     const tap = selector => page.locator(selector).first().tap();
     const action = id => tap('[data-action="' + id + '"]');
+    await page.locator('.welcome-hero').waitFor();
+    await check('first visit');
+    await action('import-cv');
+    await tap('.cv-import summary');
+    const paste=page.locator('.cv-import textarea');
+    assert.ok(await paste.isVisible());
+    await paste.fill('Alex Example\nExperience\nArchitect | Studio | 2024');
+    await tap('.cv-import [data-map]');
+    await page.locator('.import-paper').waitFor({state:'attached'});
+    if(await page.locator('[data-reviewed]').isVisible()) await tap('[data-reviewed]');
+    await tap('.cv-import [data-confirm]');
+    await page.locator('.welcome-preferences').waitFor();
+    await check('first search');
+    await page.locator('#recommendation-form [name=roles]').fill('Analytics Engineer');
+    await tap('#recommendation-form [type=submit]');
+    await page.locator('#recommendation-results').waitFor();
+    await tap('.about-link');
+    await check('home after search');
+    await action('workspace');
+    await tap('nav [data-view=discover]');
+    assert.match(await page.locator('#recommendation-results + p').innerText(), /Analytics Engineer/);
+    await action('clear-recommendations');
+    await tap('nav [data-view=profile]');
     await action('paste-cv');
     await page.locator('#master-cv-text').fill('Built SQL dashboards');
     await tap('#master-cv-form button');
@@ -109,7 +132,7 @@ try {
         await tap('.application-reference > summary');
         await page.locator('select[name=proof]').selectOption({ label: 'Built SQL dashboards' });
         await action('draft');
-        assert.equal(await draft.inputValue(), 'Built SQL dashboards');
+        assert.equal(await draft.inputValue(), 'Alex Example\n\nExperience\nArchitect · Studio\n2024\n\nBuilt SQL dashboards');
         assert.equal(await draft.evaluate(el => el instanceof HTMLTextAreaElement && el.value.slice(el.selectionStart, el.selectionEnd)), 'Built SQL dashboards');
         await tap('.step-actions [data-panel=apply]');
         assert.ok(await draft.isVisible());
@@ -129,6 +152,7 @@ try {
     await tap('dialog [data-action=cancel]');
     await action('back-to-list');
     await page.reload();
+    await tap('nav [data-view=profile]');
     assert.equal(await page.locator('#master-cv-text').inputValue(), 'Built SQL dashboards');
     await tap('[data-cv-section=letter]');
     await page.locator('#letter-job').selectOption({ index: 1 });

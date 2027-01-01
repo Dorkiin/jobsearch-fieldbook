@@ -1,3 +1,4 @@
+import { diagnostic, reportImport } from '../domain/diagnostics.mjs';
 import { pilotAccess } from './rewrite-dialog.mjs';
 import { hostedTailoring, gatewayOrigin, tailoringNotice } from '../domain/rewrite.mjs';
 import { spanLabels, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
@@ -6,9 +7,9 @@ import { maskedSpan } from '../domain/pilot.mjs';
 import { confirmDecision } from './decision-dialog.mjs';
 import { recordId } from './session.mjs';
 import { createViews, refreshEmployers } from './views.mjs';
-import { cvSections, cvDocument, cvText } from '../domain/fieldbook.mjs';
+import { cvSections, cvDocument, cvText } from '../domain/matchmappe.mjs';
 
-export function importDialog(profile, replacing, save) {
+export function importDialog(profile, replacing, save, start = '') {
   const panel = document.createElement('dialog');
   panel.className = 'cv-import';
   panel.setAttribute('aria-labelledby', 'import-heading');
@@ -18,13 +19,25 @@ export function importDialog(profile, replacing, save) {
       <div class="import-file">
         <label class="field">Choose your CV<input type="file" accept=".pdf,.docx,.odt,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/msword"></label>
         <p>PDF, DOCX or ODT up to 10 MB. Your file stays on this device.</p>
-        <details><summary>Older DOC, scan or unusual layout?</summary>
+        <details><summary>Paste text or import an older format</summary>
           <p>Save a DOC as DOCX. For scans, use text recognition (OCR) on your device, then paste the result.</p>
           <label class="field">Text to import<textarea rows="8" maxlength="100000"></textarea></label>
           <button class="button secondary" data-map>Review text</button>
         </details>
       </div>
+      <div data-counts hidden>
+        <label><input type="checkbox" autocomplete="off"> Share import diagnostics for this dialog (optional)</label>
+        <details><summary>Privacy and withdrawal</summary>
+          <p>Help us find import problems. With your consent we count starts, successful saves and failure categories by file format, browser and device family, reader version and processing time range. No CV content, filename or candidate ID is included.</p>
+          <p>Our Frankfurt service keeps daily totals for 14 days. Render receives network details such as IP address and browser headers during delivery. Uncheck to stop future reports. Closing this dialog resets your choice. Earlier counts cannot be linked back to remove your contribution.</p>
+        </details>
+      </div>
       <p role="status"></p>
+      <div data-diagnostics hidden>
+        <button type="button" class="button secondary" data-copy-diagnostics>Copy diagnostics</button>
+        <small aria-live="polite"></small>
+        <details><summary>View diagnostics</summary><pre></pre></details>
+      </div>
       <div class="import-review"></div>
     </div>
     <footer class="dialog-footer" hidden>
@@ -33,7 +46,7 @@ export function importDialog(profile, replacing, save) {
       <button class="button primary" data-confirm>Confirm import</button>
     </footer>`;
   document.body.append(panel);
-  const picker = panel.querySelector('input');
+  const picker = panel.querySelector('.import-file').querySelector('input');
   const manual = panel.querySelector('textarea');
   const source = document.querySelector('#synthetic-source');
   const synthetic = source instanceof HTMLTemplateElement;
@@ -44,6 +57,46 @@ export function importDialog(profile, replacing, save) {
     panel.querySelector('.import-file').setAttribute('hidden','');
   }
   const status = panel.querySelector('[role=status]');
+  const details = panel.querySelector('div[data-diagnostics]');
+  const report = details.querySelector('pre');
+  const feedback = details.querySelector('small');
+  const counts = panel.querySelector('[data-counts]');
+  const consent = counts.querySelector('input');
+  const enabled = !synthetic && ['https://matchmappe.de','https://jobsearch-fieldbook.onrender.com'].includes(location.origin) &&
+    document.querySelector('meta[name=import-counts]')?.getAttribute('content') === 'enabled';
+  counts.toggleAttribute('hidden', !enabled);
+  let reporting = false;
+  consent.checked = false;
+  consent.onchange = () => { if (!consent.checked) reporting = false; };
+
+  function format() {
+    if (!original) return 'text';
+    const ext = original.name.split('.').pop().toLowerCase();
+    return ['pdf','docx','odt','doc'].includes(ext) ? ext : 'other';
+  }
+
+  function count(outcome) {
+    if (!reporting || !consent.checked) return;
+    const elapsed = draft?.cv?.importStats?.ms ?? performance.now() - started;
+    void reportImport(outcome, format(), elapsed).catch(() => {});
+    if (outcome !== 'attempt') reporting = false;
+  }
+
+  function failure(reason, message) {
+    if (!panel.open || controller.signal.aborted) return;
+    const code = diagnostic(reason);
+    status.textContent = message;
+    if (synthetic) return;
+    details.removeAttribute('hidden');
+    feedback.textContent = '';
+    report.textContent = 'Matchmappe CV import v1 · ' + code + '\nFormat: ' + (original ? format() : 'pasted text');
+    if (code !== 'save' && code !== 'picker') {
+      const elapsed = performance.now() - started;
+      report.textContent += '\nDuration: ' + (elapsed < 1000 ? 'under 1 s' : elapsed < 10000 ? '1–10 s' : '10 s or more');
+    }
+    count(code);
+  }
+
   const review = panel.querySelector('.import-review');
   const footer = panel.querySelector('footer');
   const reviewed = footer.querySelector('input');
@@ -133,7 +186,7 @@ export function importDialog(profile, replacing, save) {
     if (managed) {
       block.querySelector('details').open=true;
       block.querySelector('summary').textContent='Check the masked text and line order before sharing';
-      block.querySelector('label').lastChild.textContent=' I agree to send these markers and job terms once through Fieldbook in Frankfurt to Mistral EU for CV structure suggestions. I can edit locally instead.';
+      block.querySelector('label').lastChild.textContent=' I agree to send these markers and job terms once through Matchmappe in Frankfurt to Mistral EU for CV structure suggestions. I can edit locally instead.';
       block.insertAdjacentHTML('afterbegin',tailoringNotice+'<label class="field">Pilot access code<input type="password" data-pilot autocomplete="off"></label>');
     }
     block.querySelector('pre').textContent = parts.join('\n');
@@ -205,13 +258,27 @@ export function importDialog(profile, replacing, save) {
   }
 
   if (synthetic) void read(null);
-  else picker.onchange = () => read(picker.files[0]);
+  else {
+    picker.onchange = () => { if (picker.files[0]) void read(picker.files[0]); };
+    if (start === 'paste-cv') {
+      manual.closest('details').open = true;
+      manual.focus();
+    } else if (start === 'import-cv' && !enabled) {
+      try { picker.click(); }
+      catch { failure('picker', 'Choose your CV below or paste its text.'); }
+    }
+  }
 
   async function read(file) {
-    if (picker.disabled || !file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }
+    if (picker.disabled) return;
+    if (!file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }
+    details.setAttribute('hidden', '');
+    report.textContent = '';
     original = file;
     picker.disabled = manual.disabled = true;
     started = performance.now();
+    reporting = enabled && consent.checked;
+    count('attempt');
     panel.querySelector('[data-map]').setAttribute('disabled', '');
     status.textContent = 'Reading your CV…';
     let extracted = '';
@@ -219,9 +286,13 @@ export function importDialog(profile, replacing, save) {
       const result = await parseImport(file ? {file} : {result:{text:manual.value}}, controller.signal, text=>{ extracted = text; status.textContent = 'Mapping extracted text…'; });
       if (panel.open) reviewText(result.draft,result.warning);
     } catch (error) {
+      if (controller.signal.aborted || !panel.open) return;
       if (!manual.value && extracted) manual.value = extracted;
-      status.textContent = error.message;
-      panel.querySelector('details').open = true;
+      const code = error?.cause || (draft ? 'review' : extracted ? 'mapping' : 'unknown');
+      failure(code, diagnostic(error?.cause) === 'unknown'
+        ? 'Could not prepare your CV. Try pasted text or enter your details manually.' : error.message);
+      manual.closest('details').open = true;
+      details.scrollIntoView({ block: 'nearest' });
     } finally {
       manual.disabled = false;
       picker.value = '';
@@ -254,6 +325,16 @@ export function importDialog(profile, replacing, save) {
     const button = event.target.closest('button');
     if (!button) return;
     const data = button.dataset;
+    if ('copyDiagnostics' in data) {
+      try {
+        await navigator.clipboard.writeText(report.textContent);
+        feedback.textContent = 'Diagnostics copied.';
+      } catch {
+        report.closest('details').open = true;
+        feedback.textContent = 'Select and copy the code below.';
+      }
+      return;
+    }
     if ('cancel' in data) return panel.close();
     if ('map' in data) return read(null);
     if ('preview' in data) {
@@ -276,10 +357,12 @@ export function importDialog(profile, replacing, save) {
       // Local review observations, never uploaded. Includes idle time.
       draft.cv.importStats.reviewMs = Math.max(0, Math.round(performance.now()-reviewStarted)-reviewWait);
       draft.cv.importStats.editedFields = changed.size;
-      if (save(draft,original)) panel.close();
-      else {
-        status.textContent = 'Could not save. Your previous CV is unchanged. Copy your edits before closing.';
-        panel.scrollTop = 0;
+      if (save(draft,original)) {
+        count('success');
+        panel.close();
+      } else {
+        failure('save', 'Could not save. Your previous CV is unchanged. Copy your edits before closing.');
+        details.scrollIntoView({ block: 'nearest' });
       }
       return;
     }

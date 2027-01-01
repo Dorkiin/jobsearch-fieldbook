@@ -57,7 +57,7 @@ try {
   offline.on('request', request => {
     if (!request.isNavigationRequest() && !request.url().startsWith('data:')) external.push(request.url());
   });
-  await offline.goto(new URL('../dist/Fieldbook.html', import.meta.url).href);
+  await offline.goto(new URL('../dist/Matchmappe.html', import.meta.url).href);
   await offline.evaluate(() => document.fonts.ready);
   assert.deepEqual(external, []);
   await offline.close();
@@ -90,6 +90,8 @@ try {
   // Give reload and multi-tab storage tests a stable HTTP origin. The offline checks above
   // and in check-import still exercise the standalone file directly.
   await page.goto(process.env.FIELDBOOK_TEST_URL || base);
+  await page.locator('[data-resume=two]').click();
+  assert.equal(await page.locator('.role-title h2').innerText(), 'Artist');
   await page.locator('nav [data-view="discover"]').first().click();
   await page.locator('#live-query').fill('analyst');
   assert.equal(await page.locator('[data-live-option]').count(), 1);
@@ -161,10 +163,61 @@ try {
   await button('Companies').click();
   assert.equal(await page.locator('.directory-list li').count(), 1);
   assert.equal(await page.locator('.directory-list [data-job]').count(), 2);
+  await button('About Matchmappe').click();
+  await page.locator('.welcome-hero').waitFor();
+  await button('Open workspace').click();
+  await button('Tracker').click();
+  await button('Companies').click();
+  assert.equal(await page.locator('.directory-list [data-job]').count(), 2);
+
+  const handoff = await browser.newPage();
+  handoff.setDefaultTimeout(5000);
+  await handoff.goto(base + '/about');
+  await handoff.locator('.posting-link').click();
+  assert.equal(await handoff.locator('#job-form [name=employment]').inputValue(), 'Unspecified');
+  assert.equal(await handoff.locator('#job-form [name=posting]').count(), 1);
+  await handoff.keyboard.press('Escape');
+  await handoff.goBack();
+  await handoff.locator('[data-action=demo]').click();
+  const sampleDraft = handoff.locator('textarea[name=application]');
+  const original = await sampleDraft.inputValue();
+  await sampleDraft.fill('Edited example');
+  await handoff.locator('[data-action=original-example]').click();
+  assert.equal(await sampleDraft.inputValue(), original);
+  await handoff.locator('[data-action=use-own]').click();
+  await handoff.locator('.cv-import').waitFor();
+  assert.ok(await handoff.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.demo')).jobs
+    .some(job => job.application === 'Edited example')));
+  assert.equal(await handoff.evaluate(() => localStorage.getItem('jobsearch-fieldbook.v1.personal')), null);
+  await handoff.close();
 
   const empty = await browser.newPage();
-  await empty.goto(page.url());
+  await empty.goto(base);
+  const example = await empty.locator('.welcome-paper dd').allTextContents();
+  await empty.locator('.welcome-paper summary').click();
+  assert.match(await empty.locator('.welcome-paper details').innerText(), /Four operations teams used them to review weekly performance/);
+  await empty.getByRole('button',{name:'Try the example'}).click();
+  assert.equal(await empty.locator('textarea[name=application]').inputValue(), example[1]);
+  await empty.getByRole('heading',{name:'Review your draft'}).waitFor();
+  await empty.getByRole('button',{name:'Exit example'}).click();
+  await empty.locator('.welcome-hero').waitFor();
+  await empty.getByRole('button',{name:'Try the example'}).click();
+  await empty.locator('.brand').click();
+  await empty.locator('.welcome-hero').waitFor();
+  assert.equal(await empty.evaluate(()=>localStorage.getItem('jobsearch-fieldbook.v1.personal')),null);
+  await empty.locator('[data-action=workspace]').click();
   await empty.locator('[data-view=jobs]').first().click();
+  const trackerSplit = empty.getByRole('button', { name: 'Split view', exact: true });
+  await trackerSplit.focus();
+  await empty.keyboard.press('Enter');
+  assert.equal(await trackerSplit.getAttribute('aria-pressed'), 'true');
+  assert.ok(await trackerSplit.evaluate(button => button === document.activeElement));
+  const trackerSaved = empty.getByRole('region', {name:'Saved jobs'});
+  const trackerHeading = await trackerSaved.locator('h2').boundingBox();
+  const trackerMessage = await trackerSaved.locator('p').boundingBox();
+  assert.ok(trackerHeading && trackerMessage && trackerHeading.x === trackerMessage.x && trackerMessage.y > trackerHeading.y + trackerHeading.height);
+  await empty.getByRole('button', {name:'Table', exact:true}).click();
+  assert.equal(await trackerSaved.count(), 0);
   await empty.locator('[data-action=demo]').click();
   await empty.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
     profile: { roles: '', achievements: [] }, jobs: [{ id: 'saved', company: 'A', role: 'B', url: 'https://example.com/job' }],
@@ -334,6 +387,7 @@ try {
     const tab = await browser.newPage();
     tab.setDefaultTimeout(4500);
     await tab.goto(page.url());
+    await tab.locator('nav [data-view=profile]').click();
     await nameInput(tab).waitFor();
     await tab.evaluate(({ key, raw }) => {
       localStorage.setItem(key, raw);
@@ -378,7 +432,11 @@ try {
     await tab.close();
   }
 
+  const about = await first.context().newPage();
+  await about.goto(base + '/about');
+  await about.locator('.welcome-hero').waitFor();
   await first.goto(page.url());
+  await first.locator('nav [data-view=profile]').click();
   await nameInput(first).fill('First writer');
   await flush(first);
   await second.goto(page.url());
@@ -428,6 +486,7 @@ try {
   const owner = await history.newPage();
   const reader = await history.newPage();
   await owner.goto(page.url());
+  await owner.locator('nav [data-view=profile]').click();
   await nameInput(owner).fill('Before history');
   await flush(owner);
   await reader.goto(page.url());
@@ -476,6 +535,7 @@ try {
   const a = await unlocked.newPage();
   const b = await unlocked.newPage();
   await Promise.all([a.goto(page.url()), b.goto(page.url())]);
+  for(const tab of [a,b]) await tab.locator('nav [data-view=profile]').click();
   await a.getByText(/Tab locking is unavailable/).waitFor();
   assert.ok(await a.locator('[data-add-cv-entry=roles]').isVisible());
   await a.locator('[data-add-cv-entry=roles]').click();
@@ -496,7 +556,8 @@ try {
   const deletion = await browser.newContext();
   deletion.setDefaultTimeout(5000);
   const erase = await deletion.newPage();
-  await erase.goto(base);
+  await erase.goto(base + '/app');
+  await erase.locator('nav [data-view=profile]').click();
   await erase.locator('[data-cv-profile=name]').fill('Fictional candidate');
   await erase.evaluate(() => {
     localStorage.setItem('jobsearch-fieldbook.v1.personal.backup.test','backup');
@@ -504,16 +565,17 @@ try {
     localStorage.setItem('other-app','keep');
   });
   await erase.getByText('Local data',{exact:true}).click();
-  const remove = erase.getByRole('button',{name:'Delete local Fieldbook data'});
+  const remove = erase.getByRole('button',{name:'Delete local Matchmappe data'});
   await remove.click();
   await erase.getByRole('button',{name:'Cancel',exact:true}).click();
   assert.equal(await erase.locator('[data-cv-profile=name]').inputValue(),'Fictional candidate');
   const mirror = await erase.context().newPage();
-  await mirror.goto(base);
+  await mirror.goto(base + '/app');
   await mirror.getByText(/Read-only. Another tab/).waitFor();
   assert.equal(await nameInput(mirror).inputValue(),'Fictional candidate');
   await remove.click();
   await Promise.all([mirror.waitForEvent('load'),erase.waitForEvent('load'),erase.getByRole('button',{name:'Delete permanently'}).click()]);
+  for(const tab of [erase,mirror]) await tab.locator('nav [data-view=profile]').click();
   assert.equal(await erase.locator('[data-cv-profile=name]').inputValue(),'');
   assert.deepEqual(await erase.evaluate(()=>({...localStorage})),{'other-app':'keep'});
   assert.equal(await nameInput(mirror).inputValue(),'');

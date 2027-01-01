@@ -25,38 +25,46 @@ try {
       external.push(route.request().url());
       return route.abort();
     });
-    await page.goto(base);
+    await page.goto(base + '/app');
     const loaded = page.waitForResponse(endpoint);
     await page.locator('nav [data-view=discover]').first().click();
     const jobs = await snapshot(await loaded);
     assert.ok(jobs.length, 'Expected populated pilot database');
     await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
     const results = page.locator('[data-live-option]');
-    assert.equal(await results.count(), jobs.filter(job => job.segment || job.nationwide || job.languageEvidence === 'confirmed').length);
+    assert.equal(await results.count(), Math.min(100, jobs.filter(job => job.segment || job.nationwide || job.languageEvidence === 'confirmed').length));
     await page.locator('[aria-controls=extra-filters]').click();
     await page.locator('#live-unconfirmed').check();
-    assert.equal(await results.count(), jobs.length);
+    assert.equal(await results.count(), Math.min(100, jobs.length));
+    if (jobs.length > 100) {
+      const first = await results.first().getAttribute('data-live-option');
+      await page.locator('[data-live-page="1"]').click();
+      assert.equal(await results.count(), Math.min(100, jobs.length - 100));
+      assert.notEqual(await results.first().getAttribute('data-live-option'), first);
+      await page.locator('[data-live-page="0"]').click();
+      assert.equal(await results.first().getAttribute('data-live-option'), first);
+    }
     console.log(await page.locator('#live-status').innerText());
     const refresh = page.locator('[data-action=refresh-live]');
     const repeat = page.waitForResponse(endpoint);
     await refresh.click();
     const refreshed = await snapshot(await repeat);
     await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
-    assert.equal(await results.count(), refreshed.length);
+    assert.equal(await results.count(), Math.min(100, refreshed.length));
     for (const status of [503, 404]) {
       await page.route('**/api/listings', route => route.fulfill({ status }), { times: 1 });
       await refresh.click();
       await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
       await page.locator('.live-detail').getByText(/Last seen/).waitFor();
-      assert.equal(await results.count(), refreshed.length);
+      assert.equal(await results.count(), Math.min(100, refreshed.length));
       assert.match(await results.first().innerText(), /Stale/);
     }
     const restored = page.waitForResponse(endpoint);
     await refresh.click();
     const latest = await snapshot(await restored);
     await page.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
-    assert.equal(await results.count(), latest.length);
-    assert.equal(await results.getByText(/Stale/).count(), latest.filter(job =>
+    assert.equal(await results.count(), Math.min(100, latest.length));
+    assert.equal(await results.getByText(/Stale/).count(), latest.slice(0,100).filter(job =>
       job.stale).length);
     assert.deepEqual(external, []);
     console.log('Retained all results during outage. No browser requests to employers.');
