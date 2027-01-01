@@ -279,8 +279,9 @@ try {
   await applicationDemo.locator('[data-view=jobs]').first().click();
   await applicationDemo.locator('[data-action=demo]').click();
   await applicationDemo.getByRole('button',{name:'Back to my tracker'}).click();
+  await applicationDemo.locator('.workspace-note').waitFor({state:'detached'});
   await applicationDemo.locator('.tracker-heading').waitFor();
-  assert.equal(await applicationDemo.locator('.workspace-note').count(), 0);
+  await applicationDemo.getByRole('button',{name:'Explore an example'}).waitFor();
   await applicationDemo.close();
   await empty.getByRole('button',{name:'Back to home'}).click();
   await empty.locator('.welcome-hero').waitFor();
