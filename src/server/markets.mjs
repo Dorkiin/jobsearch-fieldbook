@@ -1,3 +1,4 @@
+import { ashby, personio as extraPersonio, branchOffices } from './priority-boards.mjs';
 import './settings.mjs';
 import { feeds } from '../domain/feeds.mjs';
 
@@ -121,6 +122,11 @@ function market(ats, boards) {
   }));
 }
 
+export const priorityBoards = [
+  ...market('Personio', extraPersonio.map(([board, company]) => [board, company, 'de'])),
+  ...market('Ashby', ashby),
+].map(feed => ({ ...feed, focused: true, officesDE: branchOffices.get(feed.board) }));
+
 export const germanBoards = [
   ...market('Greenhouse', greenhouse),
   ...market('Personio', personio),
@@ -133,22 +139,30 @@ const publish = process.env.MATCHMAPPE_DE_PUBLISH;
 const pilotBoards = process.env.MATCHMAPPE_DE_SUMMARIES === '1'
   ? germanBoards : germanBoards.filter(feed => feed.ats !== 'SmartRecruiters');
 export const expanded = !indexPilot && publish === '1' && process.env.MATCHMAPPE_SCHEDULE === '1';
-export const registry = indexPilot ? pilotBoards : expanded ? [...feeds, ...germanBoards] : feeds;
+const families = process.env.MATCHMAPPE_DE_FAMILIES ?? (expanded ? '1' : '0');
+const selected = indexPilot ? pilotBoards : expanded ? [...feeds, ...germanBoards] : feeds;
+export const registry = (expanded || indexPilot) && families === '1' ? [...selected, ...priorityBoards] : selected;
 if (indexPilot && !process.env.MATCHMAPPE_DB?.endsWith('.de-index.sqlite')) {
   throw Error('Germany pilot requires a separate .de-index.sqlite database');
 }
 
+// SmartRecruiters lists the same posting with and without a title suffix.
+export function postingKey(job) {
+  return job.url.replace(/^(https:\/\/jobs\.smartrecruiters\.com\/[^/]+\/\d+)(?:-.*|[?#].*)$/, '$1');
+}
+
 export function combineMarkets(entries, markets) {
   // Keep the richer Berlin detail when the nationwide board lists the same URL.
-  const seen = new Set(entries.filter(entry => !entry.key.startsWith('de-')).flatMap(entry => entry.jobs.map(job => job.url)));
+  const seen = new Set(entries.filter(entry => !entry.key.startsWith('de-')).flatMap(entry => entry.jobs.map(postingKey)));
   for (const entry of entries) {
     if (!entry.key.startsWith('de-')) continue;
     const { company, ats } = markets.get(entry.key);
     entry.company = company;
     entry.ats = ats;
     entry.jobs = entry.jobs.filter(job => {
-      if (seen.has(job.url)) return false;
-      seen.add(job.url);
+      const key = postingKey(job);
+      if (seen.has(key)) return false;
+      seen.add(key);
       return true;
     });
   }

@@ -5,7 +5,7 @@ import { atomic, minute, payload, publish, stage } from './store.mjs';
 import { parseXml } from './xml.mjs';
 import { acquire, deadline, defer, groupFor, retryTime } from './limits.mjs';
 
-export const version = 'feeds-8';
+export const version = 'feeds-9';
 function alive(pid) {
   try { process.kill(pid, 0); return true; }
   catch (error) { return error.code !== 'ESRCH'; }
@@ -30,7 +30,7 @@ function claim(db, key, force, queuedAt) {
   });
 }
 
-function loader(db, source, run, request) {
+export function loader(db, source, run, request) {
   let remaining = source.budget;
   let next = 0;
   const group = groupFor(source.endpoint);
@@ -85,7 +85,7 @@ function loader(db, source, run, request) {
           defer(db, source.key, retryAfter);
         }
         stage(db, run, url, attempt, status, bytes, etag, message, null);
-        if (!transient || attempt === 3
+        if (!transient || !remaining || attempt === 3
           || retryAfter > Date.now() + 10000) throw Error(message);
         next = Math.max(Date.now() + source.spacing, retryAfter);
         continue;

@@ -29,13 +29,21 @@ export function descriptionScope(job) {
   const title = job.role.normalize('NFKC').toLowerCase().replace(/[\u2010-\u2015]/g,'-').replace(/\s+/g,' ').trim();
   if (academic.test(title) || /^(?:bachelor|master) (?:of |studium|studiengang|angewandte|informatik)|schülerpraktikum|schuelerpraktikum|school internship/.test(title)) return null;
   if (outside.test(title)) return null;
+  if (/\b(?:business developer|food developer|product developer (?:women|female)|graduate sales associate|director, developer success|produktionsmitarbeiter lebensmittelindustrie|software solution sales)\b/.test(title)) return null;
   const industrial = /\bcnc\b|\becosystem development|fertigungsbereich|halbleiter[- ]?backend|instandhalter|physical security|gsoc|product marketing|logistics|semiconductor|vertrieb|lieferant/;
   if (!industrial.test(title) && technology.some(pattern => pattern.test(title))) return 'tech';
 
   if (offSite.test(title) || /wahlleistungsstation|krankenstation|hotelimmobilien/.test(title)) return null;
   const lodging = /\b(?:hotel|hostel|resort|inn)\b|hotel(s)?$/i.test(job.company ?? '');
-  if (foodService.some(pattern => pattern.test(title)) || (lodging && /\b(?:service(?:kraft|mitarbeiter|personal)|back of house)/.test(title))) return 'food';
-  if (hotel.test(title) || ((lodging || /\bhotel\b/.test(title)) && /\b(?:front office|general manager|night manager|rezeption\w*|receptionist)\b/.test(title))) return 'hotel';
+  const guestService = lodging || /^(Coffee Fellows|Fleesensee Hotelbetriebsgesellschaft|MOA Group|Primestar Hospitality|SMARTments Group|Vivaldi AG)$/i.test(job.company ?? '');
+  const restaurant = /^(?:Cafe Del Sol|Bavaria Alm|dean&david .+|Coffee Fellows|Alsterpavillon|LewensLust|Stadthafen Leipzig|Mmaah)$/i.test(job.company ?? '');
+  if (restaurant && /^(?:servicekraft|servicemitarbeiter|schichtleit|stellv\. betriebsleit|betriebsleiter|stellvertretender betriebsleiter|leitung produktionsküche|stellvertretende shopleitung café|filialleiter.*café|.*store manager)/.test(title)) return 'food';
+  if (/^(?:mountain sports outlet|zurheide feine kost|my boo|bültel|wiesender|niederegger|schöffel)$/i.test(job.company ?? '') &&
+    /filialleitung|fachverkäufer|imbissverkäufer|warenverräum|filialleiter/.test(title)) return 'store';
+  if (guestService && /^(?:aushilfe breakfast|breakfast agent|f&b agent|bankettkoch|frühstücksmitarbeiter)/.test(title)) return 'food';
+  if (guestService && /^(?:front office agent|night audit|smarthost|stellvertretende empfangsleitung|hotel[ -]allrounder|agent gruppenreservierung|rezeption|mitarbeiter.*housekeeping)/.test(title)) return 'hotel';
+  if (foodService.some(pattern => pattern.test(title)) || (guestService && /\b(?:service(?:kraft|mitarbeiter|personal)|back of house)/.test(title))) return 'food';
+  if (hotel.test(title) || ((guestService || /\bhotel\b/.test(title)) && /\b(?:front office|general manager|night manager|rezeption\w*|receptionist)\b/.test(title))) return 'hotel';
 
   if (/autovermietung|car rental|mietwagen/.test(title) || job.company === 'SIXT') return null;
   if (shop.test(title)) return 'store';
