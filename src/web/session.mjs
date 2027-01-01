@@ -81,8 +81,8 @@ export function filteredLiveRows(ui, profile = undefined) {
   if (ui.recommendation && profile) {
     const jobs = liveRows(ui);
     const standard = rankRecommendations(jobs,profile,ui.recommendation,ui.temporaryChecks);
-    const rows = ui.comparison?.active==='trial'
-      ? trialRows(jobs,ui.comparison,profile,ui.temporaryChecks,standard) : standard;
+    if (ui.comparison?.active!=='trial') return standard;
+    const rows = trialRows(jobs,ui.comparison,profile,ui.temporaryChecks,standard);
     return applyPreferences(rows,{...profile.qualifications,...ui.temporaryChecks});
   }
   return filterLiveJobs(liveCandidates(liveRows(ui), ui.includeUnconfirmed, ui.liveQuery), ui.liveFilters);

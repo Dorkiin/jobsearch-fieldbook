@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { discover } from '../src/web/matcher/discovery.mjs';
-import { startComparison } from '../src/web/comparison.mjs';
+import { candidatePool, startComparison } from '../src/web/comparison.mjs';
 
 const preferences = {roles:['Data analytics'],employment:'Full-time',location:'Berlin'};
 const job = {role:'Analyst',employment:'Full-time',feedId:'a',location:'Berlin',
@@ -38,4 +38,18 @@ test('Cancelling semantic discovery terminates its worker and clears the timeout
   assert.equal(comparison.active,'standard');
   comparison.stop();
   assert.ok(terminated);
+});
+
+test('explicit answers remove blockers before either semantic cutoff, preserving flexible titles',async()=>{
+  const senior=Array.from({length:12},(_,i)=>({...job,role:'Senior Analyst',feedId:String(i)}));
+  const jobs=[...senior,{...job,role:'Engineering Manager'}, {...job,employment:'Unspecified'},
+    {...job,mustHaves:'Proficiency in infrastructure as code.'},
+    {...job,role:'(Senior) Analyst',feedId:'flex'},job];
+  const saved={qualifications:{seniorRoles:'No'}};
+  const pool=candidatePool(jobs,preferences,saved,{managementRoles:'No',infrastructure:'No'});
+  const results=await discover({jobs:pool,preferences,experience:''},{
+    query:()=>[1],passage:()=>[1]
+  },()=>{});
+  assert.deepEqual(results.map(r=>r.id),['flex','a']);
+  assert.equal(candidatePool(jobs,preferences,{},{}).length,jobs.length-1);
 });

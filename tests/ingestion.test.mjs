@@ -42,7 +42,7 @@ test('each original board independently publishes the Fieldbook contract', async
     assert.equal(job.languageEvidence, 'confirmed');
     assert.equal(await refresh(db, feed), undefined);
   }
-  assert.equal(snapshots(db).flatMap(entry => entry.jobs).length, 9);
+  assert.equal(snapshots(db).flatMap(entry => entry.jobs).length, 11);
 });
 
 test('same employer and requisition coalesce across URLs, preserving location and requisition differences', () => {
@@ -162,4 +162,10 @@ test('missing locations and ambiguous pay do not acquire a location or pay basis
   assert.equal(record.salary.basis, null);
   assert.equal(record.salary.currency, null);
   assert.equal(record.job, null);
+});
+
+test('Greenhouse vacancies with missing schedules remain discoverable without asserting full-time',async()=>{
+  const data=await collect(gh,async()=>JSON.stringify({jobs:[{...row,content:'Fluent English.'}],meta:{total:1}}),null,new Date().toISOString());
+  assert.equal(data[0].job.employment,'Unspecified');
+  assert.equal(data[0].evidence.fields.employment,'unknown');
 });
