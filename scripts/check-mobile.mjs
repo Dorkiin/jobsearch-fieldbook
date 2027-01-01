@@ -36,7 +36,8 @@ try {
     const action = id => tap('[data-action="' + id + '"]');
     await page.locator('.welcome-hero').waitFor();
     await check('first visit');
-    await action('paste-cv');
+    await action('import-cv');
+    await tap('.cv-import summary');
     const paste=page.locator('.cv-import textarea');
     assert.ok(await paste.isVisible());
     await paste.fill('Alex Example\nExperience\nArchitect | Studio | 2024');
@@ -49,6 +50,11 @@ try {
     await page.locator('#recommendation-form [name=roles]').fill('Analytics Engineer');
     await tap('#recommendation-form [type=submit]');
     await page.locator('#recommendation-results').waitFor();
+    await tap('.about-link');
+    await check('home after search');
+    await action('workspace');
+    await tap('nav [data-view=discover]');
+    assert.match(await page.locator('#recommendation-results + p').innerText(), /Analytics Engineer/);
     await action('clear-recommendations');
     await tap('nav [data-view=profile]');
     await action('paste-cv');
@@ -146,6 +152,7 @@ try {
     await tap('dialog [data-action=cancel]');
     await action('back-to-list');
     await page.reload();
+    await tap('nav [data-view=profile]');
     assert.equal(await page.locator('#master-cv-text').inputValue(), 'Built SQL dashboards');
     await tap('[data-cv-section=letter]');
     await page.locator('#letter-job').selectOption({ index: 1 });

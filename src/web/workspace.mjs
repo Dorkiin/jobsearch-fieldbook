@@ -5,6 +5,10 @@ import { examples } from './demo.mjs';
 
 const keyFor = name => 'jobsearch-fieldbook.v1.' + name;
 const originals = new Map();
+export function hasWorkspace() {
+  try { return localStorage.getItem(keyFor('personal')) !== null; }
+  catch { return true; } // Let recovery explain the storage error.
+}
 export let waiting = false;
 export let fallback = !globalThis.navigator?.locks;
 let release;

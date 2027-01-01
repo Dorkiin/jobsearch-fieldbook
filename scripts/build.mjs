@@ -16,6 +16,10 @@ const [page, styles, app, demo, domain, listings, live] = await Promise.all([
   read('web/index.html'), read('web/styles.css'), read('web/app.mjs'),
   read('web/demo.mjs'), read('domain/matchmappe.mjs'), read('domain/listings.mjs'), read('web/live.mjs'),
 ]);
+for (const route of ['app', 'about']) {
+  await mkdir(new URL('web/' + route + '/', destination), { recursive: true });
+  await writeFile(new URL('web/' + route + '/index.html', destination), page);
+}
 const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.from(code).toString('base64')}`;
 
 // The standalone file uses the same ES modules without loading another file or a server.

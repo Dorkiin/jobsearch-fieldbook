@@ -66,7 +66,7 @@ try {
     } });
   });
   await page.goto(base);
-  await page.getByRole('button', { name: 'Upload your CV', exact: true }).click();
+  await page.getByRole('button', { name: 'Start with my CV', exact: true }).click();
   await page.locator('.cv-import input[type=file]').setInputFiles({ name: 'Engineering.pdf', mimeType: 'application/pdf', buffer });
   const review = page.locator('.cv-import');
   await review.locator('.import-paper').waitFor();
@@ -220,6 +220,7 @@ try {
     assert.equal(await prompt.count(), 0);
     const repeatSearch = async (type='Working student') => {
       await page.reload();
+      await page.locator('nav [data-view=profile]').click();
       await page.locator('[data-action=setup-recommendations]').click();
       await form.getByLabel('Employment type').selectOption(type);
       await form.getByRole('button', { name: 'Find matching jobs' }).click();

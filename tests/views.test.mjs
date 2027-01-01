@@ -14,7 +14,7 @@ test('renders all three workspaces without a DOM or input mutations', () => {
   for (const view of ['profile', 'jobs', 'discover']) {
     const ui = freeze({ ...createSession({}), view });
     const page = createViews(ui, state, 'demo', false, false);
-    assert.match(page.render(), /Example workspace/);
+    assert.match(page.render(), /Fictional example/);
     assert.equal(page.render(), page.render());
   }
 });
