@@ -1,4 +1,4 @@
-export const hostedTailoring=globalThis.location?.origin==='https://jobsearch-fieldbook.onrender.com';
+export const hostedTailoring=globalThis.location?.origin==='https://matchmappe.de';
 export const gatewayOrigin=hostedTailoring ? 'https://fieldbook-ingestion-staging-9iai.onrender.com' : '';
 export const tailoringNotice=`<details class="profile-panel"><summary>CV privacy and optional AI tailoring</summary>
   <p>Matchmappe stores your CV and drafts in this browser as plain text. You can edit them without AI and erase them under Local data. Downloads and other devices are separate.</p>
