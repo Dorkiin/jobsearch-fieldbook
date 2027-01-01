@@ -92,15 +92,19 @@ test('Tailoring accepts only consented local excerpts and checks references and 
     assert.throws(()=>validateRewrite(input,{...edits,...change}));
   const token=randomUUID();
   let calls=0;
-  async function send(origin,flag,body,method='POST',site=origin,access=token) {
+  async function send(origin,flag,body,method='POST',site=origin,access=token,finish='stop') {
     const serve=gateway({MATCHMAPPE_AI_ORIGIN:origin,MATCHMAPPE_AI_REVIEW:'approved',MATCHMAPPE_TAILOR:flag,
       MISTRAL_API_KEY:'fake',MATCHMAPPE_PILOT_TOKEN:token,MATCHMAPPE_AI_LEDGER:ledger()},async(url,params)=>{
       calls++;
       assert.equal(url,'https://api.eu.mistral.ai/v1/chat/completions');
       const prompt=JSON.parse(params.body);
-      assert.equal(prompt.model,'mistral-small-2603');
+      assert.equal(prompt.model,'mistral-large-4-0');
+      assert.equal(prompt.reasoning_effort,'low');
+      assert.equal(prompt.max_tokens,8192);
       assert.ok(prompt.response_format.json_schema.strict);
-      return Response.json({model:prompt.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(edits)}}]});
+      assert.equal(params.redirect,'error');
+      const content=[{type:'thinking'},{type:'text',text:JSON.stringify(edits)}];
+      return Response.json({model:prompt.model,choices:[{finish_reason:finish,message:{content}}]});
     });
     const raw=JSON.stringify(body);
     const req=Object.assign(Readable.from([raw]),{method,url:'/api/pilot/tailor',headers:{
@@ -128,7 +132,8 @@ test('Tailoring accepts only consented local excerpts and checks references and 
   assert.equal(await send(publicSite,'1',input,'POST',publicSite,randomUUID()),403);
   assert.equal(await send(publicSite,'1',{...input,consent:false}),400);
   assert.equal(await send(publicSite,'1',input),200);
-  assert.equal(calls,2);
+  assert.equal(await send(publicSite,'1',input,'POST',publicSite,token,'length'),422);
+  assert.equal(calls,3);
 });
 
 test('Job context includes duties and keeps eligibility questions out of rewriting',async()=>{
@@ -145,4 +150,37 @@ test('Job context includes duties and keeps eligibility questions out of rewriti
   assert.equal(result.profile,'');
   assert.equal(result.bullets[0].keepOriginal,false);
   assert.throws(()=>validateRewrite(body,{edit0:'Checked 100 invoices'}));
+});
+
+test('Tailoring retains indirect credit and repeated quantities, including in a profile',async()=>{
+  const {validateRewrite}=await import('../src/domain/rewrite.mjs');
+  const source='Trained assistants who processed 8 claims in excel.';
+  for(const [line,edit0] of [
+    [source,'Processed 8 claims in Excel.'],
+    ['Conseillé le chef qui supervisait 3 équipes.','Supervisé 3 équipes.'],
+    ['Prüfte Pläne, die das Team erstellte.','Erstellte Pläne.'],
+    ['Apoyé a quienes preparaban informes.','Preparé informes.'],
+    ['Packed 4 boxes for 4 clients.','Packed 4 boxes for clients.'],
+    ['Sold 4 units in 3 days.','Sold 3 units in 4 days.'],
+  ]) {
+    const [bullet]=validateRewrite({lines:[line]},{edit0}).bullets;
+    assert.equal(bullet.text,line);
+    assert.ok(bullet.keepOriginal);
+  }
+  const edit0=source.replace('excel','Excel');
+  assert.equal(validateRewrite({lines:[source]},{edit0}).bullets[0].text,edit0);
+  assert.throws(()=>validateRewrite({lines:[source,'Filed claims.']},{
+    lead:{id:0,text:'Processed 8 claims.'},supporting:{id:1,text:'Filed claims.'},edit0,edit1:'Filed claims.',
+  }),/Unsupported profile/);
+});
+
+test('Tailoring reserves six units without exceeding the monthly pilot budget',()=>{
+  const reserve=budget(':memory:');
+  const start=Date.UTC(2027,1,1);
+  for(let i=0;i<83;i++)assert.equal(reserve(start+i*15000,true),true);
+  assert.equal(reserve(start+83*15000,true),false);
+  assert.equal(reserve(start+83*15000),true);
+  assert.equal(reserve(start+84*15000),true);
+  assert.equal(reserve(start+85*15000),false);
+  assert.equal(reserve(Date.UTC(2027,2,1),true),true);
 });

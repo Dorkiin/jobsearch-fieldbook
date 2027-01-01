@@ -45,7 +45,7 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
   document.body.append(dialog);
   const controller=new AbortController();
   dialog.onclose=()=>{ controller.abort(); dialog.remove(); };
-  dialog.innerHTML='<header class="dialog-header"><h2>Tailor with Mistral Small 4</h2><button type="button">Cancel</button></header><div class="dialog-body"></div><footer class="dialog-footer"><span role="status"></span><button class="button primary">Generate draft</button></footer>';
+  dialog.innerHTML='<header class="dialog-header"><h2>Tailor with Mistral Large 4</h2><button type="button">Cancel</button></header><div class="dialog-body"></div><footer class="dialog-footer"><span role="status"></span><button class="button primary">Generate draft</button></footer>';
   dialog.querySelector('button').onclick=()=>dialog.close();
   const body=dialog.querySelector('.dialog-body');
   const status=dialog.querySelector('[role=status]');
@@ -129,7 +129,7 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
     consent.checked=false;
     try {
       const response=await fetch(endpoint,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
-        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]),
+        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(70000)]),
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+request.code},body:JSON.stringify(payload)});
       if(response.ok || response.status===403) request.finish(response.ok);
       if(response.status===429) {
@@ -150,8 +150,8 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
       const revised=chosen.map(({index},i)=>{
         note('Original · '+draft[index]);
         if(payload.lines[i]!==draft[index]) note('Reviewed evidence · '+payload.lines[i]);
-        if (edits.bullets[i].keepOriginal) {
-          note('Kept your original because the suggestion dropped a number or changed responsibility. Check any extra evidence above.');
+        if (edits.bullets[i].keepOriginal || edits.bullets[i].text===payload.lines[i]) {
+          note('No safe change suggested. Your original stays in the draft.');
           return field('Original achievement',draft[index]);
         }
         return field('Suggested achievement',edits.bullets[i].text);
