@@ -1,5 +1,5 @@
 import { assess, outsidePreferences } from '../domain/qualifications.mjs';
-import { cvDocument, payCheck } from '../domain/fieldbook.mjs';
+import { cvDocument, payCheck } from '../domain/matchmappe.mjs';
 import { evidenceText, fitsEmployment, fitsLocation } from '../domain/recommendations.mjs';
 import { languageLabels } from '../domain/listings.mjs';
 

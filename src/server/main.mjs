@@ -30,7 +30,7 @@ const files = new Map([
   ['/questions.mjs', ['../web/questions.mjs', 'text/javascript']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);
-for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'rewrite-dialog', 'domain/rewrite', 'domain/fieldbook', 'domain/listings', 'domain/qualifications', 'domain/recommendations', 'domain/feeds', 'domain/retail', 'domain/import-cv', 'domain/answers', 'import-dialog', 'decision-dialog', 'achievement-editor', 'read-cv']) {
+for (const name of ['app', 'rehearsal', 'demo', 'workspace', 'session', 'views', 'actions', 'live', 'rewrite-dialog', 'domain/rewrite', 'domain/matchmappe', 'domain/listings', 'domain/qualifications', 'domain/recommendations', 'domain/feeds', 'domain/retail', 'domain/import-cv', 'domain/answers', 'import-dialog', 'decision-dialog', 'achievement-editor', 'read-cv']) {
   files.set('/' + name + '.mjs', [(name.startsWith('domain/') ? '../' : '../web/') + name + '.mjs', 'text/javascript']);
 }
 
@@ -51,8 +51,8 @@ for (const file of ['public.json','model_quantized.onnx','tokenizer.json','ort.w
 }
 const mediaTypes = { woff2: 'font/woff2', svg: 'image/svg+xml', txt: 'text/plain' };
 for (const name of [
-  'fieldbook-mark.svg',
-  'fieldbook-tab-icon.svg',
+  'matchmappe-mark.svg',
+  'matchmappe-tab-icon.svg',
   'fira-sans-latin-400-normal.woff2',
   'fira-sans-latin-500-normal.woff2',
   'fira-sans-latin-ext-400-normal.woff2',
@@ -95,7 +95,7 @@ const server = createServer(async (request, response) => {
     try {
       store ??= openStore();
       const body = JSON.stringify(snapshots(store));
-      if (shared && ['https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(request.headers.origin)) {
+      if (shared && ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(request.headers.origin)) {
         response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
         response.setHeader('Vary', 'Origin');
       }
@@ -136,4 +136,4 @@ const server = createServer(async (request, response) => {
 });
 
 const port = Number(process.env.PORT ?? 4319);
-server.listen(port, host, () => console.log(`Job Search Fieldbook at http://${host}:${server.address()['port']}`));
+server.listen(port, host, () => console.log(`Matchmappe at http://${host}:${server.address()['port']}`));

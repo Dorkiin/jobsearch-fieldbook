@@ -1,6 +1,6 @@
 import { validQualifications } from '../domain/qualifications.mjs';
 import { validAnswer } from '../domain/answers.mjs';
-import { defaultProfile, cvEntryFields, cvSections } from '../domain/fieldbook.mjs';
+import { defaultProfile, cvEntryFields, cvSections } from '../domain/matchmappe.mjs';
 import { examples } from './demo.mjs';
 
 const keyFor = name => 'jobsearch-fieldbook.v1.' + name;

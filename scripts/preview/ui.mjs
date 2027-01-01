@@ -1,5 +1,5 @@
 import { importDialog } from '../../src/web/import-dialog.mjs';
-import { companyReportMatches } from '../../src/domain/fieldbook.mjs';
+import { companyReportMatches } from '../../src/domain/matchmappe.mjs';
 
 export function start({plans,at,mode,notice,description},render) {
   const app = document.getElementById('app');
@@ -17,7 +17,7 @@ export function start({plans,at,mode,notice,description},render) {
     #app img {width:100%;display:block} #app img:not([src]) {display:none}
     @media(max-width:740px){#app article{grid-template-columns:1fr;gap:22px}}
   </style>
-  <header><b>Fieldbook</b><mark>Offline rehearsal</mark></header>
+  <header><b>Matchmappe</b><mark>Offline rehearsal</mark></header>
   <h1>Expert Data Analyst</h1><p>AutoScout24 · Berlin or Munich · Greenhouse #8218278003</p>
   <article><section>
   <small id="capture"></small>

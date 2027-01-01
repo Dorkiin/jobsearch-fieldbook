@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { collect, disclosure, feeds, normalize } from '../src/domain/feeds.mjs';
-import { findDuplicate, salaryLabel } from '../src/domain/fieldbook.mjs';
+import { findDuplicate, salaryLabel } from '../src/domain/matchmappe.mjs';
 import { refresh, replay } from '../src/server/ingestion.mjs';
 import { openStore, snapshots, cadence } from '../src/server/store.mjs';
 import { liveRows } from '../src/web/session.mjs';
@@ -27,7 +27,7 @@ function database(t, path = ':memory:') {
   return db;
 }
 
-test('each original board independently publishes the Fieldbook contract', async t => {
+test('each original board independently publishes the Matchmappe contract', async t => {
   const db = database(t);
   for (const feed of feeds.filter(f=>!('segment' in f) && !('nationwide' in f))) {
     const run = await refresh(db, feed, options(url => {

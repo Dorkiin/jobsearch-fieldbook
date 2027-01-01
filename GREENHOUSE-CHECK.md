@@ -1,6 +1,6 @@
 # Greenhouse dry run | 30 December 2026
 
-Run `node --use-system-ca scripts/pilot/greenhouse-check.mjs` with Chrome and Playwright installed. Public job and form URLs are fixed to three vacancies and may expire. Screenshots go to dist/greenhouse-check. This standalone test uses synthetic values only. It does not read a Fieldbook profile or invoke the sandbox submitter.
+Run `node --use-system-ca scripts/pilot/greenhouse-check.mjs` with Chrome and Playwright installed. Public job and form URLs are fixed to three vacancies and may expire. Screenshots go to dist/greenhouse-check. This standalone test uses synthetic values only. It does not read a Matchmappe profile or invoke the sandbox submitter.
 
 | Vacancy | Required fields filled | Candidate handoff |
 | --- | ---: | --- |
@@ -35,7 +35,7 @@ This measures local form completion. It includes an answer entered for this vaca
 
 Tracker → select a Greenhouse job → Apply. The browser requests the public question list for the exact posting. It sends no CV or answers. Review confirmed answers, answer missing prompts or skip them. Remember is off by default. Only recognised questions have a durable scope. Other supported text and single-choice answers clear on reload. Documents, city verification, demographics and legal acknowledgements need separate review.
 
-Run `npm run build` then `node scripts/pilot/greenhouse-check.mjs` with Chrome installed. The script opens each posting in Fieldbook using an empty profile and captures its public question response. An offline browser replays that response with a fictional candidate. The employer page is separately loaded and sealed offline before entry. The script checks visible values, disables submission and writes screenshots under dist/greenhouse-check.
+Run `npm run build` then `node scripts/pilot/greenhouse-check.mjs` with Chrome installed. The script opens each posting in Matchmappe using an empty profile and captures its public question response. An offline browser replays that response with a fictional candidate. The employer page is separately loaded and sealed offline before entry. The script checks visible values, disables submission and writes screenshots under dist/greenhouse-check.
 
 | Posting | Library only | Guided | Reused from earlier jobs | Remaining required |
 | --- | ---: | ---: | ---: | --- |

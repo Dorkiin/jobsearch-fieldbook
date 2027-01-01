@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { tailorCv, achievementMatch, canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/fieldbook.mjs';
+import { tailorCv, achievementMatch, canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/matchmappe.mjs';
 
 test('achievement selection uses original offsets and tolerates bullet and spacing changes', () => {
   const draft = 'Experience\n- Built  C++ tools\nfor 25 users.\nNext';

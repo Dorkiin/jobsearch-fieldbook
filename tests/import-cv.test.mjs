@@ -3,7 +3,7 @@ import { dateFirst, grouped } from '../scripts/cv-fixtures.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mapCv } from '../src/domain/import-cv.mjs';
-import { cvContentChecks, cvDocument, cvText } from '../src/domain/fieldbook.mjs';
+import { cvContentChecks, cvDocument, cvText } from '../src/domain/matchmappe.mjs';
 
 test('maps fields without rephrasing claims, changing dates or dropping unknown sections', () => {
   const original = [

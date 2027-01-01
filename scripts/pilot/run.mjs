@@ -59,13 +59,13 @@ async function session(execute, simulate = false) {
         return route.fulfill({ contentType: 'text/javascript', body: await readFile(file, 'utf8') + `
           import * as store from './workspace.mjs';
           import { render } from './actions.mjs';
-          import { cvText, cvDocument } from './domain/fieldbook.mjs';
+          import { cvText, cvDocument } from './domain/matchmappe.mjs';
           import { confirmedQuestions } from './questions.mjs';
           import { answerFor } from './domain/answers.mjs';
           import { mount, privacy } from './ui.mjs';
           if (${beta}) privacy(store, window.endSession);
           mount(store, render, profile => cvText(cvDocument(profile)), window.submitMock, ${JSON.stringify(boards ?? pilotJob)}, answerFor, confirmedQuestions);
-          document.title = 'Fieldbook · Fictional sandbox';
+          document.title = 'Matchmappe · Fictional sandbox';
         ` });
       }
       return await route.fulfill({ path: fileURLToPath(file), ...(path.endsWith('.mjs') ? { contentType: 'text/javascript' } : {}) });

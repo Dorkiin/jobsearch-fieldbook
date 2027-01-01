@@ -32,7 +32,7 @@ export async function collectAnswers(browser, vacancy, approved, remembered) {
       await page.locator('.tab[data-panel=apply]').click();
       await panel.locator('[role=status]').waitFor();
     };
-    await page.goto(new URL('../../dist/Fieldbook.html',import.meta.url).href);
+    await page.goto(new URL('../../dist/Matchmappe.html',import.meta.url).href);
     await open();
     const count = () => panel.locator('form').count();
     const before = await count();

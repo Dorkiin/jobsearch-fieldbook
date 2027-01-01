@@ -106,7 +106,7 @@ export async function showQuestions(panel, job, profile, save) {
     }
     optional.hidden = !optional.querySelector('form');
     panel.querySelector('[role=status]').textContent = remaining
-      ? remaining + ' required ' + (remaining === 1 ? 'answer' : 'answers') + ' left in Fieldbook.'
+      ? remaining + ' required ' + (remaining === 1 ? 'answer' : 'answers') + ' left in Matchmappe.'
       : 'Preview your answers and check any remaining steps.';
     preview.disabled=!!remaining || !data.company_name || !data.title;
     summary.parentElement.hidden = !summary.childElementCount;
@@ -167,7 +167,7 @@ export async function showQuestions(panel, job, profile, save) {
         const existing = rows.filter(r => r.key === key && (scope === 'employer'
           ? posting(r.url).employer === posting(url).employer : scope === 'job' ? posting(r.url)?.url === canonical : r.url === row.url));
         if (existing.length && !await confirmDecision('Replace the saved answer?',
-          'Fieldbook will use this answer for future applications in the same scope.', 'Replace answer')) return;
+          'Matchmappe will use this answer for future applications in the same scope.', 'Replace answer')) return;
         if (!panel.isConnected || job.url !== url || (profile.answers ?? rows) !== rows) return;
         if (!save([...rows.filter(r => !existing.includes(r)),row])) return;
       } else once.set(signature,value);

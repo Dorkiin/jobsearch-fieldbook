@@ -115,7 +115,7 @@ try {
     el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement ? el.value:''])));
   assert.equal(reads.length,1);
   assert.deepEqual(blocked,[]);
-  console.log('Candidate reviewed',Object.keys(values).length,'fields and PDF in Fieldbook',role.url);
+  console.log('Candidate reviewed',Object.keys(values).length,'fields and PDF in Matchmappe',role.url);
   const resources=await capture(browser,role.url);
   const image=await replay(browser,resources,plans,{answers:values,file:{name:'robin.pdf',data:buffer.toString('base64')}},role.url);
   assert.ok(image.length>1000);

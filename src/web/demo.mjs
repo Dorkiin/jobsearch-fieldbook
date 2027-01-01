@@ -1,4 +1,4 @@
-import { defaultProfile } from '../domain/fieldbook.mjs';
+import { defaultProfile } from '../domain/matchmappe.mjs';
 
 const sampleBullet = 'Built SQL data models and dashboards used by four operations teams to review weekly performance.';
 

@@ -4,7 +4,7 @@ import { assist } from '../src/server/cv-assist.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spanLabels, fragmentsFor, groundedRoles, mapCv } from '../src/domain/import-cv.mjs';
-import { cvDocument, cvText } from '../src/domain/fieldbook.mjs';
+import { cvDocument, cvText } from '../src/domain/matchmappe.mjs';
 
 const makeId = () => 'role';
 const sample = 'Max Example\nmax@example.org\nExperience\nEditor / 2021 / Studio\n• Reviewed\nmanuscripts.\nEducation\nBA | Example University | 2019';

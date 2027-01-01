@@ -69,7 +69,7 @@ export function rehearse(panel,job,profile,data,plans,answers) {
     <div data-fields></div>
     <h3>Documents</h3>
     <label class="field">CV · PDF up to 10 MB<input type="file" accept=".pdf,application/pdf"></label>
-    <p class="muted">Check the exact PDF. Edits to your Fieldbook draft do not change this file.</p>
+    <p class="muted">Check the exact PDF. Edits to your Matchmappe draft do not change this file.</p>
     <div data-letter></div><p data-gaps></p>
     <label class="practice-check"><input type="checkbox"> I checked my answers and documents.</label>
     <button class="button primary">Check local copy</button><p role="status"></p></div>`;

@@ -177,7 +177,7 @@ export function privacy(store, endSession) {
       const file = new Blob([JSON.stringify(store.state,null,2)],{type:'application/json'});
       const link = document.createElement('a');
       link.href = URL.createObjectURL(file);
-      link.download = 'fieldbook-workspace.json';
+      link.download = 'matchmappe-workspace.json';
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     });

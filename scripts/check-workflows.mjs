@@ -57,7 +57,7 @@ try {
   offline.on('request', request => {
     if (!request.isNavigationRequest() && !request.url().startsWith('data:')) external.push(request.url());
   });
-  await offline.goto(new URL('../dist/Fieldbook.html', import.meta.url).href);
+  await offline.goto(new URL('../dist/Matchmappe.html', import.meta.url).href);
   await offline.evaluate(() => document.fonts.ready);
   assert.deepEqual(external, []);
   await offline.close();
@@ -527,7 +527,7 @@ try {
     localStorage.setItem('other-app','keep');
   });
   await erase.getByText('Local data',{exact:true}).click();
-  const remove = erase.getByRole('button',{name:'Delete local Fieldbook data'});
+  const remove = erase.getByRole('button',{name:'Delete local Matchmappe data'});
   await remove.click();
   await erase.getByRole('button',{name:'Cancel',exact:true}).click();
   assert.equal(await erase.locator('[data-cv-profile=name]').inputValue(),'Fictional candidate');
