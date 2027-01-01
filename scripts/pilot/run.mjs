@@ -83,7 +83,7 @@ async function session(execute, simulate = false) {
   await page.addInitScript(data => {
     if (location.origin === 'https://fieldbook.invalid' && !localStorage.getItem('jobsearch-fieldbook.v1.personal'))
       localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify(data));
-  }, { profile: { ...examples.profile, achievements: [] }, jobs: boards?.map(b=>b.job) ?? [pilotJob] });
+  }, { profile: { ...examples.profile, cv: undefined, achievements: [] }, jobs: boards?.map(b=>b.job) ?? [pilotJob] });
   await page.goto(origin);
   return page;
 }
