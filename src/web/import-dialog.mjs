@@ -46,7 +46,7 @@ export function importDialog(profile, replacing, save, start = '') {
       <button class="button primary" data-confirm>Confirm import</button>
     </footer>`;
   document.body.append(panel);
-  const picker = panel.querySelector('input[type=file]');
+  const picker = panel.querySelector('.import-file').querySelector('input');
   const manual = panel.querySelector('textarea');
   const source = document.querySelector('#synthetic-source');
   const synthetic = source instanceof HTMLTemplateElement;
