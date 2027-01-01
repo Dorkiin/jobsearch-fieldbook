@@ -16,7 +16,7 @@ const [page, styles, app, demo, domain, listings, live] = await Promise.all([
   read('web/index.html'), read('web/styles.css'), read('web/app.mjs'),
   read('web/demo.mjs'), read('domain/matchmappe.mjs'), read('domain/listings.mjs'), read('web/live.mjs'),
 ]);
-const hostedPage = process.env.FIELDBOOK_IMPORT_COUNTS === 'approved'
+const hostedPage = process.env.FIELDBOOK_IMPORT_COUNTS !== 'off'
   ? page.replace('<head>', '<head><meta name="import-counts" content="enabled">') : page;
 await writeFile(new URL('web/index.html', destination), hostedPage);
 for (const route of ['app', 'about']) {

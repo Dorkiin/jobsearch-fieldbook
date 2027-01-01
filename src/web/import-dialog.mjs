@@ -1,4 +1,4 @@
-import { diagnostic, reportFailure } from '../domain/diagnostics.mjs';
+import { diagnostic, reportImport } from '../domain/diagnostics.mjs';
 import { pilotAccess } from './rewrite-dialog.mjs';
 import { hostedTailoring, gatewayOrigin, tailoringNotice } from '../domain/rewrite.mjs';
 import { spanLabels, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
@@ -25,7 +25,13 @@ export function importDialog(profile, replacing, save, start = '') {
           <button class="button secondary" data-map>Review text</button>
         </details>
       </div>
-      <label data-counts hidden><input type="checkbox" checked> Help improve CV import by automatically sharing a failure category if import fails. We count failures without sending your CV, filename or account details. Your IP address is visible to the hosting service during delivery.</label>
+      <div data-counts hidden>
+        <label><input type="checkbox" autocomplete="off"> Share import diagnostics for this dialog (optional)</label>
+        <details><summary>Privacy and withdrawal</summary>
+          <p>Help us find import problems. With your consent we count starts, successful saves and failure categories by file format, browser and device family, reader version and processing time range. No CV content, filename or candidate ID is included.</p>
+          <p>Our Frankfurt service keeps daily totals for 14 days. Render receives network details such as IP address and browser headers during delivery. Uncheck to stop future reports. Closing this dialog resets your choice. Earlier counts cannot be linked back to remove your contribution.</p>
+        </details>
+      </div>
       <p role="status"></p>
       <div data-diagnostics hidden>
         <button type="button" class="button secondary" data-copy-diagnostics>Copy diagnostics</button>
@@ -40,7 +46,7 @@ export function importDialog(profile, replacing, save, start = '') {
       <button class="button primary" data-confirm>Confirm import</button>
     </footer>`;
   document.body.append(panel);
-  const picker = panel.querySelector('input');
+  const picker = panel.querySelector('.import-file').querySelector('input');
   const manual = panel.querySelector('textarea');
   const source = document.querySelector('#synthetic-source');
   const synthetic = source instanceof HTMLTemplateElement;
@@ -54,10 +60,27 @@ export function importDialog(profile, replacing, save, start = '') {
   const details = panel.querySelector('div[data-diagnostics]');
   const report = details.querySelector('pre');
   const feedback = details.querySelector('small');
-  const counts = panel.querySelector('label[data-counts]');
-  const enabled = !synthetic && location.protocol === 'https:' &&
+  const counts = panel.querySelector('[data-counts]');
+  const consent = counts.querySelector('input');
+  const enabled = !synthetic && ['https://matchmappe.de','https://jobsearch-fieldbook.onrender.com'].includes(location.origin) &&
     document.querySelector('meta[name=import-counts]')?.getAttribute('content') === 'enabled';
   counts.toggleAttribute('hidden', !enabled);
+  let reporting = false;
+  consent.checked = false;
+  consent.onchange = () => { if (!consent.checked) reporting = false; };
+
+  function format() {
+    if (!original) return 'text';
+    const ext = original.name.split('.').pop().toLowerCase();
+    return ['pdf','docx','odt','doc'].includes(ext) ? ext : 'other';
+  }
+
+  function count(outcome) {
+    if (!reporting || !consent.checked) return;
+    const elapsed = draft?.cv?.importStats?.ms ?? performance.now() - started;
+    void reportImport(outcome, format(), elapsed).catch(() => {});
+    if (outcome !== 'attempt') reporting = false;
+  }
 
   function failure(reason, message) {
     if (!panel.open || controller.signal.aborted) return;
@@ -66,16 +89,12 @@ export function importDialog(profile, replacing, save, start = '') {
     if (synthetic) return;
     details.removeAttribute('hidden');
     feedback.textContent = '';
-    const extension = original?.name.split('.').pop().toLowerCase();
-    const format = !original ? 'pasted text' : ['pdf','docx','odt','doc'].includes(extension) ? extension : 'other';
-    report.textContent = 'Matchmappe CV import v1 · ' + code + '\nFormat: ' + format;
+    report.textContent = 'Matchmappe CV import v1 · ' + code + '\nFormat: ' + (original ? format() : 'pasted text');
     if (code !== 'save' && code !== 'picker') {
       const elapsed = performance.now() - started;
       report.textContent += '\nDuration: ' + (elapsed < 1000 ? 'under 1 s' : elapsed < 10000 ? '1–10 s' : '10 s or more');
     }
-    if (enabled && counts.querySelector('input').checked) {
-      void reportFailure('https://fieldbook-ingestion-staging-9iai.onrender.com/api/import-failures', code).catch(() => {});
-    }
+    count(code);
   }
 
   const review = panel.querySelector('.import-review');
@@ -244,7 +263,7 @@ export function importDialog(profile, replacing, save, start = '') {
     if (start === 'paste-cv') {
       manual.closest('details').open = true;
       manual.focus();
-    } else if (start === 'import-cv') {
+    } else if (start === 'import-cv' && !enabled) {
       try { picker.click(); }
       catch { failure('picker', 'Choose your CV below or paste its text.'); }
     }
@@ -258,6 +277,8 @@ export function importDialog(profile, replacing, save, start = '') {
     original = file;
     picker.disabled = manual.disabled = true;
     started = performance.now();
+    reporting = enabled && consent.checked;
+    count('attempt');
     panel.querySelector('[data-map]').setAttribute('disabled', '');
     status.textContent = 'Reading your CV…';
     let extracted = '';
@@ -336,8 +357,10 @@ export function importDialog(profile, replacing, save, start = '') {
       // Local review observations, never uploaded. Includes idle time.
       draft.cv.importStats.reviewMs = Math.max(0, Math.round(performance.now()-reviewStarted)-reviewWait);
       draft.cv.importStats.editedFields = changed.size;
-      if (save(draft,original)) panel.close();
-      else {
+      if (save(draft,original)) {
+        count('success');
+        panel.close();
+      } else {
         failure('save', 'Could not save. Your previous CV is unchanged. Copy your edits before closing.');
         details.scrollIntoView({ block: 'nearest' });
       }
