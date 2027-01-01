@@ -95,7 +95,7 @@ const server = createServer(async (request, response) => {
     try {
       store ??= openStore();
       const body = JSON.stringify(snapshots(store));
-      if (shared && ['https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(request.headers.origin)) {
+      if (shared && ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(request.headers.origin)) {
         response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
         response.setHeader('Vary', 'Origin');
       }
