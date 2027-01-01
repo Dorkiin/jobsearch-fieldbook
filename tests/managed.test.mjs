@@ -127,3 +127,19 @@ test('Tailoring accepts only consented local excerpts and checks references and 
   assert.equal(await send(publicSite,'1',input),200);
   assert.equal(calls,2);
 });
+
+test('Job context includes duties and keeps eligibility questions out of rewriting',async()=>{
+  const {jobFocus,selectEvidence,validateRewrite,rewriteRequest}=await import('../src/domain/rewrite.mjs');
+  const focus=jobFocus({role:'Analyst',posting:'Our team\nKey job responsibilities\n• Reconcile accounts\n• Check invoices\nAbout us\n• Benefits',
+    mustHaves:'Excel\nNational of a member state'});
+  assert.equal(focus,'Analyst\n• Reconcile accounts\n• Check invoices\nExcel');
+  assert.equal(jobFocus({role:'Analyst',posting:'Aufgaben\n• '+'x'.repeat(910)+'\n• Berichte erstellen'}),'Analyst\n• Berichte erstellen');
+  const rows=[{text:'Stocked shelves'},{text:'Checked invoices'}];
+  assert.deepEqual([...selectEvidence(rows,[{text:'Checked invoices',score:4}])],[rows[1]]);
+  const body={consent:true,focus,lines:['Reviewed 12 invoices']};
+  assert.deepEqual(rewriteRequest(body).format.required,['edit0']);
+  const result=validateRewrite(body,{edit0:'Checked 12 invoices'});
+  assert.equal(result.profile,'');
+  assert.equal(result.bullets[0].keepOriginal,false);
+  assert.throws(()=>validateRewrite(body,{edit0:'Checked 100 invoices'}));
+});

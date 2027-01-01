@@ -1,4 +1,4 @@
-import { rewriteDialog } from './rewrite-dialog.mjs';
+import { forgetCode, rewriteDialog } from './rewrite-dialog.mjs';
 import { editAchievements } from './achievement-editor.mjs';
 import { rememberOriginal } from './rehearsal.mjs';
 import { askDecision, confirmDecision } from './decision-dialog.mjs';
@@ -465,6 +465,7 @@ export async function click(event) {
     if (waiting || !await confirmDecision('Delete local Fieldbook data?',
       'Permanently remove both workspaces, CVs, tracker, answers, unsaved edits, listings and recovery copies from this site in this browser. Other sites, devices, downloads and employer records are unaffected.',
       'Delete permanently')) return;
+    forgetCode();
     const error = await eraseLocalData();
     if (error) return toast(error, true);
     location.reload();
@@ -684,21 +685,23 @@ const commands = {
       }
       writeField(draft, after);
       render('.draft-editor h3');
-    }, action === 'optimise');
+    }, action === 'optimise', {master:cvDocument(state.profile),job});
   },
   optimise: () => commands['edit-lines']('optimise'),
   'rewrite-cv'() {
     const job=selectedJob();
     if (!job || waiting || damaged.has(mode)) return;
     const master=cvDocument(state.profile);
+    const plan=tailorCv(master,job);
     const before=job.application;
-    rewriteDialog(master,job,after=>{
+    const source=before?.trim()?before:plan.draft;
+    rewriteDialog(master,{...job,application:source},after=>{
       if (waiting || damaged.has(mode) || selectedJob()!==job || job.application!==before ||
           cvText(master)!==cvText(cvDocument(state.profile))) return toast('Draft changed. Open it again.');
       editJob(job,'application',after);
       persist('CV draft updated');
       render('.draft-editor h3');
-    });
+    },plan.evidence);
   },
   'toggle-length'() {
     const job=selectedJob();
@@ -892,6 +895,7 @@ async function showWorkspace(action) {
 async function enterWorkspace(workspace, expected = undefined) {
   if (ui.masterCvInput !== undefined && ui.masterCvInput.trim() !== state.profile.masterCv &&
     !await confirmDecision('Discard the pasted CV?', 'Your unsaved pasted text will be lost when you switch workspaces.', 'Discard and switch')) return false;
+  forgetCode();
   if (!await switchWorkspace(workspace, refreshWorkspace,
     () => confirmDecision('Discard unsaved edits?', 'Saving is paused. Switching workspaces will discard your unsaved edits.', 'Discard and switch'), expected)) return false;
   endComparison();
