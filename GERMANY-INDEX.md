@@ -31,3 +31,15 @@ The default pilot uses Greenhouse and Personio. Set FIELDBOOK_DE_SUMMARIES=1 exp
 SmartRecruiters reads country-scoped summary pages. Job titles, locations, schedules where supplied and links support search. Direct URLs are derived from employer and posting IDs. The employer page is authoritative for requirements. SmartRecruiters summaries lack duties and are excluded from both CV matchers. Select **With job description** to hide all summaries in search. Greenhouse and Personio supply job text where available. Their German country and city checks are conservative and can miss unrecognized towns.
 
 Count distinct listing links separately from vacancies with descriptions. Equal titles at the same location can represent multiple openings. Aggregators and portfolio boards may advertise the same position under different links. The pilot stores one complete snapshot per board using the existing publication rules. Verify pagination, freshness, memory use, disk growth, source permissions and duplicate coverage before enabling a hosted release. Keep raw payloads and local SQLite files out of version control.
+
+## Description pilot
+
+Generate a request plan from a fresh array of shared listing snapshots. From the project root run this in a shell with input redirection.
+
+    node scripts/plan-descriptions.mjs < .preview/description-snapshot.json > .preview/plan.json
+
+Only public job metadata is needed. The planner makes no network calls. It selects summaries by English and German job titles. Tech includes analytics, engineering and adjacent technical work. The other categories cover physical shops, food service and hotel operations. Academic positions and ambiguous titles stay out of the retrieval queue. Discovery and existing matchers keep their current behavior.
+
+The initial SmartRecruiters sample caps each category independently at 40, 30, 15 and 15. Review titles before retrieval. Prefer ordinary jobs over vocational training, spread requests across employers and avoid repeated employer/title pairs without merging any vacancies. Check missing Personio text in another language on the same board by exact posting ID first.
+
+A scheduled rollout must share the existing API host limiter and cooldown. Count only active records with matching posting ID, employer and title, and usable job text. Missing qualifications stay unknown. Keep summaries searchable when enrichment is unavailable.
