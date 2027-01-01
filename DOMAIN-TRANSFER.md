@@ -1,32 +1,11 @@
-# Matchmappe domain transfer · release checklist
+# Matchmappe workspace backup and restore
 
-Preparation only. No account lookup, central copy, redirect or background import.
-Run `npm run verify` and `npm run verify:browser` before proposing a release.
-The transfer test serves the local build on two intercepted origins. It uses fictional
-data, a fresh browser context and no production traffic.
+Use [matchmappe.de/app](https://matchmappe.de/app) to transfer your saved workspace between browser profiles or devices. The app keeps personal records in the browser. Closing a site address leaves its browser storage behind.
 
-## Before release
-
-1. Keep the Render subdomain and the previous custom domain serving the app over HTTPS.
-   Never force a redirect. A new hostname cannot read another site's saved workspace.
-2. Verify the signed-off build on both sides. Test the links, browser storage locks,
-   listing refresh and decryption using a disposable browser profile. Confirm the
-   candidate can cancel without a write. Never ask for a candidate's file or code.
-3. Keep the new site reachable without a transfer. Existing users on either host may
-   continue working there. The optional counters measure CV import events only.
-
-## Candidate instructions for the proposed release
-
-1. Use the same browser profile and old address where you saved your work.
-   Finish import review and save pending edits. Close other tabs for that site.
-2. In **My CV → Local data**, select **Copy workspace to matchmappe.de**.
-   Prepare the encrypted copy. Download it and keep the code separately before closing.
-3. Open **https://matchmappe.de** in a regular browser window. Select **Import saved workspace**
-   on the welcome page or under **My CV → Local data**. Choose your own file, enter
-   the code, review the counts and confirm only if they match. Nothing goes to a server.
-4. Reload. Check your CV, tailored drafts, tracker, saved searches and contacts.
-   Keep the source until you have verified the copy. Future changes are independent.
-   Delete the download and clear the copied code when you no longer need them.
+1. Save pending edits. Close other Matchmappe tabs in the source profile.
+2. Open **My CV > Local data > Download workspace backup**. Choose **Prepare encrypted copy** and download the file. Store the code separately.
+3. In an empty profile on the destination device, open [Matchmappe](https://matchmappe.de/app) and choose **Import saved workspace**. Select the file, enter the code, then check the CV and tracker counts before saving.
+4. Reload. Verify your CV, tailored drafts, tracker, saved searches and contacts. Keep the source until you have checked the copy. Changes in one browser do not sync to another.
 
 Only the saved personal workspace is copied. This includes reusable answers and application
 notes. The original attachment, unconfirmed edits, demo, public vacancy cache, model cache,
@@ -42,6 +21,9 @@ Each file is encrypted and authenticated with AES-GCM using a fresh random 128-b
   two workspaces separately. There is no automatic merge. Never clear a destination to proceed.
 - If the source is missing, check the exact original hostname, browser and device.
   Recovery copies stay with that origin. Resolve any local recovery warning there first.
-- If release verification fails, stop promotion and restore the last working frontend
-  on both addresses. The existing storage format and original site remain usable.
-  No one should send a CV, transfer file or code to support.
+
+Never send a CV, transfer file or code to support.
+
+## Release check
+
+Run `npm run verify` and `npm run verify:browser`. The transfer test uses two isolated browser profiles, fictional records and a local build. It checks access to existing records with a configured storage prefix and restores into a fresh profile. Invalid files, incorrect codes and interrupted writes must leave the original intact.
