@@ -4,7 +4,7 @@ import { collectBoard } from './germany.mjs';
 import { atomic, minute, payload, publish, stage } from './store.mjs';
 import { parseXml } from './xml.mjs';
 
-export const version = 'feeds-7';
+export const version = 'feeds-8';
 function alive(pid) {
   try { process.kill(pid, 0); return true; }
   catch (error) { return error.code !== 'ESRCH'; }

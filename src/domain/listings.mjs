@@ -11,6 +11,11 @@ export function isBerlin(location, country = '') {
     && !/\bBerlin[, ]+\s*(?:CT|NJ|NY|NH|WI|PA|MA|MD|OH|USA|United States)(?:\b|$)/i.test(location);
 }
 
+export function missingSchedule({title,schedule,text}) {
+  return !schedule?.trim() && !partTimeTitle.test(title)
+    && !/\b(?:part[ -]time|teilzeit|internship|working student)\b/i.test(text);
+}
+
 export function isFullTime({ title = '', schedule = '', text = '' }) {
   if (partTimeTitle.test(title)) return false;
   if (/\b(?:part[ -]time|teilzeit|internship|student)\b/i.test(schedule)) return false;

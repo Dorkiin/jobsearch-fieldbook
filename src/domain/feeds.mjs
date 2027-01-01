@@ -1,5 +1,5 @@
 import { retailFeeds, retailFields, storeRole, boutiques } from '../domain/retail.mjs';
-import { descriptionLanguage, isBerlin, isFullTime, plainText, workingLanguage } from '../domain/listings.mjs';
+import { descriptionLanguage, isBerlin, isFullTime, missingSchedule, plainText, workingLanguage } from '../domain/listings.mjs';
 import { canonicalUrl, sourceUrl } from '../domain/fieldbook.mjs';
 
 export const feeds = [
@@ -12,6 +12,8 @@ export const feeds = [
   { key: 'scalable', company: 'Scalable Capital', ats: 'SmartRecruiters', board: 'ScalableGmbH' },
   { key: 'las', company: 'LAS Art Foundation', ats: 'Personio', board: 'light-art-space-ggmbh' },
   { key: '1komma5', company: '1KOMMA5°', ats: 'Personio', board: '1komma5grad' },
+  { key: 'wooga', company: 'Wooga', ats: 'Greenhouse', board: 'wooga' },
+  { key: 'tripledot', company: 'Tripledot Studios', ats: 'Greenhouse', board: 'tripledotstudios' },
   ...retailFeeds,
   { key: 'amazon-de', company: 'Amazon', nationwide: true, ats: 'Amazon Jobs', budget: 32,
     endpoint: 'https://www.amazon.jobs/en/search.json?country=DEU&result_limit=100' },
@@ -42,10 +44,13 @@ function nationwideFields(raw) {
 function fromPublicFeed(source, raw, feedId, observed, salary) {
   if (raw.deadline && Number.isFinite(Date.parse(raw.deadline)) && Date.parse(raw.deadline) < Date.parse(observed)) return null;
   const retail=!!source.segment;
+  const hours = {title:raw.title,schedule:raw.schedule,text:raw.description};
+  const fullTime = isFullTime(hours);
+  const allowUnknown = source.ats==='Greenhouse' && missingSchedule(hours);
   if (retail) {
     const local=source.city==='Berlin' ? isBerlin(raw.location || '') : raw.location?.toLowerCase().includes(source.city.toLowerCase());
     if (!local || !storeRole(raw.title)) return null;
-  } else if (!source.nationwide && (!raw.berlin || !isFullTime({ title: raw.title, schedule: raw.schedule, text: raw.description }))) return null;
+  } else if (!source.nationwide && (!raw.berlin || (!allowUnknown && !fullTime))) return null;
   const adLanguage = raw.language || descriptionLanguage(raw.description);
   const languageEvidence = workingLanguage(adLanguage, raw.description);
   if (!retail && !source.nationwide && !['confirmed', 'english-ad'].includes(languageEvidence)) return null;
@@ -55,7 +60,7 @@ function fromPublicFeed(source, raw, feedId, observed, salary) {
     role: raw.title.trim(), company: source.company, ats: source.ats,
     url: sourceUrl(raw.url), location: 'Berlin',
     arrangement: raw.arrangement && raw.arrangement !== 'Unspecified' ? raw.arrangement : arrangementFromPosting(raw.description),
-    employment: 'Full-time', languageEvidence,
+    employment: fullTime ? 'Full-time' : 'Unspecified', languageEvidence,
     language: languageEvidence === 'confirmed' ? 'English' : '',
     open: 'Listed by employer', checked: berlinDate.format(new Date(observed)), published: raw.published ?? '',
     posting: raw.description.slice(0, 10000), mustHaves: (raw.requirements ?? '').slice(0, 3000),
