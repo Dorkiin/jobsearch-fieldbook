@@ -453,9 +453,10 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <div class="tracker-controls">
         <div class="tracker-tools">
           <label class="live-search-box">${icon('search')}<span class="sr-only">Search saved jobs</span><input id="job-search" type="search" value="${escape(ui.query)}" placeholder="Job title or company"></label>
-          <label class="field tracker-view-field">View<select id="tracker-view" aria-label="Tracker view">
-            <option value="table">Table</option><option value="split"${ui.trackerView === 'split' ? ' selected' : ''}>Split view</option>
-          </select></label>
+          <div class="tracker-layout" role="group" aria-label="Tracker view">
+            <button data-layout="table" aria-pressed="${ui.trackerView === 'table'}">Table</button>
+            <button data-layout="split" aria-pressed="${ui.trackerView === 'split'}">Split view</button>
+          </div>
           <button class="button tracker-filter-button" data-action="tracker-filters" aria-expanded="${ui.trackerFiltersOpen}" aria-controls="tracker-filters">${icon('filters')} Filter${ui.filter === 'All jobs' ? '' : ' (1)'}</button>
         </div>
         <div id="tracker-filters">
@@ -550,7 +551,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function listItems() {
     const jobs = sortedJobs();
-    if (!jobs.length) return `<p class="empty-list">${state.jobs.length ? 'No saved jobs match these filters.' : 'Jobs you save will appear here.'}</p>`;
+    if (!jobs.length) return `<p class="list-message">${state.jobs.length ? 'No saved jobs match these filters.' : 'Jobs you save will appear here.'}</p>`;
     return jobs.map(job => {
       const pay = payCheck(job, state.profile);
       const cvStatus = job.submitted?.trim() ? 'CV version recorded' : job.application?.trim() ? 'CV draft' : '';
@@ -563,7 +564,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function detailView() {
     const job = visibleJobs(ui, state).find(item => item.id === ui.selected);
-    if (!job) return `<div class="detail-empty"><h2>${state.jobs.length ? 'No jobs to review' : 'Start with a job you’d consider'}</h2>${state.jobs.length ? '' : '<div class="form-actions"><button class="button primary" data-view="discover">Find jobs</button><button class="button text-button" data-action="demo">Explore an example</button></div>'}</div>`;
+    if (!job) return `<div class="detail-empty"><h2>${state.jobs.length ? 'No jobs to review' : 'Start with a job you’d consider'}</h2>${state.jobs.length ? '<p class="muted">Try a different title, company or stage.</p>' : '<div class="form-actions"><button class="button primary" data-view="discover">Find jobs</button><button class="button text-button" data-action="demo">Explore an example</button></div>'}</div>`;
     const tabs = [['overview', 'Review job'], ['application', 'Tailor CV'], ['apply', 'Apply'], ['interview', 'Interview']];
     const sections = { overview, application, apply: applicationHandoff, interview };
     const source = sourceUrl(job.url);
