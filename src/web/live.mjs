@@ -1,10 +1,10 @@
 import { collect, feeds as defaults } from '../domain/feeds.mjs';
 
 const index = globalThis.document?.querySelector?.('meta[name="de-index"]')?.getAttribute('content');
-export const feeds = index ? JSON.parse(decodeURIComponent(index)) : defaults;
+export const feeds = index ? JSON.parse(decodeURIComponent(index)) : [...defaults];
 
 const publicSite = ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(globalThis.location?.origin);
-const endpoint = publicSite && !index ? 'https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings' : '/api/listings';
+const endpoint = publicSite && !index ? 'https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings?market=de' : '/api/listings';
 
 export function usesSharedListings() {
   return publicSite || !!document.querySelector('meta[name="fieldbook-shared"]');
@@ -27,7 +27,7 @@ function parseXml(text) {
 }
 
 async function load(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(12000), credentials: 'omit', referrerPolicy: 'no-referrer' });
+  const response = await fetch(url, { signal: AbortSignal.timeout(30000), credentials: 'omit', referrerPolicy: 'no-referrer' });
   if (response.status !== 200) throw Error(`HTTP ${response.status}`);
   return response.text();
 }
@@ -46,10 +46,17 @@ export async function refreshLiveFeeds(cache = {}) {
       if (response.status !== 404 || usesSharedListings() || index) {
         if (!response.ok) throw Error('Shared listings unavailable');
         const entries = await response.json();
-        return feeds.map(({ key }) => retainSnapshot(cache[key], entries.find(entry => entry.key === key) || { key }));
+        const byKey = new Map(entries.map(entry => [entry.key,entry]));
+        if (publicSite && !index) {
+          const additions = entries.filter(entry => /^de-[a-z0-9-]+$/.test(entry.key) && entry.company && entry.ats);
+          feeds.splice(defaults.length, feeds.length, ...additions.map(({key,company,ats})=>({key,company,ats})));
+        }
+        return feeds.map(({ key }) => retainSnapshot(cache[key], byKey.get(key) || { key }));
       }
     } catch (error) {
-      return feeds.map(({ key }) => failed(key, error));
+      const keys = new Set(feeds.map(feed => feed.key));
+      if (publicSite && !index) for (const key of Object.keys(cache)) if (key.startsWith('de-')) keys.add(key);
+      return Array.from(keys, key => failed(key, error));
     }
   }
   if (index) return feeds.map(({key}) => failed(key, Error('Shared index required')));

@@ -1,6 +1,6 @@
 import { feeds } from '../domain/feeds.mjs';
 
-// Germany-wide pilot uses separate source keys and its own database.
+// Country-scoped feeds use their own keys so Berlin vacancies retain their history.
 const smart = [
   ['BoschGroup','Bosch Group'],
   ['Continental','Continental'],
@@ -127,10 +127,29 @@ export const germanBoards = [
 ];
 
 export const indexPilot = process.env.FIELDBOOK_DE_INDEX === '1';
-// Summaries are for internal evaluation. Don't schedule the bulk provider by default.
+// A supervised Render worker publishes Germany by default. Local runs require explicit opt-in.
+const publish = process.env.FIELDBOOK_DE_PUBLISH ?? (process.env.RENDER_EXTERNAL_HOSTNAME === 'fieldbook-ingestion-staging-9iai.onrender.com' ? '1' : '0');
 const pilotBoards = process.env.FIELDBOOK_DE_SUMMARIES === '1'
   ? germanBoards : germanBoards.filter(feed => feed.ats !== 'SmartRecruiters');
-export const registry = indexPilot ? pilotBoards : feeds;
+export const expanded = !indexPilot && publish === '1' && process.env.FIELDBOOK_SCHEDULE === '1';
+export const registry = indexPilot ? pilotBoards : expanded ? [...feeds, ...germanBoards] : feeds;
 if (indexPilot && !process.env.FIELDBOOK_DB?.endsWith('.de-index.sqlite')) {
   throw Error('Germany pilot requires a separate .de-index.sqlite database');
+}
+
+export function combineMarkets(entries, markets) {
+  // Keep the richer Berlin detail when the nationwide board lists the same URL.
+  const seen = new Set(entries.filter(entry => !entry.key.startsWith('de-')).flatMap(entry => entry.jobs.map(job => job.url)));
+  for (const entry of entries) {
+    if (!entry.key.startsWith('de-')) continue;
+    const { company, ats } = markets.get(entry.key);
+    entry.company = company;
+    entry.ats = ats;
+    entry.jobs = entry.jobs.filter(job => {
+      if (seen.has(job.url)) return false;
+      seen.add(job.url);
+      return true;
+    });
+  }
+  return entries;
 }

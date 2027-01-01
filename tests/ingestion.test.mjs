@@ -14,7 +14,7 @@ import { metrics } from '../src/server/scheduler.mjs';
 import { groupFor, retryTime } from '../src/server/limits.mjs';
 import { filterLiveJobs } from '../src/domain/listings.mjs';
 
-import { germanBoards } from '../src/server/markets.mjs';
+import { combineMarkets, germanBoards } from '../src/server/markets.mjs';
 
 const gh = feeds[0], smart = feeds[3];
 const row = { id: 1, title: 'Analyst', location: { name: 'Berlin' }, absolute_url: 'https://example.org/1',
@@ -300,4 +300,24 @@ test('Greenhouse vacancies with missing schedules remain discoverable without as
   const data=await collect(gh,async()=>JSON.stringify({jobs:[{...row,content:'Fluent English.'}],meta:{total:1}}),null,new Date().toISOString());
   assert.equal(data[0].job.employment,'Unspecified');
   assert.equal(data[0].evidence.fields.employment,'unknown');
+});
+
+test('nationwide publication keeps the original detail and removes overlapping board URLs', () => {
+  const local = { url: 'https://example.org/1', posting: 'Retail duties' };
+  const duplicate = { ...local, posting: '', summaryOnly: true };
+  const second = { ...duplicate, url: 'https://example.org/2' };
+  const feed = germanBoards[0];
+  const entries = [{ key: feed.key, jobs: [duplicate,second] },{ key: 'original', jobs: [local] }];
+  const merged = combineMarkets(entries, new Map([[feed.key, feed]]));
+  assert.equal(merged[0].company, feed.company);
+  assert.deepEqual(merged[0].jobs, [second]);
+  assert.deepEqual(merged[1].jobs, [local]);
+});
+
+test('rolled-back inventory is hidden while the database retains the nationwide snapshot', t => {
+  const db = openStore(':memory:',[gh,...germanBoards]);
+  t.after(()=>db.close());
+  assert.equal(snapshots(db).length, germanBoards.length + 1);
+  assert.deepEqual(snapshots(db,false).map(entry => entry.key), [gh.key]);
+  assert.equal(new Set(germanBoards.map(feed => feed.key)).size, germanBoards.length);
 });

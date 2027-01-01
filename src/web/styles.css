@@ -473,6 +473,8 @@ dialog .joined .field { min-height: 68px; }
   border-radius: 12px;
   background: var(--surface-paper);
 }
+.job-pages { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.job-pages .button { padding: 6px 9px; font-size: inherit; }
 .live-results-list ul { margin: 0; padding: 0; list-style: none; }
 .live-results-list li + li { border-top: 1px solid var(--rule); }
 .live-result-button {

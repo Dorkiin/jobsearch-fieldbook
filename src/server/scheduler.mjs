@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { statSync, statfsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { feeds, entryPoint } from '../domain/feeds.mjs';
@@ -32,12 +32,23 @@ export async function checkReplay(db, run, registry = feeds) {
     throw Error('Replay mismatch for run ' + run);
 }
 
+// Leave headroom for the original boards and WAL commits on the shared 1 GB disk.
+function roomForExpansion(db) {
+  const file = db.prepare('PRAGMA database_list').get().file;
+  if (!file) return true;
+  const { bsize, bavail } = statfsSync(file);
+  return bsize * bavail >= 230 * 1024 * 1024;
+}
+
 export async function schedule(db, command, selected = feeds) {
   const verified = new Set();
   do {
     const queuedAt = Date.now();
     const groups = new Map();
+    const lowDisk = command === 'watch' && !roomForExpansion(db);
+    if (lowDisk) console.error('Low disk space. Pausing additional Germany boards and keeping their last snapshots.');
     for (const feed of selected) {
+      if (lowDisk && feed.key.startsWith('de-')) continue;
       const host = groupFor(entryPoint(feed));
       if (!groups.has(host)) groups.set(host, []);
       groups.get(host).push(feed);

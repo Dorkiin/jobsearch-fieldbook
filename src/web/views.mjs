@@ -273,14 +273,15 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function liveStatus(count = 0) {
     const entries = Object.values(ui.liveCache);
+    const boardCount = entries.length || feeds.length;
     const checked = entries.filter(currentFeed).length;
     const unavailable = entries.filter(entry => entry.error).length;
     const stale = entries.filter(entry => !currentFeed(entry) && entry.jobs?.length).length;
     if (ui.liveLoading || !entries.length) return `<p class="muted">Checking ${feeds.length} employers…</p>`;
-    if (!checked && !stale) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
+    if (!checked && !stale) return `<p class="muted">${unavailable === boardCount ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
     const hint = !ui.recommendation && engineeringQuery.test(ui.liveQuery) ? ' Includes related terms such as embedded systems, firmware and semiconductors in job descriptions.' : '';
-    const total = ui.recommendation ? '' : count + (count === 1 ? ' job, ' : ' jobs, ');
-    return `<p class="muted">${total}${checked} of ${feeds.length} employers checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}.${hint}</p>`;
+    const total = ui.recommendation ? '' : count.toLocaleString('en') + (count === 1 ? ' job, ' : ' jobs, ');
+    return `<p class="muted">${total}${checked} of ${boardCount} boards checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}.${hint}</p>`;
   }
 
   function formatPosted(value) {
@@ -351,9 +352,19 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       if (!Object.values(ui.liveCache).some(entry => currentFeed(entry) && entry.jobs.length)) return '<p class="list-message">No matching jobs from the employers checked.</p>';
       return `<p class="list-message">${ui.liveQuery.trim() ? 'No jobs match your search. Try a broader title or clear the search.' : 'No jobs match these filters. Try including postings with unclear working language.'}</p>`;
     }
-    const active = roles.find(job => job.feedId === ui.liveSelected) ?? roles[0];
+    const size = 100;
+    const selected = ui.liveSelected ? roles.findIndex(job => job.feedId === ui.liveSelected) : -1;
+    const page = selected >= 0 ? Math.floor(selected / size) : Math.min(ui.livePage ?? 0, Math.ceil(roles.length / size) - 1);
+    const start = page * size;
+    const visible = roles.slice(start, start + size);
+    const active = roles[selected] ?? visible[0];
+    const pager = roles.length > size ? `<div class="job-pages">
+      <button class="button secondary" data-live-page="${page - 1}" ${page ? '' : 'disabled'}>Previous</button>
+      <span>${start + 1} to ${start + visible.length} of ${roles.length}</span>
+      <button class="button secondary" data-live-page="${page + 1}" ${start + size < roles.length ? '' : 'disabled'}>Next</button>
+    </div>` : '';
     return `<div class="live-workbench${ui.liveDetailOpen ? ' show-live-detail' : ''}">
-      <div class="live-results-list" role="region" aria-label="Job results"><ul role="list">${roles.map(job => {
+      <div class="live-results-list" role="region" aria-label="Job results">${pager}<ul role="list">${visible.map(job => {
       const posted = formatPosted(job.published);
       const reason = exclusionReason(job);
       const location = [listingLocation(job), job.nationwide && job.contract, job.hours || ((job.segment || job.nationwide) && job.employment !== 'Unspecified' && job.employment), job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');

@@ -71,7 +71,9 @@ export function stage(db, run, url, attempt, status, bytes, etag, error, previou
 export function cadence(source, count, changed, requests) {
   const activity = Math.min(1, changed / Math.max(1, count) * 5 + count / 500);
   const cost = Math.min(1, requests / source.budget);
-  return Math.round(Math.min(source.freshness, minute * (55 - 40 * activity + 15 * cost)));
+  const interval = minute * (55 - 40 * activity + 15 * cost);
+  const minimum = source.key?.startsWith('de-') ? 40 * minute : 0;
+  return Math.round(Math.min(source.freshness, Math.max(minimum, interval)));
 }
 
 export function publish(db, source, run, records) {
@@ -109,12 +111,12 @@ export function publish(db, source, run, records) {
 }
 
 const iso = time => time ? new Date(time).toISOString() : null;
-export function snapshots(db) {
+export function snapshots(db, includeGermany = true) {
   // One statement gives all readers the same committed view, even across a publication.
   const entries = new Map();
   for (const row of db.prepare(`SELECT s.*, json_extract(v.data,'$.job') AS job FROM sources s
     LEFT JOIN vacancies v ON v.source=s.key AND v.closed IS NULL AND json_extract(v.data,'$.job') IS NOT NULL
-    ORDER BY s.key,v.id`).iterate()) {
+    WHERE ? OR s.key NOT LIKE 'de-%' ORDER BY s.key,v.id`).iterate(Number(includeGermany))) {
     if (!entries.has(row.key)) entries.set(row.key, {
       key: row.key, checkedAt: iso(row.success), attemptedAt: iso(row.attempt), error: row.error,
       stale: !!row.error || !row.success || Date.now() - row.success >= row.freshness, jobs: [],

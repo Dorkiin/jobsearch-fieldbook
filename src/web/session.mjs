@@ -44,6 +44,7 @@ export function createSession(liveCache) {
     liveQuery: '',
     includeUnconfirmed: false,
     liveFilters: {},
+    livePage: 0,
     liveSelected: '',
     liveDetailOpen: false,
     filtersOpen: false,
