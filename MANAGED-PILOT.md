@@ -28,7 +28,7 @@ Run `npm run verify`, then build the catalog and run `node scripts/check-managed
 
 ## Hosted CV tailoring
 
-The private pilot runs only from https://jobsearch-fieldbook.onrender.com through the Frankfurt listings service. Set FIELDBOOK_AI_ORIGIN to that exact site, FIELDBOOK_TAILOR=1 and the four private gateway variables above. Use a separate random invitation code of at least 32 characters for FIELDBOOK_PILOT_TOKEN. Never share the provider key. The hosted gateway rejects the parsing route. Removing FIELDBOOK_TAILOR and redeploying stops requests without affecting local editing.
+The private pilot runs only from https://jobsearch-fieldbook.onrender.com through the Frankfurt listings service. Set FIELDBOOK_AI_ORIGIN to that exact site, FIELDBOOK_TAILOR=1 and the four private gateway variables above. Use a separate random invitation code of at least 32 characters for FIELDBOOK_PILOT_TOKEN. Never share the provider key. The same invitation enables masked structure suggestions on unresolved imports and single-line edits. The candidate can remember access in memory until reload. Each request still requires its own consent. Removing FIELDBOOK_TAILOR and redeploying stops requests without affecting local editing.
 
 The signed-in organisation confirmed zero retention and training exclusion for Small 4. Check the workspace and masked key after rotation. Exercise the hosted path with fictional data, inspect accessible Render logs for input and output markers and confirm the ledger is outside the web root. No prompt, response, header or exception text in telemetry. Metadata can leave the EEA. Keep onboarding private pending controller and processor review.
 
@@ -36,6 +36,6 @@ The signed-in organisation confirmed zero retention and training exclusion for S
 
 For a private test, build and run the Node server on 127.0.0.1 with the gateway variables above, FIELDBOOK_AI_ORIGIN=http://127.0.0.1:4319 and FIELDBOOK_TAILOR=1. Use a fresh pilot token, never the Mistral key, in the dialog. This server also enables the existing private parsing pilot. Keep both disabled on public hosts.
 
-Start a draft from a structured master CV. Choose **Tailor with Mistral**, review the job focus and up to ten unique experience lines, clear unrelated lines and remove identifiers. Check the exact excerpts before consenting. The EU request uses the shared budget and a 20 second timeout. Only the draft changes after review. Editing the draft resets claim confirmation.
+Start a draft from a structured master CV. Choose **Tailor with Mistral**, review the job focus and preselected evidence, uncheck unrelated lines and remove identifiers. Check the exact excerpts before consenting. The EU request uses the shared budget and a 20 second timeout. Only the draft changes after review. Editing the draft resets claim confirmation.
 
 Source IDs and numeric checks cannot establish that the wording is true. Check responsibility, units, omitted evidence and repeated sentences. If the request fails, the original draft remains editable. Unset FIELDBOOK_TAILOR and restart to remove the option.

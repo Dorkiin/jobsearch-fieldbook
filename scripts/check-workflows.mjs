@@ -36,7 +36,7 @@ try {
       {application:'Built reports',role:'Reporting'},()=>{throw Error('Unexpected change');});
   });
   const panel=pilot.locator('dialog[open]');
-  const consent=panel.getByRole('checkbox');
+  const consent=panel.locator('[data-consent]');
   const generate=panel.getByRole('button',{name:'Generate draft'});
   await panel.getByLabel('Private pilot access code').fill('test');
   assert.ok(await generate.isDisabled());

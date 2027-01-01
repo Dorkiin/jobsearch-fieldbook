@@ -1,3 +1,5 @@
+import { pilotAccess } from './rewrite-dialog.mjs';
+import { hostedTailoring, gatewayOrigin, tailoringNotice } from '../domain/rewrite.mjs';
 import { spanLabels, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
 import { parseImport } from './read-cv.mjs';
 import { maskedSpan } from '../domain/pilot.mjs';
@@ -35,7 +37,7 @@ export function importDialog(profile, replacing, save) {
   const manual = panel.querySelector('textarea');
   const source = document.querySelector('#synthetic-source');
   const synthetic = source instanceof HTMLTemplateElement;
-  const managed = !synthetic && !document.querySelector('meta[name=local-cv-assist]') && !!document.querySelector('meta[name=managed-cv]');
+  const managed = !synthetic && !document.querySelector('meta[name=local-cv-assist]') && (hostedTailoring || !!document.querySelector('meta[name=managed-cv]'));
   if (synthetic) {
     manual.value = source.content.textContent;
     manual.readOnly = true;
@@ -132,18 +134,21 @@ export function importDialog(profile, replacing, save) {
       block.querySelector('details').open=true;
       block.querySelector('summary').textContent='Check the masked text and line order before sharing';
       block.querySelector('label').lastChild.textContent=' I agree to send these markers and job terms once through Fieldbook in Frankfurt to Mistral EU for CV structure suggestions. I can edit locally instead.';
-      block.insertAdjacentHTML('afterbegin','<label class="field">Pilot access code<input type="password" data-pilot autocomplete="off"></label>');
+      block.insertAdjacentHTML('afterbegin',tailoringNotice+'<label class="field">Pilot access code<input type="password" data-pilot autocomplete="off"></label>');
     }
     block.querySelector('pre').textContent = parts.join('\n');
     const check = block.querySelector('label.practice-check').querySelector('input');
     const code = block.querySelector('label.field')?.querySelector('input');
+    const access=code && pilotAccess(code);
     if(code) code.oninput=event=>event.stopPropagation();
     const suggest = block.querySelector('button');
     const progress = block.querySelector('p');
     check.oninput = event => { event.stopPropagation(); suggest.disabled = !check.checked; };
     suggest.onclick = async () => {
       if (!check.checked || controller.signal.aborted) return;
-      if (managed && !code.value) {progress.textContent='Enter the pilot access code or continue manually.';return;}
+      const request=managed && access();
+      if (managed && !request.code) {progress.textContent='Enter the pilot access code or continue manually.';return;}
+      check.checked=false;
       suggest.disabled = check.disabled = true;
       const stats = draft.cv.importStats;
       if(managed) stats.apiCostUsd=null;
@@ -156,14 +161,15 @@ export function importDialog(profile, replacing, save) {
       try {
         const headers=new Headers({'Content-Type':'application/json'});
         if (managed) {
-          headers.set('Authorization','Bearer '+code.value);
+          headers.set('Authorization','Bearer '+request.code);
           code.value='';
         }
-        const response = await fetch(managed?'/api/pilot/structure':'/api/cv-assist', {
-          method:'POST', signal:controller.signal, headers,redirect:'error',referrerPolicy:'no-referrer',
+        const response = await fetch(managed?gatewayOrigin+'/api/pilot/structure':'/api/cv-assist', {
+          method:'POST', signal:controller.signal, headers,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
           body:JSON.stringify(synthetic ? {consent:true,fixture:'demo1'} : {consent:true, fragments:parts, lines:fragments.map(f=>managed?f.index-fragments[0].index:f.index)}),
         });
         if (!panel.open) throw Error();
+        if(managed && (response.ok || response.status===403)) request.finish(response.ok);
         const prediction = await response.json();
         if (!panel.open || before !== JSON.stringify(draft)) throw Error();
         stats.inputTokens = prediction.inputTokens ?? null;
