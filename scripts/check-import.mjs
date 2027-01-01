@@ -61,6 +61,7 @@ try {
       await dialog.locator('[data-cancel]').click();
       await page.unroute('**/read-cv.mjs');
     }
+    await page.locator('nav [data-view=profile]').click();
     await name.fill('Previous CV');
     await start();
     for (const [ext, buffer, message] of [

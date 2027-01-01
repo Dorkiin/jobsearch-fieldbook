@@ -80,7 +80,57 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<button class="nav-button ${ui.view === id ? 'current' : ''}" data-view="${id}"${ui.view === id ? ' aria-current="page"' : ''}>${icon(id === 'discover' ? 'search' : id)}${label}</button>`;
   }
 
+  function welcome() {
+    return `<header class="welcome-header">
+      <strong class="wordmark">Fieldbook</strong>
+      <nav aria-label="Workspace">
+        <button data-view="profile">My CV</button>
+        <button data-view="jobs">Tracker</button>
+        <button data-view="discover">Find jobs</button>
+      </nav>
+    </header>
+    <main id="main-content" tabindex="-1" class="welcome">
+      ${ui.view==='preferences' ? `<section class="welcome-preferences">
+        <p class="welcome-label">CV saved in this browser</p>
+        <h1>What work are you looking for?</h1>
+        ${recommendationForm(true)}
+      </section>` : `<section class="welcome-hero">
+        <div class="welcome-copy">
+          <h1>Find relevant jobs.<br>Get tailored applications.<br><mark>Stay in control.</mark></h1>
+          <p>Use one CV to find jobs in Germany and tailor each application without starting over. You choose what to keep.</p>
+          <div class="form-actions">
+            <button class="button primary" data-action="import-cv">Upload your CV ${icon('arrow-right')}</button>
+            <button class="button text-button" data-action="paste-cv">Paste CV text</button>
+          </div>
+          <small>PDF, DOCX or ODT · Read on your device</small>
+        </div>
+        <aside class="welcome-example" aria-label="Example of CV tailoring">
+          <div class="welcome-paper">
+            <div class="welcome-label">Fictional example</div>
+            <h2>Analytics Engineer</h2>
+            <p>Linden Market · Berlin · Hybrid</p>
+            <dl>
+              <dt>Original CV</dt>
+              <dd>Built SQL data models and dashboards.</dd>
+              <dt>The candidate added</dt>
+              <dd>“Four operations teams used them to review weekly performance.”</dd>
+              <dt>Tailored CV</dt>
+              <dd>Built SQL data models and dashboards <mark>used by four operations teams to review weekly performance.</mark></dd>
+            </dl>
+            <button class="button text-button" data-action="demo">Try the sample draft ${icon('arrow-right')}</button>
+          </div>
+        </aside>
+      </section>
+      <section class="welcome-steps" aria-label="How Fieldbook works">
+        <div><h2>${icon('search')} Find</h2><p>Search jobs in Germany across employer sites, or add a posting you already have.</p></div>
+        <div><h2>${icon('profile')} Prepare</h2><p>Reuse your experience to tailor a CV and cover letter for each role.</p></div>
+        <div><h2>${icon('jobs')} Apply</h2><p>Check your draft, finish on the employer’s site and track what happens next.</p></div>
+      </section>`}
+    </main>`;
+  }
+
   function render() {
+    const onboarding=ui.view==='welcome' || ui.view==='preferences';
     return `
       ${waiting ? '<p role="status">Read-only. Another tab is editing this workspace. Editing resumes here when it closes.</p>' : fallback ? '<p role="status">Tab locking is unavailable. Use one tab to avoid simultaneous saves.</p>' : ''}
       ${damaged ? `<div role="alert">
@@ -90,9 +140,9 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           <span id="recovery-error"></span>`
           : 'Saving is paused because Fieldbook could not read the original data from browser storage. Check storage access and reload.'}
       </div>` : ''}
-      <div class="layout">
+      <div class="${onboarding?'welcome-layout':'layout'}">
         <a class="skip-link" href="#main-content">Skip to content</a>
-        <header class="masthead"><div class="masthead-inner">
+        ${onboarding ? welcome() : `<header class="masthead"><div class="masthead-inner">
           <button class="brand" data-view="profile" aria-label="Fieldbook home">Fieldbook</button>
           <nav aria-label="Workspace" class="navigation">
             ${navButton('profile', 'My CV')}
@@ -104,7 +154,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           ${mode === 'demo' ? '<div class="workspace-note"><span>Example workspace</span><button class="button text-button" data-action="personal">Exit example</button></div>' : ''}
           ${ui.view === 'jobs' ? jobsView() : ui.view === 'discover' ? discoveryView() : profileView()}
           ${mode === 'personal' && ui.view === 'jobs' ? '<footer class="workspace-footer">Browser storage only</footer>' : ''}
-        </main>
+        </main>`}
       </div>`;
   }
 
@@ -140,12 +190,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return ready ? match : '<button class="button secondary" data-view="profile">Add a CV to match jobs</button>';
   }
 
-  function recommendationForm() {
+  function recommendationForm(firstSearch = false) {
     const selected = ui.recommendation;
     const roles = selected?.roles ?? suggestedRoles(state.profile);
     return `<form id="recommendation-form" class="profile-panel">
-      <h2 id="recommendation-heading" tabindex="-1">Search preferences</h2>
-      <p class="muted">Confirm your target roles to see matches. Your CV stays on this device.</p>
+      ${firstSearch ? '' : '<h2 id="recommendation-heading" tabindex="-1">Search preferences</h2>'}
+      <p class="muted">${firstSearch ? 'Check your target roles. Leave the other options open to search across Germany.' : 'Confirm your target roles to see matches. Your CV stays on this device.'}</p>
       <label class="field">Target roles (separate with commas)
         <textarea name="roles" required rows="2" maxlength="300" placeholder="e.g. Embedded systems, Test engineering">${escape(roles.join(', ').slice(0, 300))}</textarea>
       </label>
@@ -159,7 +209,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         </label>
       </div>
       <div class="form-actions"><button type="submit" class="button primary">Find matching jobs</button>
-        <button type="button" class="button text-button" data-action="dismiss-recommendation-setup">Close</button></div>
+        ${firstSearch ? '<button type="button" class="button text-button" data-view="profile">Edit my CV instead</button>' : '<button type="button" class="button text-button" data-action="dismiss-recommendation-setup">Close</button>'}</div>
     </form>`;
   }
 
@@ -650,7 +700,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           <p class="muted">Edits stay in this job’s draft. Your master CV stays unchanged.</p>
           <label class="field">CV draft<textarea name="application" rows="10" placeholder="Paste or write a CV for this job.">${escape(job.application)}</textarea></label>
           <div class="form-actions"><button type="button" class="button secondary" data-action="ask-impact">Improve bullet impact</button><small class="muted">Tap a line in the draft to edit another achievement.</small></div>
-          <details><summary>See a worked example</summary><p class="paragraph"><strong>Requirement</strong> Build reliable SQL models.<br><strong>Experience</strong> Used SQL models and data checks to automate weekly sales reporting. Reconciliation went from two hours to 30 minutes.<br><strong>CV bullet</strong> Built SQL models and data checks for weekly sales reports, cutting reconciliation from two hours to 30 minutes.</p></details>
+          <details><summary>See a worked example</summary><p class="paragraph"><strong>Requirement</strong> Experience with SQL modelling.<br><strong>Original CV</strong> Built SQL data models and dashboards.<br><strong>The candidate added</strong> “Four operations teams used them to review weekly performance.”<br><strong>CV bullet</strong> Built SQL data models and dashboards used by four operations teams to review weekly performance.</p></details>
           <p class="muted" id="claim-status" role="status">${claimStatus(job)}</p>
           <label class="practice-check"><input type="checkbox" name="claimChecked" aria-describedby="claim-status"${job.claimChecked === true ? ' checked' : ''}> I can back up every claim.</label>
           <div class="form-actions"><button type="button" class="button secondary" data-action="copy">Copy draft</button></div>
