@@ -4,12 +4,17 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { collect, disclosure, feeds, normalize } from '../src/domain/feeds.mjs';
+import { collect, disclosure, feeds, normalize, entryPoint } from '../src/domain/feeds.mjs';
 import { findDuplicate, salaryLabel } from '../src/domain/matchmappe.mjs';
 import { refresh, replay } from '../src/server/ingestion.mjs';
 import { openStore, snapshots, cadence } from '../src/server/store.mjs';
-import { liveRows } from '../src/web/session.mjs';
+import { liveRows, filteredLiveRows } from '../src/web/session.mjs';
 import { retainSnapshot } from '../src/web/live.mjs';
+import { metrics } from '../src/server/scheduler.mjs';
+import { groupFor, retryTime } from '../src/server/limits.mjs';
+import { filterLiveJobs } from '../src/domain/listings.mjs';
+
+import { combineMarkets, germanBoards } from '../src/server/markets.mjs';
 
 const gh = feeds[0], smart = feeds[3];
 const row = { id: 1, title: 'Analyst', location: { name: 'Berlin' }, absolute_url: 'https://example.org/1',
@@ -20,6 +25,133 @@ const posting = { id: '123', name: row.title, location: { city: 'Berlin', countr
 const xml = '<workzag-jobs><position><id>1</id><name>Analyst</name><office>Berlin</office><schedule>full-time</schedule><jobDescriptions><jobDescription><value><![CDATA[Fluent English.]]></value></jobDescription></jobDescriptions></position></workzag-jobs>';
 const page = (totalFound = 1) => Response.json({ content: [posting], totalFound });
 const options = request => ({ force: true, request });
+
+test('Germany pilot indexes German summaries without detail fan-out and rejects incomplete markets', async t => {
+  const feed = germanBoards.find(f=>f.ats==='SmartRecruiters');
+  const db = openStore(':memory:',[feed]);
+  t.after(()=>db.close());
+  const item = {id:'123',name:'Verkäufer (m/w/d)',company:{identifier:feed.board},
+    location:{city:'Hamburg',country:'de'},typeOfEmployment:{label:'Part-time'},language:{code:'de'}};
+  const result = await refresh(db,feed,options(url=>{
+    assert.equal(new URL(url).search,'?country=de&limit=100&offset=0');
+    return Response.json({totalFound:1,content:[item]});
+  }));
+  assert.equal(result.requests,1);
+  const [job] = snapshots(db)[0].jobs;
+  assert.equal(job.location,'Hamburg, Germany');
+  assert.equal(job.employment,'Part-time');
+  assert.equal(job.posting,'');
+  assert.equal(job.summaryOnly,true);
+  assert.deepEqual(filterLiveJobs([job],{withDescription:true}),[]);
+  assert.deepEqual(filteredLiveRows({liveCache:{feed:{jobs:[job]}},recommendation:{roles:['Verkäufer']}},{}),[]);
+  assert.equal(job.applicationRoute,'Unverified');
+  assert.equal(job.url,'https://jobs.smartrecruiters.com/'+feed.board+'/123');
+  assert.deepEqual((await replay(db,result.id,undefined,[feed]))[0].job,job);
+  for (const bad of [{...item,location:{country:'at'}},{...item,company:{identifier:'other'}},{...item,active:false}]) {
+    const failed = await refresh(db,feed,options(()=>Response.json({totalFound:1,content:[bad]})));
+    assert.equal(failed.status,'failed');
+    assert.ok(snapshots(db)[0].stale);
+    assert.deepEqual(snapshots(db)[0].jobs,[job]);
+  }
+});
+
+test('Germany index is isolated and does not infer a German location from global remote ads', async () => {
+  assert.equal(new Set(germanBoards.map(f=>f.key)).size,germanBoards.length);
+  assert.ok(germanBoards.every(f=>!feeds.some(existing=>f.key===existing.key)));
+  const board = germanBoards.find(f=>f.ats==='Greenhouse');
+  const rows = ['Munich','Remote, Germany','Berlin, CT','Remote EMEA','Hamburg, NY'].map((name,i)=>({
+    ...row,location:{name},id:i+1,absolute_url:'https://example.org/'+i,
+  }));
+  const records = await collect(board,async()=>JSON.stringify({jobs:rows,meta:{total:rows.length}}),null,new Date().toISOString());
+  assert.deepEqual(records.map(r=>r.job.location),['Munich','Remote, Germany']);
+});
+
+test('Germany pilot retains the Personio locale and keeps distinct jobs with identical titles', async () => {
+  const feed = germanBoards.find(f => f.ats === 'Personio' && f.locale === 'de');
+  assert.equal(new URL(entryPoint(feed)).searchParams.get('language'), 'de');
+  const role = { name:'Verkäufer', offices:['Store Berlin Mitte'], sections:[{name:'Dein Profil',value:'Freude am Verkauf'}] };
+  const roles = [role,role,{...role,name:'Initiativbewerbung'},{...role,offices:['Berlin, CT']},{...role,offices:['Remote EMEA']}];
+  const rows = await collect(feed,async()=>xml,()=>roles.map((item,id)=>({...item,id:id+1})),new Date().toISOString());
+  const jobs = rows.map(r=>r.job).filter(Boolean);
+  assert.equal(jobs.length,2);
+  assert.notEqual(jobs[0].feedId,jobs[1].feedId);
+  assert.equal(jobs[0].mustHaves,'Freude am Verkauf');
+  assert.ok(jobs.every(job=>job.url.endsWith('?language=de')));
+  assert.deepEqual(filterLiveJobs(jobs,{withDescription:true}),jobs);
+});
+
+test('shared API serializes slow bodies while an unrelated provider progresses', async t => {
+  const db = database(t);
+  const starts = [];
+  let release = () => {};
+  const body = new Promise(done => { release = () => done(undefined); });
+  const first = refresh(db, gh, options(() => {
+    starts.push(Date.now());
+    const response = board();
+    const read = response.arrayBuffer.bind(response);
+    response.arrayBuffer = async () => { await body; return read(); };
+    return response;
+  }));
+  const second = refresh(db, feeds[1], options(() => {
+    starts.push(Date.now());
+    return board();
+  }));
+  const other = await refresh(db, feeds[7], options(() => new Response(xml)));
+  assert.equal(other.status, 'complete');
+  await new Promise(done => setTimeout(done, 1050));
+  assert.equal(starts.length, 1);
+  release();
+  assert.equal((await first).status, 'complete');
+  assert.equal((await second).status, 'complete');
+  assert.ok(starts[1] - starts[0] >= 1000);
+  assert.equal(groupFor(entryPoint(feeds[7])), groupFor(entryPoint(feeds[8])));
+});
+
+test('provider Retry-After survives reopen and applies to siblings, including forced runs', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'shared-'));
+  const path = join(dir,'test.sqlite');
+  const db = openStore(path);
+  const until = Math.ceil(Date.now()/1000)*1000 + 60000;
+  try {
+    await refresh(db, gh, options(() => new Response('', {status:503,headers:{'Retry-After':new Date(until).toUTCString()}})));
+    assert.equal(metrics(db).sources.find(r => r.key===gh.key).throttled,1);
+  } finally { db.close(); }
+  const reopened = database(t,path);
+  t.after(() => rmSync(dir, {recursive:true,force:true}));
+  assert.equal(await refresh(reopened, feeds[1], options(() => board())), undefined);
+  assert.equal(reopened.prepare('SELECT untilMs FROM cooldown WHERE source=?').get(groupFor(entryPoint(gh))).untilMs,until);
+  assert.equal((await refresh(reopened, feeds[7], options(() => new Response(xml)))).status,'complete');
+  for (const attempt of [1,2,3]) {
+    const delay = retryTime(null,0,attempt);
+    assert.ok(delay >= 1000 * 2 ** (attempt-1) && delay < 1500 * 2 ** (attempt-1));
+  }
+});
+
+test('denial and challenge pause only the affected board and partial responses preserve snapshots', async t => {
+  const db = database(t);
+  await refresh(db,gh,options(() => board()));
+  const initial = snapshots(db).find(s=>s.key===gh.key);
+  for (const request of [
+    () => new Response('{}',{status:206}),
+    () => Response.json({jobs:[],meta:{total:0}},{headers:{'Content-Range':'bytes 0-3/50'}}),
+    () => new Response('<html><title>Verify you are human</title></html>'),
+    () => new Response('',{status:403}),
+  ]) {
+    const run = await refresh(db,gh,options(request));
+    assert.equal(run.status,'failed');
+    assert.equal(run.requests,1);
+    const stale = snapshots(db).find(s=>s.key===gh.key);
+    assert.ok(stale.stale);
+    assert.deepEqual(stale.jobs,initial.jobs);
+    assert.equal(db.prepare('SELECT closed FROM vacancies').get().closed,null);
+    if (run.error.startsWith('Review required')) {
+      assert.equal(await refresh(db,gh,options(() => board())),undefined);
+      assert.ok(metrics(db).sources.find(s=>s.key===gh.key).reviewRequired);
+      db.exec('DELETE FROM review');
+    }
+  }
+  assert.equal((await refresh(db,feeds[1],options(() => board()))).status,'complete');
+});
 function database(t, path = ':memory:') {
   const db = openStore(path);
   db.exec('UPDATE sources SET spacing=0');
@@ -168,4 +300,24 @@ test('Greenhouse vacancies with missing schedules remain discoverable without as
   const data=await collect(gh,async()=>JSON.stringify({jobs:[{...row,content:'Fluent English.'}],meta:{total:1}}),null,new Date().toISOString());
   assert.equal(data[0].job.employment,'Unspecified');
   assert.equal(data[0].evidence.fields.employment,'unknown');
+});
+
+test('nationwide publication keeps the original detail and removes overlapping board URLs', () => {
+  const local = { url: 'https://example.org/1', posting: 'Retail duties' };
+  const duplicate = { ...local, posting: '', summaryOnly: true };
+  const second = { ...duplicate, url: 'https://example.org/2' };
+  const feed = germanBoards[0];
+  const entries = [{ key: feed.key, jobs: [duplicate,second] },{ key: 'original', jobs: [local] }];
+  const merged = combineMarkets(entries, new Map([[feed.key, feed]]));
+  assert.equal(merged[0].company, feed.company);
+  assert.deepEqual(merged[0].jobs, [second]);
+  assert.deepEqual(merged[1].jobs, [local]);
+});
+
+test('rolled-back inventory is hidden while the database retains the nationwide snapshot', t => {
+  const db = openStore(':memory:',[gh,...germanBoards]);
+  t.after(()=>db.close());
+  assert.equal(snapshots(db).length, germanBoards.length + 1);
+  assert.deepEqual(snapshots(db,false).map(entry => entry.key), [gh.key]);
+  assert.equal(new Set(germanBoards.map(feed => feed.key)).size, germanBoards.length);
 });

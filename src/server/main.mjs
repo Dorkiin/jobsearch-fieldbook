@@ -4,6 +4,8 @@ import { gateway } from './managed.mjs';
 import { readers } from './readers.mjs';
 import { existsSync } from 'node:fs';
 import { openStore, snapshots } from './store.mjs';
+import { combineMarkets, expanded, registry, indexPilot } from './markets.mjs';
+import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
@@ -16,10 +18,10 @@ let store;
 if (shared) {
   const path = process.env.FIELDBOOK_DB;
   if (!path || !isAbsolute(path)) throw Error('Set an absolute FIELDBOOK_DB on persistent storage');
-  store = openStore(path);
+  store = openStore(path, registry);
   const lock = ownSchedule(store, path);
   process.on('exit', () => lock.close());
-  schedule(store, 'watch').catch(error => {
+  schedule(store, 'watch', registry).catch(error => {
     console.error(error);
     process.exit(1);
   });
@@ -79,8 +81,22 @@ const localModel = process.env.FIELDBOOK_LOCAL_MODEL;
 const pilot=gateway(process.env);
 const tailoring=pilot && host==='127.0.0.1' && process.env.FIELDBOOK_TAILOR==='1';
 const managedIndex=new URL('../web/pilot-index.json',import.meta.url);
+// One compressed generation for all readers. Invalidate on a publication or source error.
+const markets = new Map(registry.map(source => [source.key, source]));
+let cachedIndex;
+function countryIndex(db) {
+  const now = Date.now();
+  const revision = db.prepare('SELECT total_changes() AS changes').get().changes;
+  if (cachedIndex?.revision === revision && now < cachedIndex.expires) return cachedIndex.body;
+  const entries = snapshots(db).filter(entry => markets.has(entry.key));
+  const body = gzipSync(JSON.stringify(combineMarkets(entries, markets)), { level: 1 });
+  cachedIndex = { revision, expires: now + 30000, body };
+  return body;
+}
+
 const server = createServer(async (request, response) => {
-  const path = new URL(request.url, 'http://localhost').pathname;
+  const url = new URL(request.url, 'http://localhost');
+  const path = url.pathname;
   if (diagnostics && path === '/api/import-counts') return diagnostics(request, response);
   if (pilot && (path==='/api/pilot/structure' || path==='/api/pilot/tailor')) return pilot(request,response);
   if (path==='/pilot-index.json' && request.method==='GET') {
@@ -93,7 +109,11 @@ const server = createServer(async (request, response) => {
   if (path === '/api/cv-assist' && localModel) return assist(request, response, localModel);
   if (shared && (path === '/healthz' || path === '/api/metrics') && request.method === 'GET') {
     try {
-      const body = path === '/healthz' ? store.prepare('SELECT count(*) AS boards FROM sources').get() : metrics(store);
+      const body = path === '/healthz' ? { boards: registry.length } : metrics(store);
+      if (path === '/api/metrics') {
+        body.sources = body.sources.filter(row => markets.has(row.key) &&
+          (url.searchParams.get('market') === 'de' || !row.key.startsWith('de-')));
+      }
       response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
     } catch {
       response.writeHead(503).end();
@@ -103,8 +123,15 @@ const server = createServer(async (request, response) => {
   if (path === '/api/listings' && ['GET', 'HEAD'].includes(request.method)) {
     if (!process.env.FIELDBOOK_DB && !existsSync('fieldbook.sqlite')) return response.writeHead(404).end();
     try {
-      store ??= openStore();
-      const body = JSON.stringify(snapshots(store));
+      store ??= openStore(undefined, registry);
+      // Older clients and the original source validation retain their original scope.
+      const extended = expanded && url.searchParams.get('market') === 'de';
+      const body = extended ? countryIndex(store)
+        : JSON.stringify(snapshots(store, indexPilot).filter(entry => markets.has(entry.key)));
+      if (extended) {
+        response.setHeader('Content-Encoding', 'gzip');
+        response.setHeader('Content-Length', body.length);
+      }
       if (shared && sites.includes(request.headers.origin)) {
         response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
         response.setHeader('Vary', 'Origin');
@@ -127,6 +154,11 @@ const server = createServer(async (request, response) => {
     if (path==='/' && tailoring) body=Buffer.from(body.toString().replace('<head>','<head><meta name="local-tailoring" content="enabled">'));
     if (path==='/' && pilot && !shared) body=Buffer.from(body.toString().replace('<head>','<head><meta name="managed-cv" content="enabled">'));
     if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
+    if (file[0] === '../web/index.html' && indexPilot) {
+      const boards = registry.map(({key,company,ats}) => ({key,company,ats}));
+      const content = encodeURIComponent(JSON.stringify(boards));
+      body = Buffer.from(body.toString().replace('<head>', '<head><meta name="de-index" content="'+content+'">'));
+    }
     if (path === '/' && (shared || process.env.FIELDBOOK_DB || existsSync('fieldbook.sqlite'))) {
       body = Buffer.from(body.toString().replace('<head>', '<head><meta name="fieldbook-shared" content="1">'));
     }

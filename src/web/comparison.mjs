@@ -6,7 +6,7 @@ import { languageLabels } from '../domain/listings.mjs';
 // Only send eligible public listings to the ranking worker. No answers travel with them.
 export function candidatePool(jobs,preferences,profile,temporary) {
   const answers={...profile.qualifications,...temporary};
-  return jobs.filter(job=>!job.stale && fitsLocation(job,preferences.location)
+  return jobs.filter(job=>!job.stale && !job.summaryOnly && fitsLocation(job,preferences.location)
     && fitsEmployment(job,preferences.employment) && !outsidePreferences(job,answers)
     && !assess(job,profile,answers,payCheck(job,profile),[]).conflicts.length);
 }
@@ -71,7 +71,7 @@ export function startComparison(jobs,profile,preferences,finish,semantic=false,p
 
 // Keep salary, saved answers and pending questions in sync when switching engines.
 export function trialRows(jobs,comparison,profile,temporary,standard) {
-  const available = new Map(jobs.filter(j=>!j.stale).map(j=>[j.feedId,j]));
+  const available = new Map(jobs.filter(j=>!j.stale && !j.summaryOnly).map(j=>[j.feedId,j]));
   const baseline = new Map(standard.map(j=>[j.feedId,j.recommendation.group]));
   const answers = {...profile.qualifications,...temporary};
   const lines = evidenceText(cvDocument(profile,undefined)).split('\n').map(line=>line.replace(/^[\s•*-]+/,'').trim());

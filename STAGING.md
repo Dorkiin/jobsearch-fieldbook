@@ -13,6 +13,8 @@ Use Node 22.13+ and Chrome. Set `FIELDBOOK_STAGING_URL` to the staging origin wi
 
 ## Respond
 
+Save a report at the start and end of the 24-hour validation and check hourly. Use counter differences for each host and board. Divide throttled requests (429 and 503 with Retry-After) by requests and failed refreshes by completed plus failed refreshes. Report interruptions separately. Empty denominators mean unknown. Investigate sustained rates over 1% and 5% respectively using run logs, review flags, last success and recovery times. Respect holds. Consider permitted feeds or managed retrieval only after 48 hours of continued relevant coverage loss.
+
 - A stale board keeps its last publication. Check source key, last success, attempts, failures, next due and logs. Honor Retry-After. Never clear the database to force a scan.
 - If the service stops, Render restarts the process. The exclusive SQLite scheduler lock is released on exit. On startup the next owner records unfinished runs as interrupted, keeps published rows and respects cooldowns. Compare publication times and counts after restart.
 - For a parser issue, run `node dist/server/worker.mjs replay RUN_ID` in the service shell. Review locally. Replay never publishes. Record actual maintenance in that shell with `node dist/server/worker.mjs maintenance SOURCE MINUTES "reason"`. Missing time stays unknown.

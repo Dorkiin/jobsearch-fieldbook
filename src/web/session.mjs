@@ -44,6 +44,7 @@ export function createSession(liveCache) {
     liveQuery: '',
     includeUnconfirmed: false,
     liveFilters: {},
+    livePage: 0,
     liveSelected: '',
     liveDetailOpen: false,
     filtersOpen: false,
@@ -79,7 +80,7 @@ export function liveRows(ui) {
 
 export function filteredLiveRows(ui, profile = undefined) {
   if (ui.recommendation && profile) {
-    const jobs = liveRows(ui);
+    const jobs = liveRows(ui).filter(job => !job.summaryOnly);
     const standard = rankRecommendations(jobs,profile,ui.recommendation,ui.temporaryChecks);
     if (ui.comparison?.active!=='trial') return standard;
     const rows = trialRows(jobs,ui.comparison,profile,ui.temporaryChecks,standard);

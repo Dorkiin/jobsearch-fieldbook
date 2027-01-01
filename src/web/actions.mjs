@@ -200,8 +200,9 @@ function selectEngine(engine) {
   focusElement('[data-engine][aria-pressed=true]');
 }
 
-function showLiveFilterResults() {
-  const listScroll = root.querySelector('.live-results-list')?.scrollTop ?? 0;
+function showLiveFilterResults(resetPage = false) {
+  if (resetPage) { ui.livePage = 0; ui.liveSelected = ''; }
+  const listScroll = resetPage ? 0 : root.querySelector('.live-results-list')?.scrollTop ?? 0;
   const roles = filteredLiveRows(ui, state.profile);
   root.querySelector('#live-list').innerHTML = views().liveList(roles);
   root.querySelector('#live-status').innerHTML = views().liveStatus(roles.length);
@@ -479,7 +480,7 @@ export async function click(event) {
     ui.shortlistGroup = button.dataset.shortlistGroup;
     ui.liveSelected = '';
     ui.liveDetailOpen = false;
-    showLiveFilterResults();
+    showLiveFilterResults(true);
     return focusElement('[data-shortlist-group][aria-pressed=true]');
   }
   const forget = button.dataset.forgetCheck;
@@ -544,7 +545,7 @@ export async function click(event) {
   }
   if (action === 'clear-recommendations') {
     Object.assign(ui, { recommendation: null, recommendationSetup: false, liveDetailOpen: false, liveSelected: '',
-      liveQuery: '', liveFilters: {}, includeUnconfirmed: false });
+      liveQuery: '', livePage: 0, liveFilters: {}, includeUnconfirmed: false });
     return render('#live-query');
   }
   if (nextView) {
@@ -594,6 +595,14 @@ export async function click(event) {
     openJob(ui, saved.id, tailorJob || startTailoring ? 'application' : resumePanel(saved));
     return renderJob(true);
   }
+  if (button.dataset.livePage !== undefined) {
+    ui.livePage = Number(button.dataset.livePage);
+    ui.liveSelected = '';
+    ui.liveDetailOpen = false;
+    showLiveFilterResults();
+    root.querySelector('.live-results-list').scrollTop = 0;
+    return focusElement('[data-live-option]');
+  }
   if (liveOption || action === 'back-to-live-list') {
     if (liveOption) ui.liveSelected = liveOption;
     ui.liveDetailOpen = Boolean(liveOption);
@@ -607,7 +616,7 @@ export async function click(event) {
     return focusElement(active);
   }
   if (action === 'clear-live-filters') {
-    Object.assign(ui, { liveFilters: {}, includeUnconfirmed: false, liveDetailOpen: false });
+    Object.assign(ui, { livePage: 0, liveFilters: {}, includeUnconfirmed: false, liveDetailOpen: false });
     return render('#live-query');
   }
   if (button.dataset.setStage) {
@@ -1159,7 +1168,7 @@ export function input(event) {
     return;
   }
   if (field.id === 'job-search') { ui.query = field.value; return updateList(); }
-  if (field.id === 'live-query') { ui.liveQuery = field.value; ui.liveDetailOpen = false; return showLiveFilterResults(); }
+  if (field.id === 'live-query') { ui.liveQuery = field.value; ui.liveDetailOpen = false; return showLiveFilterResults(true); }
   const checked = field instanceof HTMLInputElement && field.checked;
   if (field.dataset.cvProfile || field.dataset.cvField || field.dataset.cvStyle) {
     const value = field.type === 'checkbox' ? checked : field.value;
@@ -1268,12 +1277,12 @@ export function change(event) {
     ui.liveFilters = readLiveFilters(field.form);
     ui.includeUnconfirmed = field.form.querySelector('#live-unconfirmed:checked') !== null;
     ui.liveDetailOpen = false;
-    showLiveFilterResults();
+    showLiveFilterResults(true);
   }
   if (field.id === 'saved-search') {
     const saved = state.savedSearches?.find(search => search.id === field.value);
     if (!saved) return;
-    Object.assign(ui, { liveQuery: saved.query, liveFilters: saved.filters, includeUnconfirmed: saved.includeUnconfirmed, liveDetailOpen: false });
+    Object.assign(ui, { livePage: 0, liveQuery: saved.query, liveFilters: saved.filters, includeUnconfirmed: saved.includeUnconfirmed, liveDetailOpen: false });
     render('#saved-search');
     if (document.activeElement instanceof HTMLSelectElement) document.activeElement.value = saved.id;
   }

@@ -109,7 +109,7 @@ async function workday(load) {
 }
 
 export async function collectBoard(source, load, parseXml, observed) {
-  if (!source.nationwide) return collect(source, load, parseXml, observed);
+  if (!source.endpoint) return collect(source, load, parseXml, observed);
   const rows = source.legacyWorkday ? await workday(load)
     : source.ats === 'Workday' ? await nvidia(source, load) : await amazon(source.endpoint, load);
   const records = normalize(source, rows, observed);
