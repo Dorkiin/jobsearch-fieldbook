@@ -97,7 +97,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       </section>` : `<section class="welcome-hero">
         <div class="welcome-copy">
           <h1>Find relevant jobs.<br>Get tailored applications.<br><mark>Stay in control.</mark></h1>
-          <p>Fieldbook helps you apply with less effort, using your experience and preferences. You decide what to automate.</p>
+          <p>Use one CV to find jobs in Germany and tailor each application without starting over. You choose what to keep.</p>
           <div class="form-actions">
             <button class="button primary" data-action="import-cv">Upload your CV ${icon('arrow-right')}</button>
             <button class="button text-button" data-action="paste-cv">Paste CV text</button>
@@ -106,18 +106,18 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         </div>
         <aside class="welcome-example" aria-label="Example of CV tailoring">
           <div class="welcome-paper">
-            <div class="welcome-label">Example application</div>
+            <div class="welcome-label">Fictional example</div>
             <h2>Analytics Engineer</h2>
             <p>Linden Market · Berlin · Hybrid</p>
             <dl>
-              <dt>What the job asks for</dt>
-              <dd>SQL modelling and reporting for business teams</dd>
-              <dt>From your CV</dt>
+              <dt>Original CV</dt>
               <dd>Built SQL data models and dashboards.</dd>
-              <dt>With a detail you add</dt>
+              <dt>The candidate added</dt>
+              <dd>“Four operations teams used them to review weekly performance.”</dd>
+              <dt>Tailored CV</dt>
               <dd>Built SQL data models and dashboards <mark>used by four operations teams to review weekly performance.</mark></dd>
             </dl>
-            <button class="button text-button" data-action="demo">Explore the example ${icon('arrow-right')}</button>
+            <button class="button text-button" data-action="demo">Try the sample draft ${icon('arrow-right')}</button>
           </div>
         </aside>
       </section>
@@ -700,7 +700,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           <p class="muted">Edits stay in this job’s draft. Your master CV stays unchanged.</p>
           <label class="field">CV draft<textarea name="application" rows="10" placeholder="Paste or write a CV for this job.">${escape(job.application)}</textarea></label>
           <div class="form-actions"><button type="button" class="button secondary" data-action="ask-impact">Improve bullet impact</button><small class="muted">Tap a line in the draft to edit another achievement.</small></div>
-          <details><summary>See a worked example</summary><p class="paragraph"><strong>Requirement</strong> Build reliable SQL models.<br><strong>Experience</strong> Used SQL models and data checks to automate weekly sales reporting. Reconciliation went from two hours to 30 minutes.<br><strong>CV bullet</strong> Built SQL models and data checks for weekly sales reports, cutting reconciliation from two hours to 30 minutes.</p></details>
+          <details><summary>See a worked example</summary><p class="paragraph"><strong>Requirement</strong> Experience with SQL modelling.<br><strong>Original CV</strong> Built SQL data models and dashboards.<br><strong>The candidate added</strong> “Four operations teams used them to review weekly performance.”<br><strong>CV bullet</strong> Built SQL data models and dashboards used by four operations teams to review weekly performance.</p></details>
           <p class="muted" id="claim-status" role="status">${claimStatus(job)}</p>
           <label class="practice-check"><input type="checkbox" name="claimChecked" aria-describedby="claim-status"${job.claimChecked === true ? ' checked' : ''}> I can back up every claim.</label>
           <div class="form-actions"><button type="button" class="button secondary" data-action="copy">Copy draft</button></div>

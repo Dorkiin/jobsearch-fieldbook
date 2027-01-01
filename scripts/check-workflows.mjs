@@ -164,8 +164,11 @@ try {
 
   const empty = await browser.newPage();
   await empty.goto(page.url());
-  await empty.getByRole('button',{name:'Explore the example'}).click();
-  await empty.getByRole('heading',{name:'Tailor your CV for Linden Market'}).waitFor();
+  const example = await empty.locator('.welcome-paper dd').allTextContents();
+  assert.match(example[1], /Four operations teams used them to review weekly performance/);
+  await empty.getByRole('button',{name:'Try the sample draft'}).click();
+  assert.equal(await empty.locator('textarea[name=application]').inputValue(), example[2]);
+  await empty.getByRole('heading',{name:'Review your draft'}).waitFor();
   await empty.getByRole('button',{name:'Exit example'}).click();
   await empty.locator('.welcome-hero').waitFor();
   assert.equal(await empty.evaluate(()=>localStorage.getItem('jobsearch-fieldbook.v1.personal')),null);
