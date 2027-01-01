@@ -173,6 +173,17 @@ try {
   await empty.locator('.welcome-hero').waitFor();
   assert.equal(await empty.evaluate(()=>localStorage.getItem('jobsearch-fieldbook.v1.personal')),null);
   await empty.locator('[data-view=jobs]').first().click();
+  const trackerSplit = empty.getByRole('button', { name: 'Split view', exact: true });
+  await trackerSplit.focus();
+  await empty.keyboard.press('Enter');
+  assert.equal(await trackerSplit.getAttribute('aria-pressed'), 'true');
+  assert.ok(await trackerSplit.evaluate(button => button === document.activeElement));
+  const trackerSaved = empty.getByRole('region', {name:'Saved jobs'});
+  const trackerHeading = await trackerSaved.locator('h2').boundingBox();
+  const trackerMessage = await trackerSaved.locator('p').boundingBox();
+  assert.ok(trackerHeading && trackerMessage && trackerHeading.x === trackerMessage.x && trackerMessage.y > trackerHeading.y + trackerHeading.height);
+  await empty.getByRole('button', {name:'Table', exact:true}).click();
+  assert.equal(await trackerSaved.count(), 0);
   await empty.locator('[data-action=demo]').click();
   await empty.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
     profile: { roles: '', achievements: [] }, jobs: [{ id: 'saved', company: 'A', role: 'B', url: 'https://example.com/job' }],

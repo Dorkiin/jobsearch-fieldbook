@@ -46,7 +46,7 @@ export function render(selector = '') {
   checkQuestions();
   if (waiting) {
     dialog.close();
-    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-action=tracker-filters],#tracker-view,#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
+    for (const field of root.querySelectorAll('input,textarea,select,button:not([data-view],[data-job],[data-panel],[data-cv-section],[data-tracker-section],[data-action=tracker-filters],[data-layout],#mobile-sort,[data-action=demo],[data-action=personal],[data-action=back-to-list],[data-action=download-original])')) field.setAttribute('disabled', '');
   }
   if (selector) focusElement(selector);
 }
@@ -576,6 +576,11 @@ export async function click(event) {
     if (button.closest('table')) dialog.querySelector('form').dataset.returnRow = 'true';
     focusElement(dialog.querySelector(`[name="${button.dataset.date}"]`));
     return;
+  }
+  if (button.dataset.layout) {
+    ui.trackerView = button.dataset.layout;
+    ui.mobileDetail = false;
+    return render(`[data-layout="${ui.trackerView}"]`);
   }
   if (nextTrackerSection || sortJob) {
     if (nextTrackerSection) { ui.trackerSection = nextTrackerSection; ui.directoryOpen = false; }
@@ -1150,11 +1155,6 @@ export function input(event) {
 export function change(event) {
   const field = event.target;
   if (!(field instanceof HTMLSelectElement || field instanceof HTMLInputElement)) return;
-  if (field.id === 'tracker-view') {
-    ui.trackerView = field.value;
-    ui.mobileDetail = false;
-    return render('#tracker-view');
-  }
   if (field.id === 'mobile-sort') {
     const [key, order] = field.value.split(':');
     ui.trackerSort = { key, ascending: order === 'true' };
