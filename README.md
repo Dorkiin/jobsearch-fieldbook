@@ -44,3 +44,12 @@ The readers work locally, including offline. Confirming saves the edited CV and 
 With Node.js 22.13 or later, run `npm ci` once, then `npm run dev`. Use **Find jobs → Refresh jobs** to load public employer listings. Run `npm run verify` to lint, type-check, test and build. Run `npm run verify:browser` with Google Chrome installed to test the built app on desktop and phone layouts. For mobile WebKit, run `npx playwright install webkit` once and then `npm run verify:webkit`.
 
 For browser checks, run `node scripts/check-workflows.mjs` after verification. It opens the standalone build in Google Chrome and requires Playwright in the local or parent Node environment.
+
+## Deployment
+
+Use **Matchmappe** for the product, [matchmappe.de](https://matchmappe.de) for public links and [the Matchmappe repository](https://github.com/Dorkiin/matchmappe) for development.
+
+- The production static site uses `MATCHMAPPE_API_ORIGIN` for the HTTPS listings service. Set this before building. It also enables the opt-in semantic assets. Private AI requests still require an invitation and explicit consent.
+- Keep the existing Render value of `MATCHMAPPE_STORAGE_PREFIX` across releases. It identifies browser records and their editing locks. Changing it hides existing workspaces. Fresh installations default to `matchmappe.v1.`. Both build settings are public. Keep secrets out of them.
+- Use **My CV > Local data > Download workspace backup** to move saved work to an empty browser profile. Keep the transfer code separate. Open [the app](https://matchmappe.de/app), choose **Import saved workspace**, check the counts and reload after saving.
+- On an existing worker, preserve the absolute SQLite path and mount. `MATCHMAPPE_PREVIOUS_ENV` can supply the prior variable prefix for the database, host, schedule, import settings and private pilot during transition. Explicit Matchmappe settings take precedence. Set `MATCHMAPPE_DE_PUBLISH=1` on the Germany worker.

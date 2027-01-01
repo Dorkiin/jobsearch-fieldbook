@@ -30,12 +30,12 @@ async function main() {
   const [snapshot,manifest,dest]=process.argv.slice(2);
   const bytes=await readFile(manifest);
   const env=process.env;
-  if(createHash('sha256').update(bytes).digest('hex')!==env.FIELDBOOK_APPROVED_SHA256)throw Error('Review public manifest first');
+  if(createHash('sha256').update(bytes).digest('hex')!==env.MATCHMAPPE_APPROVED_SHA256)throw Error('Review public manifest first');
   const boards=JSON.parse(await readFile(snapshot,'utf8'));
   const old=await readFile(dest,'utf8').then(JSON.parse).catch(e=>{if(e.code!=='ENOENT')throw e;});
   const result=await publish(boards,JSON.parse(bytes.toString()),old,async input=>{
-    if(env.FIELDBOOK_AI_REVIEW!=='approved'||!env.MISTRAL_API_KEY||!env.FIELDBOOK_AI_LEDGER||
-      !budget(env.FIELDBOOK_AI_LEDGER)(Date.now()))throw Error('Disabled or limited');
+    if(env.MATCHMAPPE_AI_REVIEW!=='approved'||!env.MISTRAL_API_KEY||!env.MATCHMAPPE_AI_LEDGER||
+      !budget(env.MATCHMAPPE_AI_LEDGER)(Date.now()))throw Error('Disabled or limited');
     const res=await fetch('https://api.eu.mistral.ai/v1/embeddings',{method:'POST',redirect:'error',
       signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.MISTRAL_API_KEY},
       body:JSON.stringify({input,model:embedVersion})});

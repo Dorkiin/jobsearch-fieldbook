@@ -1,6 +1,6 @@
 // The build maps these local modules into the standalone HTML as well.
 let modules = {};
-const reader = name => import(modules['fieldbook-reader-' + name + '.mjs'] || './readers/' + name + '.mjs');
+const reader = name => import(modules['matchmappe-reader-' + name + '.mjs'] || './readers/' + name + '.mjs');
 
 // PDF bullets may be drawn shapes. Keep physical lines for comparison and
 // suggest continuations only where a full line flows into a nearby baseline.
@@ -151,7 +151,7 @@ if (typeof document === 'undefined') {
       if (result.parts) return globalThis.postMessage({office:result});
       validateText(result);
       globalThis.postMessage({text:result.text});
-      const {mapCv} = await import(modules['fieldbook-parser'] || '../domain/import-cv.mjs');
+      const {mapCv} = await import(modules['matchmappe-parser'] || '../domain/import-cv.mjs');
       const draft = mapCv(result.text, () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-'), result.wraps);
       globalThis.postMessage({draft, warning:result.warning});
     } catch (e) { globalThis.postMessage({error:e.message, code:e.cause}); }
@@ -176,7 +176,7 @@ export function parseImport(input, signal, onText) {
     worker.onerror = () => finish(null,'Reader unavailable. Paste your CV below.', 'reader_crash');
     const imports = document.querySelector('script[type=importmap]');
     const embedded = imports ? JSON.parse(imports.textContent).imports : {};
-    const modules = Object.fromEntries(Object.entries(embedded).filter(([k])=>k==='fieldbook-parser'||k.startsWith('fieldbook-reader-')));
+    const modules = Object.fromEntries(Object.entries(embedded).filter(([k])=>k==='matchmappe-parser'||k.startsWith('matchmappe-reader-')));
     worker.onmessage = ({data}) => {
       if (data.office) {
         try {

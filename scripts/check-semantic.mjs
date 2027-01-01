@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 const entries=JSON.parse(await readFile(process.argv[2],'utf8'));
 const server=spawn(process.execPath,['dist/server/main.mjs'],{
-  env:{...process.env,PORT:'0',FIELDBOOK_DB:'',FIELDBOOK_SCHEDULE:'0',FIELDBOOK_HOST:'127.0.0.1'}
+  env:{...process.env,PORT:'0',MATCHMAPPE_DB:'',MATCHMAPPE_SCHEDULE:'0',MATCHMAPPE_HOST:'127.0.0.1'}
 });
 try {
   const base=String((await once(server.stdout,'data'))[0]).trim().split(' ').pop();

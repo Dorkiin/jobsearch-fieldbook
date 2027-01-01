@@ -38,10 +38,10 @@ async function publicEncoder(encode) {
   const bundled=await asset('public.json').then(r=>r.json()).catch(()=>({}));
   let cache;
   try {
-    cache=await caches.open('fieldbook-e5-761b726');
+    cache=await caches.open('matchmappe-e5-761b726');
     if ((await cache.keys()).length>1500) {
-      await caches.delete('fieldbook-e5-761b726');
-      cache=await caches.open('fieldbook-e5-761b726');
+      await caches.delete('matchmappe-e5-761b726');
+      cache=await caches.open('matchmappe-e5-761b726');
     }
   } catch { cache=null; }
   return async text=>{

@@ -17,9 +17,9 @@ try {
       if (location.protocol !== 'https:') return;
       const job = { company: 'Example', role: 'Senior Analytics Engineer, Business Intelligence and Self-Service Reporting', feedId: 'example',
         languageEvidence: 'confirmed', url: 'https://example.com/job', employment: 'Full-time' };
-      localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ example: { jobs: [job], checkedAt: new Date() } }));
+      localStorage.setItem('matchmappe.v1.live-feeds', JSON.stringify({ example: { jobs: [job], checkedAt: new Date() } }));
     });
-    await page.goto('https://fieldbook.test/');
+    await page.goto('https://matchmappe.test/');
     async function check(screen) {
       const layout = await page.evaluate(() => {
         const content = document.querySelector('dialog[open]') ?? document.documentElement;

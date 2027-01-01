@@ -4,7 +4,7 @@ Use one Render service and one disk. Node runs HTTP and the scheduler in the sam
 
 ## Verify
 
-Use Node 22.13+ and Chrome. Set `FIELDBOOK_STAGING_URL` to the staging origin without a trailing slash. On Windows with Node 22.23 and an enterprise trust store set `NODE_OPTIONS=--use-system-ca`.
+Use Node 22.13+ and Chrome. Set `MATCHMAPPE_STAGING_URL` to the staging origin without a trailing slash. On Windows with Node 22.23 and an enterprise trust store set `NODE_OPTIONS=--use-system-ca`.
 
 1. Run `npm ci` and `npm run verify`. Run `npm run verify:browser` and `npm run verify:webkit` for local browser regression checks.
 2. Run `node scripts/staging-report.mjs > baseline.json` outside version control. Check for nine sources, no issues and a publication for each board.

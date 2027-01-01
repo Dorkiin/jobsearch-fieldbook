@@ -2,7 +2,6 @@ import { canReceiveCopy, inspectCopy, installCopy, savedCopy } from './workspace
 import { confirmDecision } from './decision-dialog.mjs';
 
 const destination = 'https://matchmappe.de';
-const sources = ['https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'];
 const encoder = new TextEncoder();
 const header = encoder.encode('Matchmappe/personal/v1\n');
 const maxBytes = 12 * 1024 * 1024;
@@ -35,16 +34,17 @@ export async function openCopy(file, code) {
 }
 
 export function transferButton(origin, welcome = false) {
-  if (origin === destination) return '<button type="button" class="button secondary" data-action="restore-copy">Import saved workspace</button>';
-  if (!welcome && sources.includes(origin)) return '<button type="button" class="button secondary" data-action="make-copy">Copy workspace to matchmappe.de</button>';
-  return '';
+  if (origin !== destination) return '';
+  const restore = '<button type="button" class="button secondary" data-action="restore-copy">Import saved workspace</button>';
+  if (welcome) return restore;
+  return restore + '<button type="button" class="button secondary" data-action="make-copy">Download workspace backup</button>';
 }
 
 export function transferDialog(exporting) {
-  if (exporting ? !sources.includes(location.origin) : location.origin !== destination) return;
+  if (location.origin !== destination) return;
   const dialog = document.createElement('dialog');
   dialog.className = 'decision-dialog';
-  const title = exporting ? 'Copy workspace to matchmappe.de' : 'Import saved workspace';
+  const title = exporting ? 'Download workspace backup' : 'Import saved workspace';
   dialog.setAttribute('aria-label',title);
   dialog.innerHTML = `<header class="dialog-header"><h2>${title}</h2></header>
     <div class="dialog-body">
@@ -53,7 +53,7 @@ export function transferDialog(exporting) {
         <section hidden>
           <p>Download the file and save this code separately before closing. Anyone with both can open your data.</p>
           <label class="field">Transfer code<input readonly spellcheck="false" autocomplete="off"></label>
-          <p>Keep this code separate from the file. Open <a href="https://matchmappe.de/" target="_blank" rel="noopener noreferrer">matchmappe.de</a> and choose Import saved workspace. If you lose the code, make a fresh copy here.</p>
+          <p>Keep this code separate from the file. Open <a href="https://matchmappe.de/app" target="_blank" rel="noopener noreferrer">matchmappe.de</a> and choose Import saved workspace. If you lose the code, make a fresh copy here.</p>
           <a class="button primary" download="matchmappe-v1.matchmappe">Download encrypted copy</a>
         </section>` : `<p>Choose your own encrypted Matchmappe file. It opens here in this browser. You can check the contents before saving.</p>
         <label class="field">Workspace file<input type="file" accept=".matchmappe"></label>
@@ -103,7 +103,7 @@ export function transferDialog(exporting) {
       const summary = [
         profile.masterCv || profile.cv ? 'Includes CV data.' : 'No CV.',
         `Tracked jobs: ${jobs.length}. People: ${people.length}. Companies: ${companies.length}. Saved searches: ${savedSearches.length}.`,
-        'This saves the copy as plain text in this browser. The original workspace stays on the old site.'
+        'This saves the copy as plain text in this browser. Your original stays in the source browser.'
       ];
       if (!await confirmDecision('Save this workspace?', summary.join(' '), 'Save workspace') || !dialog.open) return;
       try {

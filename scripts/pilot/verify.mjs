@@ -115,7 +115,7 @@ export async function verify(page, browser, db, capture = null) {
   }
   await button('Close').click();
   await page.reload();
-  const job = await page.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).jobs[0]);
+  const job = await page.evaluate(() => JSON.parse(localStorage.getItem('matchmappe.v1.personal')).jobs[0]);
   assert.equal(job.stage, 'Applied');
   assert.equal(job.submitted, draft);
   assert.equal(job.coverLetter, letter);
@@ -190,7 +190,7 @@ export async function verifyPrivacy(page, second) {
   await dialog.locator('[data-assist]').click();
   await dialog.locator('[data-assist-result=suggested]').waitFor();
   await dialog.locator('[data-cancel]').click();
-  await page.evaluate(()=>localStorage.setItem('jobsearch-fieldbook.v1.personal.backup.test','fictional'));
+  await page.evaluate(()=>localStorage.setItem('matchmappe.v1.personal.backup.test','fictional'));
   await page.getByText('Privacy',{exact:true}).click();
 
   const closed = page.context().waitForEvent('close');

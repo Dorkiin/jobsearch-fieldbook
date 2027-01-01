@@ -20,13 +20,14 @@ const sample = [
   { ...job('stale', 'Embedded Test Engineering Intern', 'Dresden', 'Full-time', 'Internship', 'C++, firmware, Linux'), stale: true },
 ];
 const live = process.argv.includes('--live');
+if (live && !process.env.MATCHMAPPE_API_ORIGIN) throw Error('Set MATCHMAPPE_API_ORIGIN for live listings');
 const entries = live
-  ? await (await fetch('https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings')).json()
+  ? await (await fetch(new URL('/api/listings', process.env.MATCHMAPPE_API_ORIGIN))).json()
   : [{ key: 'amazon-de', checkedAt: new Date().toISOString(), jobs: sample }];
 const browser = await chromium.launch({ channel: 'chrome' });
 const server = spawn(process.execPath, ['main.mjs'], {
   cwd: new URL('../dist/server/', import.meta.url),
-  env: { ...process.env, PORT: '0', FIELDBOOK_DB: '', FIELDBOOK_SCHEDULE: '0' },
+  env: { ...process.env, PORT: '0', MATCHMAPPE_DB: '', MATCHMAPPE_SCHEDULE: '0' },
 });
 try {
   const [line] = await once(server.stdout, 'data');

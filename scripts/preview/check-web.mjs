@@ -10,7 +10,7 @@ import { snapshots } from '../pilot/boards.mjs';
 
 const boards=await snapshots(true);
 const browser=await chromium.launch({channel:'chrome'});
-const server=spawn(process.execPath,['dist/server/main.mjs'],{env:{...process.env,PORT:'0',FIELDBOOK_LOCAL_MODEL:''}});
+const server=spawn(process.execPath,['dist/server/main.mjs'],{env:{...process.env,PORT:'0',MATCHMAPPE_LOCAL_MODEL:''}});
 const [line]=await once(server.stdout,'data');
 const base=String(line).trim().split(' ').at(-1)+'/';
 try {
@@ -109,7 +109,7 @@ try {
     assert.ok(!await modal.getByRole('checkbox').isChecked());
     assert.equal(await status.innerText(),'');
     await modal.getByRole('button',{name:'Close'}).click();
-    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')));
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('matchmappe.v1.personal')));
     assert.ok(saved.jobs.every(j=>j.stage==='Saved'));
     assert.equal(saved.profile.answers.length,6);
     assert.ok(!JSON.stringify(saved).includes('I confirm'));

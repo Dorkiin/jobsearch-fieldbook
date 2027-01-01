@@ -1,3 +1,4 @@
+import './settings.mjs';
 import { startDiagnostics } from './import-diagnostics.mjs';
 import { assist } from './cv-assist.mjs';
 import { gateway } from './managed.mjs';
@@ -12,12 +13,12 @@ import { readFile } from 'node:fs/promises';
 import { metrics, ownSchedule, schedule } from './scheduler.mjs';
 import { isAbsolute } from 'node:path';
 
-const shared = process.env.FIELDBOOK_SCHEDULE === '1';
-const host = process.env.FIELDBOOK_HOST || '127.0.0.1';
+const shared = process.env.MATCHMAPPE_SCHEDULE === '1';
+const host = process.env.MATCHMAPPE_HOST || '127.0.0.1';
 let store;
 if (shared) {
-  const path = process.env.FIELDBOOK_DB;
-  if (!path || !isAbsolute(path)) throw Error('Set an absolute FIELDBOOK_DB on persistent storage');
+  const path = process.env.MATCHMAPPE_DB;
+  if (!path || !isAbsolute(path)) throw Error('Set an absolute MATCHMAPPE_DB on persistent storage');
   store = openStore(path, registry);
   const lock = ownSchedule(store, path);
   process.on('exit', () => lock.close());
@@ -26,9 +27,9 @@ if (shared) {
     process.exit(1);
   });
 }
-const sites = ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'];
-const diagnostics = shared && process.env.FIELDBOOK_IMPORT_COUNTS !== 'off'
-  ? startDiagnostics(process.env.FIELDBOOK_DB, ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com']) : null;
+const sites = ['https://matchmappe.de'];
+const diagnostics = shared && process.env.MATCHMAPPE_IMPORT_COUNTS !== 'off'
+  ? startDiagnostics(process.env.MATCHMAPPE_DB, sites) : null;
 const files = new Map([
   ['/domain/diagnostics.mjs', ['../domain/diagnostics.mjs', 'text/javascript']],
   ['/domain/pilot.mjs',['../domain/pilot.mjs','text/javascript']],
@@ -77,9 +78,9 @@ for (const name of [
 
 const feedOrigins = 'https://closed.jobs.personio.de https://boards-api.greenhouse.io https://api.smartrecruiters.com https://light-art-space-ggmbh.jobs.personio.de https://1komma5grad.jobs.personio.de';
 
-const localModel = process.env.FIELDBOOK_LOCAL_MODEL;
+const localModel = process.env.MATCHMAPPE_LOCAL_MODEL;
 const pilot=gateway(process.env);
-const tailoring=pilot && host==='127.0.0.1' && process.env.FIELDBOOK_TAILOR==='1';
+const tailoring=pilot && host==='127.0.0.1' && process.env.MATCHMAPPE_TAILOR==='1';
 const managedIndex=new URL('../web/pilot-index.json',import.meta.url);
 // One compressed generation for all readers. Invalidate on a publication or source error.
 const markets = new Map(registry.map(source => [source.key, source]));
@@ -121,7 +122,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   if (path === '/api/listings' && ['GET', 'HEAD'].includes(request.method)) {
-    if (!process.env.FIELDBOOK_DB && !existsSync('fieldbook.sqlite')) return response.writeHead(404).end();
+    if (!process.env.MATCHMAPPE_DB && !existsSync('matchmappe.sqlite')) return response.writeHead(404).end();
     try {
       store ??= openStore(undefined, registry);
       // Older clients and the original source validation retain their original scope.
@@ -159,8 +160,8 @@ const server = createServer(async (request, response) => {
       const content = encodeURIComponent(JSON.stringify(boards));
       body = Buffer.from(body.toString().replace('<head>', '<head><meta name="de-index" content="'+content+'">'));
     }
-    if (path === '/' && (shared || process.env.FIELDBOOK_DB || existsSync('fieldbook.sqlite'))) {
-      body = Buffer.from(body.toString().replace('<head>', '<head><meta name="fieldbook-shared" content="1">'));
+    if (path === '/' && (shared || process.env.MATCHMAPPE_DB || existsSync('matchmappe.sqlite'))) {
+      body = Buffer.from(body.toString().replace('<head>', '<head><meta name="matchmappe-shared" content="1">'));
     }
     response.writeHead(200, {
       'Content-Type': path.startsWith('/e5-')?file[1]:`${file[1]}; charset=utf-8`,
