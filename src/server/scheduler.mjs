@@ -1,3 +1,5 @@
+import { backfill } from './descriptions.mjs';
+import { expanded } from './markets.mjs';
 import { statSync, statfsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -42,6 +44,8 @@ function roomForExpansion(db) {
 
 export async function schedule(db, command, selected = feeds) {
   const verified = new Set();
+  const backfillOn = process.env.FIELDBOOK_DE_BACKFILL ?? (expanded && command === 'watch' ? '1' : '0');
+  const enrich = backfillOn === '1' && selected.some(feed => feed.key.startsWith('de-') && feed.ats === 'SmartRecruiters');
   do {
     const queuedAt = Date.now();
     const groups = new Map();
@@ -68,7 +72,13 @@ export async function schedule(db, command, selected = feeds) {
         if (result.error && command !== 'watch') process.exitCode = 1;
       }
     }
-    await Promise.all(Array.from(groups.values(), consume));
+    const queues = Array.from(groups.values(), consume);
+    if (!lowDisk && enrich) {
+      queues.push(backfill(db,selected).then(result => {
+        if (result.attempted) console.log(JSON.stringify({ descriptions:result }));
+      }));
+    }
+    await Promise.all(queues);
     if (command === 'watch') await sleep(30000);
   } while (command === 'watch');
 }
@@ -81,7 +91,11 @@ export function metrics(db) {
   )
   SELECT key, min(r.started) firstAttempt, s.success lastSuccess, s.due nextDue,
     ?-s.success ageMs, s.freshness targetMs, s.failedSince, s.running,
-    count(r.id) attempts, sum(r.status='complete') completed, sum(r.status='failed') failed,
+    count(r.id) FILTER (WHERE r.status<>'detail') attempts,
+    count(r.id) FILTER (WHERE r.status='detail') detailsAttempted,
+    count(r.id) FILTER (WHERE r.status='detail' AND r.relevant=1) detailsSaved,
+    count(r.id) FILTER (WHERE r.status='detail' AND r.error IS NOT NULL) detailsFailed,
+    sum(r.status='complete') completed, sum(r.status='failed') failed,
     sum(r.status='interrupted') interrupted, max(o.gap) maxSuccessGapMs,
     p.vacancies canonical, p.confirmed,
     (SELECT count(*) FROM vacancies v WHERE v.source=s.key AND v.closed IS NULL

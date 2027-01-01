@@ -1,4 +1,5 @@
-import { collect, normalize } from '../domain/feeds.mjs';
+import { descriptionScope } from './description-scope.mjs';
+import { collect, normalize, germanLocation, entryPoint } from '../domain/feeds.mjs';
 import { plainText } from '../domain/listings.mjs';
 
 // A requisition can list several German sites. Keep all sites on one application.
@@ -108,7 +109,61 @@ async function workday(load) {
   return rows;
 }
 
+function germanSite(site) {
+  const address = site.address?.postalAddress;
+  const country = address?.addressCountry?.trim();
+  if (country ? !/^(?:DE|DEU|Germany|Deutschland)$/i.test(country) : !germanLocation(site.location,false)) return '';
+  const label = site.location?.trim() || address?.addressLocality;
+  return label && germanLocation(label,false) ? label : [label, 'Germany'].filter(Boolean).join(', ');
+}
+
+async function ashby(source, load, observed) {
+  const partition = entryPoint(source);
+  const { jobs } = JSON.parse(await load(partition));
+  if (!Array.isArray(jobs)) throw Error('Incomplete Ashby board');
+  const ids = new Set();
+  const rows = [];
+  for (const job of jobs) {
+    if (!job.id || ids.has(job.id) || typeof job.isListed !== 'boolean') throw Error('Invalid Ashby listing');
+    ids.add(job.id);
+    if (!job.isListed) continue;
+    const offices = [job, ...(job.secondaryLocations ?? [])].map(site =>
+      source.officesDE?.has(site.location) && !site.address?.postalAddress?.addressCountry
+        ? site.location : germanSite(site)).filter(Boolean);
+    if (!offices.length) continue;
+    const url = new URL(job.jobUrl);
+    const [,board,id,...tail] = url.pathname.split('/');
+    if (url.origin !== 'https://jobs.ashbyhq.com' || url.username || url.password ||
+        board?.toLowerCase() !== source.board.toLowerCase() || id !== job.id || tail.length)
+      throw Error('Unexpected Ashby posting URL');
+    const description = job.descriptionPlain?.trim() || plainText(job.descriptionHtml);
+    rows.push({ req: job.id, title: job.title, partition, url: url.href, description,
+      location: places(offices), published: job.publishedAt,
+      schedule: job.employmentType?.replace(/([a-z])([A-Z])/g,'$1-$2'),
+      intern: job.employmentType === 'Intern', arrangement: ({Remote:'Remote from Germany', Hybrid:'Hybrid', OnSite:'On-site'})[job.workplaceType] });
+  }
+  return normalize(source, rows, observed);
+}
+
+async function focusedBoard(source, load, parseXml, observed) {
+  const records = source.ats === 'Ashby' ? await ashby(source, load, observed) : await collect(source, load, parseXml, observed);
+  return records.filter(({ job }) => job && descriptionScope(job) &&
+    !/\b(?:talent (?:community|network)|speculative application|future opportunities|talentpool|express interest)\b/i.test(job.role))
+    .map(record => {
+      if (!usableText(record.job.posting)) {
+        record.job.summaryOnly = true;
+        record.evidence.fields.summaryOnly = 'derived';
+      }
+      return record;
+    });
+}
+
+export function usableText(text) {
+  return (text ?? '').replace(/\s+/gu, ' ').trim().length >= 600;
+}
+
 export async function collectBoard(source, load, parseXml, observed) {
+  if (source.focused) return focusedBoard(source, load, parseXml, observed);
   if (!source.endpoint) return collect(source, load, parseXml, observed);
   const rows = source.legacyWorkday ? await workday(load)
     : source.ats === 'Workday' ? await nvidia(source, load) : await amazon(source.endpoint, load);

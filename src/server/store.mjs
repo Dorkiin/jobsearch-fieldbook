@@ -30,6 +30,8 @@ export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite',
       id TEXT PRIMARY KEY, source TEXT, firstSeen INTEGER, lastSeen INTEGER, closed INTEGER,
       run INTEGER, fingerprint TEXT, data TEXT);
     CREATE INDEX IF NOT EXISTS active ON vacancies(source,closed);
+    CREATE TABLE IF NOT EXISTS descriptions(
+      id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, run INTEGER, retry INTEGER, patch TEXT);
     CREATE TABLE IF NOT EXISTS history(
       run INTEGER, id TEXT, state TEXT, data TEXT, PRIMARY KEY(run,id));`);
   for (const feed of selected) db.prepare(`INSERT INTO sources(key,employer,adapter,endpoint,budget,spacing,freshness)
@@ -114,14 +116,22 @@ const iso = time => time ? new Date(time).toISOString() : null;
 export function snapshots(db, includeGermany = true) {
   // One statement gives all readers the same committed view, even across a publication.
   const entries = new Map();
-  for (const row of db.prepare(`SELECT s.*, json_extract(v.data,'$.job') AS job FROM sources s
+  for (const row of db.prepare(`SELECT s.*, json_extract(v.data,'$.job') AS job, d.patch FROM sources s
     LEFT JOIN vacancies v ON v.source=s.key AND v.closed IS NULL AND json_extract(v.data,'$.job') IS NOT NULL
+    LEFT JOIN descriptions d ON d.id=v.id AND d.fingerprint=v.fingerprint
     WHERE ? OR s.key NOT LIKE 'de-%' ORDER BY s.key,v.id`).iterate(Number(includeGermany))) {
     if (!entries.has(row.key)) entries.set(row.key, {
       key: row.key, checkedAt: iso(row.success), attemptedAt: iso(row.attempt), error: row.error,
       stale: !!row.error || !row.success || Date.now() - row.success >= row.freshness, jobs: [],
     });
-    if (row.job) entries.get(row.key).jobs.push(JSON.parse(row.job));
+    if (row.job) {
+      const job = JSON.parse(row.job);
+      if (row.patch && job.summaryOnly) {
+        Object.assign(job, JSON.parse(row.patch));
+        delete job.summaryOnly;
+      }
+      entries.get(row.key).jobs.push(job);
+    }
   }
   return [...entries.values()];
 }

@@ -28,6 +28,26 @@ Open http://127.0.0.1:4393/app and select Find jobs. In the same environment, re
 
 The default pilot uses Greenhouse and Personio. Set FIELDBOOK_DE_SUMMARIES=1 explicitly to include SmartRecruiters in an isolated test. Use the same options for the worker and the web process. Restart both to change coverage.
 
-SmartRecruiters reads country-scoped summary pages. Job titles, locations, schedules where supplied and links support search. Direct URLs are derived from employer and posting IDs. The employer page is authoritative for requirements. SmartRecruiters summaries lack duties and are excluded from both CV matchers. Select **With job description** to hide all summaries in search. Greenhouse and Personio supply job text where available. Their German country and city checks are conservative and can miss unrecognized towns.
+SmartRecruiters reads country-scoped summary pages. Job titles, locations, schedules where supplied and links support search. The employer and posting IDs identify the ad. A validated detail can supply the full posting URL. The employer page is authoritative for requirements. SmartRecruiters summaries lack duties and are excluded from both CV matchers. Select **With job description** to hide all summaries in search. Greenhouse and Personio supply job text where available. Their German country and city checks are conservative and can miss unrecognized towns.
 
 Count distinct listing links separately from vacancies with descriptions. Equal titles at the same location can represent multiple openings. Aggregators and portfolio boards may advertise the same position under different links. The pilot stores one complete snapshot per board using the existing publication rules. Verify pagination, freshness, memory use, disk growth, source permissions and duplicate coverage before enabling a hosted release. Keep raw payloads and local SQLite files out of version control.
+
+## Four-family inventory and backfill
+
+The shared Germany worker enables 54 additional Personio and 42 Ashby boards in tech and analytics, store retail, food service and hotel operations. Set FIELDBOOK_DE_FAMILIES=0 to remove these boards from the published registry. Use FIELDBOOK_DE_FAMILIES=1 to test them in the isolated Germany pilot. German offices use country evidence or named locations, including employer-specific office labels in priority-boards.mjs. A general European remote role alone is insufficient.
+
+The shared watch process takes up to 30 SmartRecruiters details per cycle. It uses the same host queue, Retry-After and source review holds as summary requests. Set FIELDBOOK_DE_BACKFILL=0 to pause detail requests. For an isolated test enable FIELDBOOK_DE_SUMMARIES=1 and FIELDBOOK_DE_BACKFILL=1. The raw partitions stay on the worker. The API joins a validated description only to the same active summary fingerprint. Successful details are due for revalidation after seven days or on summary change. Check disk free space before expansion and watch the worker's descriptions log for attempted, saved, incomplete and failed counts. A denial pauses the employer for review. A failed board refresh retains its last snapshot with a stale marker.
+
+Use /api/listings?market=de for verification. Exclude stale, empty and summary-only listings. Count canonical posting links and report repeated description texts separately. Detail validation requires a public, active German posting matching the summary ID, employer, title and release date. Keep the official ad URL, never the API or application endpoint. For these new records, matching requires 600 normalized characters and SmartRecruiters must include at least 150 duty characters. The existing matcher reads up to 10,000 characters per posting. This text check cannot establish eligibility.
+
+## Description pilot
+
+Generate a request plan from a fresh array of shared listing snapshots. From the project root run this in a shell with input redirection.
+
+    node scripts/plan-descriptions.mjs < .preview/description-snapshot.json > .preview/plan.json
+
+Only public job metadata is needed. The planner makes no network calls. It selects summaries by English and German job titles. Tech includes analytics, engineering and adjacent technical work. The other categories cover physical shops, food service and hotel operations. Academic positions and ambiguous titles stay out of the retrieval queue. Discovery and existing matchers keep their current behavior.
+
+The initial SmartRecruiters sample caps each category independently at 40, 30, 15 and 15. Review titles before retrieval. Prefer ordinary jobs over vocational training, spread requests across employers and avoid repeated employer/title pairs without merging any vacancies. Check missing Personio text in another language on the same board by exact posting ID first.
+
+A scheduled rollout must share the existing API host limiter and cooldown. Count only active records with matching posting ID, employer and title, and usable job text. Missing qualifications stay unknown. Keep summaries searchable when enrichment is unavailable.
