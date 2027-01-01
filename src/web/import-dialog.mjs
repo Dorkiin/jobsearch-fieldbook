@@ -1,3 +1,4 @@
+import { diagnostic, reportFailure } from '../domain/diagnostics.mjs';
 import { pilotAccess } from './rewrite-dialog.mjs';
 import { hostedTailoring, gatewayOrigin, tailoringNotice } from '../domain/rewrite.mjs';
 import { spanLabels, fragmentsFor, groundedRoles } from '../domain/import-cv.mjs';
@@ -24,7 +25,13 @@ export function importDialog(profile, replacing, save, start = '') {
           <button class="button secondary" data-map>Review text</button>
         </details>
       </div>
+      <label data-counts hidden><input type="checkbox" checked> Help improve CV import by automatically sharing a failure category if import fails. We count failures without sending your CV, filename or account details. Your IP address is visible to the hosting service during delivery.</label>
       <p role="status"></p>
+      <div data-diagnostics hidden>
+        <button type="button" class="button secondary" data-copy-diagnostics>Copy diagnostics</button>
+        <small aria-live="polite"></small>
+        <details><summary>View diagnostics</summary><pre></pre></details>
+      </div>
       <div class="import-review"></div>
     </div>
     <footer class="dialog-footer" hidden>
@@ -44,6 +51,33 @@ export function importDialog(profile, replacing, save, start = '') {
     panel.querySelector('.import-file').setAttribute('hidden','');
   }
   const status = panel.querySelector('[role=status]');
+  const details = panel.querySelector('div[data-diagnostics]');
+  const report = details.querySelector('pre');
+  const feedback = details.querySelector('small');
+  const counts = panel.querySelector('label[data-counts]');
+  const enabled = !synthetic && location.protocol === 'https:' &&
+    document.querySelector('meta[name=import-counts]')?.getAttribute('content') === 'enabled';
+  counts.toggleAttribute('hidden', !enabled);
+
+  function failure(reason, message) {
+    if (!panel.open || controller.signal.aborted) return;
+    const code = diagnostic(reason);
+    status.textContent = message;
+    if (synthetic) return;
+    details.removeAttribute('hidden');
+    feedback.textContent = '';
+    const extension = original?.name.split('.').pop().toLowerCase();
+    const format = !original ? 'pasted text' : ['pdf','docx','odt','doc'].includes(extension) ? extension : 'other';
+    report.textContent = 'Matchmappe CV import v1 · ' + code + '\nFormat: ' + format;
+    if (code !== 'save' && code !== 'picker') {
+      const elapsed = performance.now() - started;
+      report.textContent += '\nDuration: ' + (elapsed < 1000 ? 'under 1 s' : elapsed < 10000 ? '1–10 s' : '10 s or more');
+    }
+    if (enabled && counts.querySelector('input').checked) {
+      void reportFailure('https://fieldbook-ingestion-staging-9iai.onrender.com/api/import-failures', code).catch(() => {});
+    }
+  }
+
   const review = panel.querySelector('.import-review');
   const footer = panel.querySelector('footer');
   const reviewed = footer.querySelector('input');
@@ -210,11 +244,17 @@ export function importDialog(profile, replacing, save, start = '') {
     if (start === 'paste-cv') {
       manual.closest('details').open = true;
       manual.focus();
-    } else if (start === 'import-cv') picker.click();
+    } else if (start === 'import-cv') {
+      try { picker.click(); }
+      catch { failure('picker', 'Choose your CV below or paste its text.'); }
+    }
   }
 
   async function read(file) {
-    if (picker.disabled || !file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }
+    if (picker.disabled) return;
+    if (!file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }
+    details.setAttribute('hidden', '');
+    report.textContent = '';
     original = file;
     picker.disabled = manual.disabled = true;
     started = performance.now();
@@ -225,9 +265,13 @@ export function importDialog(profile, replacing, save, start = '') {
       const result = await parseImport(file ? {file} : {result:{text:manual.value}}, controller.signal, text=>{ extracted = text; status.textContent = 'Mapping extracted text…'; });
       if (panel.open) reviewText(result.draft,result.warning);
     } catch (error) {
+      if (controller.signal.aborted || !panel.open) return;
       if (!manual.value && extracted) manual.value = extracted;
-      status.textContent = error.message;
-      panel.querySelector('details').open = true;
+      const code = error?.cause || (draft ? 'review' : extracted ? 'mapping' : 'unknown');
+      failure(code, diagnostic(error?.cause) === 'unknown'
+        ? 'Could not prepare your CV. Try pasted text or enter your details manually.' : error.message);
+      manual.closest('details').open = true;
+      details.scrollIntoView({ block: 'nearest' });
     } finally {
       manual.disabled = false;
       picker.value = '';
@@ -260,6 +304,16 @@ export function importDialog(profile, replacing, save, start = '') {
     const button = event.target.closest('button');
     if (!button) return;
     const data = button.dataset;
+    if ('copyDiagnostics' in data) {
+      try {
+        await navigator.clipboard.writeText(report.textContent);
+        feedback.textContent = 'Diagnostics copied.';
+      } catch {
+        report.closest('details').open = true;
+        feedback.textContent = 'Select and copy the code below.';
+      }
+      return;
+    }
     if ('cancel' in data) return panel.close();
     if ('map' in data) return read(null);
     if ('preview' in data) {
@@ -284,8 +338,8 @@ export function importDialog(profile, replacing, save, start = '') {
       draft.cv.importStats.editedFields = changed.size;
       if (save(draft,original)) panel.close();
       else {
-        status.textContent = 'Could not save. Your previous CV is unchanged. Copy your edits before closing.';
-        panel.scrollTop = 0;
+        failure('save', 'Could not save. Your previous CV is unchanged. Copy your edits before closing.');
+        details.scrollIntoView({ block: 'nearest' });
       }
       return;
     }

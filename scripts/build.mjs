@@ -16,14 +16,18 @@ const [page, styles, app, demo, domain, listings, live] = await Promise.all([
   read('web/index.html'), read('web/styles.css'), read('web/app.mjs'),
   read('web/demo.mjs'), read('domain/matchmappe.mjs'), read('domain/listings.mjs'), read('web/live.mjs'),
 ]);
+const hostedPage = process.env.FIELDBOOK_IMPORT_COUNTS === 'approved'
+  ? page.replace('<head>', '<head><meta name="import-counts" content="enabled">') : page;
+await writeFile(new URL('web/index.html', destination), hostedPage);
 for (const route of ['app', 'about']) {
   await mkdir(new URL('web/' + route + '/', destination), { recursive: true });
-  await writeFile(new URL('web/' + route + '/index.html', destination), page);
+  await writeFile(new URL('web/' + route + '/index.html', destination), hostedPage);
 }
 const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.from(code).toString('base64')}`;
 
 // The standalone file uses the same ES modules without loading another file or a server.
 const moduleNames = {
+  '../domain/diagnostics.mjs':'fieldbook-diagnostics',
   '../domain/pilot.mjs':'fieldbook-pilot',
   '../domain/qualifications.mjs': 'fieldbook-qualifications',
   '../domain/retail.mjs': 'fieldbook-retail',
@@ -52,6 +56,7 @@ const moduleNames = {
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
+  'fieldbook-diagnostics':moduleUrl(await read('domain/diagnostics.mjs')),
   'fieldbook-pilot':moduleUrl(await read('domain/pilot.mjs')),
   'fieldbook-qualifications': inlineModule(await read('domain/qualifications.mjs')),
   'fieldbook-recommendations': inlineModule(await read('domain/recommendations.mjs')),

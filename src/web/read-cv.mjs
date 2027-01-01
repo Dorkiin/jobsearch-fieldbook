@@ -44,7 +44,7 @@ async function pdfText(data) {
   const empty = [];
   try {
     const doc = await task.promise;
-    if (doc.numPages > 40) throw Error('More than 40 pages. Export just the CV pages and retry.');
+    if (doc.numPages > 40) throw new Error('More than 40 pages. Export just the CV pages and retry.', { cause: 'page_limit' });
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i);
       const { items } = await page.getTextContent();
@@ -108,26 +108,36 @@ async function officeText(data, word) {
     warning: 'Check tables, headers, footers and any text in images against the original file.' };
 }
 
-export async function readCv(file) {
+async function prepareFile(file) {
   const ext = file.name.split('.').pop().toLowerCase();
-  if (ext === 'doc') throw Error('Older .doc files need conversion. Save as DOCX or PDF, or paste the text below.');
-  if (!['docx', 'odt', 'pdf'].includes(ext)) throw Error('Choose a PDF, DOCX or ODT file, or paste the text below.');
-  if (file.size > 10 * 1024 * 1024) throw Error('Choose a file under 10 MB or paste the text below.');
+  if (ext === 'doc') throw new Error('Older .doc files need conversion. Save as DOCX or PDF, or paste the text below.', { cause: 'legacy' });
+  if (!['docx', 'odt', 'pdf'].includes(ext)) throw new Error('Choose a PDF, DOCX or ODT file, or paste the text below.', { cause: 'unsupported' });
+  if (file.size > 10 * 1024 * 1024) throw new Error('Choose a file under 10 MB or paste the text below.', { cause: 'size_limit' });
+  // Some WebKit file handles become unreadable when cloned into a worker.
+  // Read only the bounded bytes here. Parsing stays in the disposable worker.
+  try {
+    return { ext, bytes:await file.arrayBuffer() };
+  } catch {
+    throw new Error('Save a copy on your device, then select that copy.', { cause: 'file_access' });
+  }
+}
+
+async function readCv({ext,bytes}) {
   let result;
   try {
-    const data = new Uint8Array(await file.arrayBuffer());
+    const data = new Uint8Array(bytes);
     result = ext === 'pdf' ? await pdfText(data) : await officeText(data, ext === 'docx');
   } catch (error) {
-    if (error.message?.startsWith('More than 40 pages')) throw error;
-    if (error.name === 'PasswordException') throw Error('This PDF needs a password. Save an unlocked copy first.');
-    throw Error('Could not read this file. Check the format, remove password protection or paste the text below.');
+    if (error.cause === 'page_limit') throw error;
+    if (error.name === 'PasswordException') throw new Error('This PDF needs a password. Save an unlocked copy first.', { cause: 'password' });
+    throw new Error('Could not read this file. Check the format, remove password protection or paste the text below.', { cause: ext === 'pdf' ? 'pdf_read' : 'office_read' });
   }
   return result;
 }
 
 function validateText(result) {
-  if (!result.text.trim()) throw Error('No readable text found. For scans, run OCR on your device and paste the result below.');
-  if (result.text.length > 100000) throw Error('More than 100,000 characters extracted. Choose a shorter document.');
+  if (!result.text.trim()) throw new Error('No readable text found. For scans, run OCR on your device and paste the result below.', { cause: 'no_text' });
+  if (result.text.length > 100000) throw new Error('More than 100,000 characters extracted. Choose a shorter document.', { cause: 'text_limit' });
   return result;
 }
 
@@ -144,24 +154,26 @@ if (typeof document === 'undefined') {
       const {mapCv} = await import(modules['fieldbook-parser'] || '../domain/import-cv.mjs');
       const draft = mapCv(result.text, () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-'), result.wraps);
       globalThis.postMessage({draft, warning:result.warning});
-    } catch (e) { globalThis.postMessage({error:e.message}); }
+    } catch (e) { globalThis.postMessage({error:e.message, code:e.cause}); }
   };
 }
 
 export function parseImport(input, signal, onText) {
   return new Promise((resolve,reject) => {
-    const worker = new Worker(import.meta.url,{type:'module'});
-    const timer = setTimeout(()=>finish(null,'Reading timed out. Paste or edit your text below.'),89000);
+    let worker;
+    try { worker = new Worker(import.meta.url,{type:'module'}); }
+    catch { return reject(new Error('Reader unavailable. Paste your CV below.', { cause: 'reader_start' })); }
+    const timer = setTimeout(()=>finish(null,'Reading timed out. Paste or edit your text below.', 'timeout'),89000);
     const cancel = () => finish(null,'Cancelled');
-    function finish(value,error = '') {
+    function finish(value,error = '',code = 'unknown') {
       clearTimeout(timer);
       signal.removeEventListener('abort',cancel);
       worker.terminate();
-      if (error) reject(Error(error));
+      if (error) reject(new Error(error, {cause:code}));
       else resolve(value);
     }
     signal.addEventListener('abort',cancel,{once:true});
-    worker.onerror = () => finish(null,'Reader unavailable. Paste your CV below.');
+    worker.onerror = () => finish(null,'Reader unavailable. Paste your CV below.', 'reader_crash');
     const imports = document.querySelector('script[type=importmap]');
     const embedded = imports ? JSON.parse(imports.textContent).imports : {};
     const modules = Object.fromEntries(Object.entries(embedded).filter(([k])=>k==='fieldbook-parser'||k.startsWith('fieldbook-reader-')));
@@ -171,10 +183,13 @@ export function parseImport(input, signal, onText) {
           const {parts,word,warning} = data.office;
           const text = parts.map(bytes=>paragraphs(bytes,word)).join('\n\n');
           worker.postMessage({result:{text,warning},modules});
-        } catch { finish(null,'Could not read document XML. Paste your text below.'); }
+        } catch { finish(null,'Could not read document XML. Paste your text below.', 'office_xml'); }
       } else if (data.text) onText(data.text);
-      else if (data.draft || data.error) finish(data,data.error);
+      else if (data.draft || data.error) finish(data,data.error,data.code);
     };
-    worker.postMessage({...input,modules});
+    if (!input.file) worker.postMessage({...input,modules});
+    else prepareFile(input.file).then(file => {
+      if (!signal.aborted) worker.postMessage({file,modules}, [file.bytes]);
+    }).catch(error => finish(null,error.message,error.cause));
   });
 }
