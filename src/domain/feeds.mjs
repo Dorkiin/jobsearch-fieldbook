@@ -80,6 +80,7 @@ export function entryPoint(source) {
   if (source.endpoint) return source.endpoint;
   if (source.ats === 'SuccessFactors') return 'https://jobs.1913group.com/search/?q=&locationsearch='+encodeURIComponent(source.city);
   if (source.ats === 'Greenhouse') return `https://boards-api.greenhouse.io/v1/boards/${source.board}/jobs?content=true`;
+  if (source.ats === 'Ashby') return 'https://api.ashbyhq.com/posting-api/job-board/' + encodeURIComponent(source.board);
   if (source.ats === 'Personio') return `https://${source.board}.jobs.personio.de/xml?language=${source.locale ?? (source.segment ? 'de' : 'en')}`;
   const base = `https://api.smartrecruiters.com/v1/companies/${source.board}/postings`;
   if (source.nationwide) return base+'?country=de';
@@ -234,7 +235,7 @@ const germanPlaces = new Set([
   'wolfenbüttel|wolfratshausen|wolfsburg|wuppertal|wustermark|würzburg|zwickau|ückeritz'
 ].flatMap(group => group.split('|')));
 
-function germanLocation(place, personio) {
+export function germanLocation(place, personio) {
   if (!place || /\b(?:outside|except|excluding|außer|ausgenommen)\s+(?:germany|deutschland)\b/iu.test(place)) return false;
   if (/\b(?:germany|deutschland|deutschlandweit)\b/iu.test(place) || /,\s*deu(?:$|[;|/])/iu.test(place)) return true;
   return place.split(/\s*[;|/]\s*/).some(part => {
@@ -262,10 +263,13 @@ export async function collect(source, load, parseXml, observed) {
   else if (source.ats === 'SmartRecruiters') rows = await smart(base, load, source);
   else if (source.ats === 'SuccessFactors') rows = await boutiques(base,load);
   else rows = parseXml(await load(base)).map(({ id, name, offices, createdAt, schedule, employmentType, sections }) => {
+    const sites = source.focused ? offices.filter(place => germanLocation(place,true) || source.officesDE?.has(place)) : offices.slice();
+    const namedCity = name?.match(/\b(Berlin|München|Stuttgart|Frankfurt am Main|Düsseldorf|Köln|Hamburg|Leipzig)(?:[- ][\p{L}]+)?$/u)?.[1];
+    if (source.focused && namedCity && !sites.length && offices.length && offices.every(place=>place==='Remote')) sites.push(namedCity);
     const description = sections.map(section => plainText(section.value)).filter(Boolean).join('\n\n');
     return {
       id, contract:employmentType, derivedUrl: true, title: name, partition: base, url: new URL(`/job/${id}?language=${source.locale ?? (source.segment ? 'de' : 'en')}`, base).href,
-      location: offices.slice().sort().join(source.nationwide ? ' / ' : ', '), berlin: offices.some(place => isBerlin(place)),
+      location: sites.sort().join(source.nationwide ? ' / ' : ', '), berlin: offices.some(place => isBerlin(place)),
       published: createdAt, schedule, description, language: descriptionLanguage(description),
       requirements: sections.filter(section => /profile|qualifications|requirements|\bprofil\b|mitbring|bringst du mit|wiedererkennst|voraussetzungen|anforderungen/i.test(section.name)).map(section => plainText(section.value)).join('\n'),
     };
@@ -280,7 +284,7 @@ export async function collect(source, load, parseXml, observed) {
     row.url=link.href;
   }
   if (source.nationwide && source.ats !== 'SmartRecruiters') {
-    rows = rows.filter(row => germanLocation(row.location, source.ats === 'Personio'));
+    rows = rows.filter(row => source.focused ? Boolean(row.location) : germanLocation(row.location, source.ats === 'Personio'));
   }
   return normalize(source, rows, observed);
 }
