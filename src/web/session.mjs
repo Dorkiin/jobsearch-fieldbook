@@ -19,6 +19,7 @@ export function workspaceSelection(state) {
     comparedPosting: undefined,
     letterJobId: '',
     letterOrigin: '',
+    exampleFromHome: false,
     trackerSection: 'jobs',
     trackerFiltersOpen: false,
     directoryOpen: false,

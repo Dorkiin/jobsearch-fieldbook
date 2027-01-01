@@ -2,6 +2,13 @@ import { hostedTailoring } from '../domain/rewrite.mjs';
 import { rewriteDialog } from './rewrite-dialog.mjs';
 // The optional model can only select a reviewed edit. Its output never becomes CV text.
 export function lineEdits(text) {
+  // Keep the original action and make measured adoption a separate sentence.
+  const usage = text.match(/^([•*-]\s+)?(Built|Created|Developed|Designed) ([^.!?\n]+?s) used by ((?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:[a-z-]+ ){0,3}teams) to ([^.!?\n]+)([.!]?)$/u);
+  if (usage) {
+    const [, bullet, verb, work, teams, purpose, stop] = usage;
+    const replacement = (bullet ?? '') + verb + ' ' + work + '. ' + teams[0].toUpperCase() + teams.slice(1) + ' used them to ' + purpose + stop;
+    return [{start:0, end:text.length, replacement, evidenceIds:['original']}];
+  }
   /** @type {[RegExp, string][]} */
   const rules = [
     [/\bin order to\b/i, 'to'], [/\bon a daily basis\b/i, 'daily'],
@@ -53,13 +60,13 @@ export function editAchievements(dialog, field, skills, apply, suggest = false, 
     <div class="dialog-body">
       <label class="field">Choose a line<select data-line></select></label>
       <h3>Original</h3><p class="paragraph" data-source></p>
-      <div class="form-actions"><button class="button secondary" data-shorten>Shorten wording</button>
-        <button class="button secondary" data-local>Suggest with AI</button></div>
-      <small class="muted" data-local-note>AI reviews only the original line and matching skills on this device.</small>
+      <div class="form-actions"><button class="button secondary" data-shorten>Suggest wording</button>
+        <button class="button secondary" data-local>Review with on-device AI</button></div>
+      <small class="muted" data-local-note>On-device AI can choose from wording edits for this line. It uses the original and matching skills.</small>
       <p class="muted" role="status"></p>
       <label class="field">Your revision<textarea rows="4" data-revision></textarea></label>
-      <label class="practice-check"><input type="checkbox" data-reviewed-line> I checked the wording and facts.</label>
-    </div><footer class="dialog-footer"><button class="button primary" disabled data-replace>Apply to this draft</button></footer>`;
+
+    </div><footer class="dialog-footer revision-footer"><label class="practice-check" hidden><input type="checkbox" data-reviewed-line> I checked the wording and facts.</label><button class="button primary" disabled data-replace>Apply to this draft</button></footer>`;
   const picker = dialog.querySelector('[data-line]');
   const source = dialog.querySelector('[data-source]');
   const editor = dialog.querySelector('[data-revision]');
@@ -69,6 +76,8 @@ export function editAchievements(dialog, field, skills, apply, suggest = false, 
   const ai = dialog.querySelector('[data-local]');
   const shorten = dialog.querySelector('[data-shorten]');
 
+  const current = () => lines[Number(picker.value)];
+  let syncRewrite = () => {};
   if (context && (hostedTailoring || document.querySelector('meta[name=local-tailoring]'))) {
     const rewrite=document.createElement('button');
     rewrite.className='button secondary';
@@ -77,62 +86,80 @@ export function editAchievements(dialog, field, skills, apply, suggest = false, 
     shorten.after(rewrite);
     const eligible=new Set(context.master.sections.filter(s=>['roles','projects'].includes(s.key))
       .flatMap(s=>s.entries.flatMap(e=>(e.details??'').split('\n'))).filter(Boolean));
-    const sync=()=>{rewrite.disabled=!eligible.has(lines[Number(picker.value)]) || editor.value!==lines[Number(picker.value)];};
-    dialog.addEventListener('input',sync,{signal:controller.signal});
-    dialog.addEventListener('change',sync,{signal:controller.signal});
+    syncRewrite = () => {
+      const untouched = editor.value === current() || editor.value === previewEdits(current(), options);
+      rewrite.hidden = !eligible.has(current()) || !untouched;
+    };
     rewrite.onclick=()=>{
       const index=Number(picker.value);
-      if(!eligible.has(lines[index]) || editor.value!==lines[index]) return;
+      if(rewrite.hidden || !eligible.has(lines[index])) return;
       rewriteDialog(context.master,{...context.job,application:snapshot},next=>{
         if(!dialog.open || index!==Number(picker.value)) return;
         editor.value=next.split('\n')[index];
         changed();
-        status.textContent='Review this suggestion before applying it.';
+        status.textContent=use.hidden ? 'The original wording was retained. You can edit it below.' : 'Review this suggestion before applying it.';
       },[],index);
     };
-    picker.addEventListener('change',()=>queueMicrotask(sync),{signal:controller.signal});
-    shorten.addEventListener('click',()=>queueMicrotask(sync),{signal:controller.signal});
-    queueMicrotask(sync);
   }
-  const supportsAI = Boolean(Reflect.get(globalThis, 'LanguageModel'));
-  if (!supportsAI) {
-    ai.hidden = true;
-    dialog.querySelector('[data-local-note]').textContent = 'On-device AI unavailable here. You can shorten supported phrases or edit manually.';
+  const model = Reflect.get(globalThis, 'LanguageModel');
+  const note = dialog.querySelector('[data-local-note]');
+  let supportsAI = false;
+  ai.hidden = true;
+  note.textContent = 'Checking whether this browser has an on-device model…';
+  /** @type {ReturnType<typeof lineEdits>} */
+  let options = [];
+  async function checkModel() {
+    try {
+      supportsAI = await model?.availability() === 'available';
+    } catch { supportsAI = false; }
+    if (controller.signal.aborted) return;
+    note.textContent = supportsAI ? 'AI can choose from supported edits using this line and matching skills on this device.'
+      : 'On-device AI is unavailable in this browser. Wording suggestions use local rules.';
+    ai.hidden = !supportsAI || !options.length;
   }
   let revision = 0;
   let pending = false;
-  const current = () => lines[Number(picker.value)];
   function changed() {
     revision++;
+    syncRewrite();
     review.checked = false;
     use.disabled = true;
-    review.disabled = !editor.value.trim() || editor.value === current();
+    review.closest('label').hidden = !editor.value.trim() || editor.value.trim() === current().trim();
+    use.hidden = review.closest('label').hidden;
+    shorten.hidden = !options.length || editor.value === previewEdits(current(), options);
   }
   function load() {
     source.textContent = editor.value = current();
     status.textContent = '';
-    shorten.disabled = !lineEdits(current()).length;
-    ai.disabled = pending || shorten.disabled;
-    if (shorten.disabled) status.textContent = 'No supported edit for this line. Try another line or edit below.';
+    options = lineEdits(current());
+    ai.hidden = !supportsAI || !options.length;
+    ai.disabled = pending;
+    if (!options.length) status.textContent = 'No automatic change found. Edit the line below, then check the facts to apply it.';
     changed();
   }
   lines.forEach((text, index) => {
     if (text.trim()) picker.add(new Option((index + 1) + '. ' + text.trim().slice(0,85), String(index)));
   });
+  picker.closest('label').hidden = picker.options.length < 2;
   const first = lines.findIndex(line => skills.has(line.trim()) && (!suggest || lineEdits(line).length));
   const editable = suggest ? lines.findIndex(line => lineEdits(line).length) : -1;
   if (first >= 0 || editable >= 0) picker.value = String(first >= 0 ? first : editable);
   load();
-  editor.oninput = () => { changed(); status.textContent = 'Manual edit'; };
+  void checkModel();
+  editor.oninput = () => {
+    changed();
+    status.textContent = !editor.value.trim() ? 'Enter a revision to continue.'
+      : use.hidden ? 'Edit the line to see the review step.' : 'Review your changes below.';
+  };
   picker.onchange = load;
-  review.onchange = () => { use.disabled = !review.checked || review.disabled; };
+  review.onchange = () => { use.disabled = !review.checked || use.hidden; };
   shorten.onclick = () => {
-    editor.value = previewEdits(current(), lineEdits(current()));
-    status.textContent = 'Suggested from the original using local wording rules.';
+    editor.value = previewEdits(current(), options);
+    status.textContent = 'Suggested from your original line. Check the facts before applying.';
     changed();
   };
   ai.onclick = async () => {
-    if (pending || !supportsAI) return;
+    if (pending || !supportsAI || ai.hidden) return;
     const text = current();
     const version = revision;
     pending = ai.disabled = true;
@@ -150,16 +177,17 @@ export function editAchievements(dialog, field, skills, apply, suggest = false, 
       status.textContent = 'AI suggestion · Check the wording before applying.';
     } catch {
       if (version === revision) status.textContent = 'Could not get a local suggestion. Edit the line here.';
-    } finally { pending = false; ai.disabled = shorten.disabled; }
+    } finally { pending = false; ai.disabled = false; }
   };
   dialog.querySelector('[data-dismiss]').onclick = () => dialog.close();
   dialog.addEventListener('close',()=>controller.abort(),{once:true});
   use.onclick = () => {
-    if (!review.checked || use.disabled || !editor.value.trim()) return;
+    if (!review.checked || use.disabled || use.hidden || !editor.value.trim()) return;
     dialog.close();
     lines[Number(picker.value)] = editor.value;
     apply(snapshot, lines.join('\n'));
   };
   dialog.showModal();
-  if (suggest && !shorten.disabled) shorten.click();
+  if (suggest && !shorten.hidden) shorten.click();
+  else if (shorten.hidden) editor.focus();
 }

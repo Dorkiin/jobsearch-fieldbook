@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { tailorCv, achievementMatch, canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/matchmappe.mjs';
+import { coverLetter, letterNotes, tailorCv, achievementMatch, canonicalUrl, compareCvSkills, companyReportMatches, cvDocument, cvText, defaultProfile, draftFromEvidence, findDuplicate, interviewBrief, jobsCsv, payCheck, screeningChecks, searchSources, sourceUrl } from '../src/domain/matchmappe.mjs';
 
 test('achievement selection uses original offsets and tolerates bullet and spacing changes', () => {
   const draft = 'Experience\n- Built  C++ tools\nfor 25 users.\nNext';
@@ -175,4 +175,27 @@ test('tailoring links related work to the posting and offers a reversible shorte
   assert.ok(short.includes('Built reports.'));
   assert.ok(!short.includes('Built dashboards.'));
 
+});
+
+test('letter suggestions match the posting to candidate evidence and respect explicit choices', () => {
+  const relevant = 'Built SQL dashboards for four teams.';
+  const profile = { ...defaultProfile, achievements: [{id:'saved', text:relevant}] };
+  const job = {role:'Analyst', company:'Example', mustHaves:'SQL and Python'};
+  const notes = letterNotes(job, profile);
+  assert.equal(notes.example, 'I built SQL dashboards for four teams.');
+  assert.match(notes.focus, /SQL/);
+  assert.equal(notes.opening, '');
+  const letter = coverLetter({...job, letterProof:notes.example, letterWhy:notes.opening}, 'Robin');
+  assert.match(letter, /Analyst role at Example/);
+  assert.match(letter, /I built SQL dashboards for four teams/);
+  assert.doesNotMatch(letter, /Python|undefined/);
+  assert.match(letter, /Robin$/);
+  assert.doesNotMatch(coverLetter({...job, letterProof:relevant}), /Kind regards/);
+  assert.equal(letterNotes({...job, letterProof:''},profile).example,'');
+  assert.equal(letterNotes({...job, letterProof:relevant},profile).example,relevant);
+  assert.equal(letterNotes({...job, letterWhy:'My reason.'},profile).opening,'My reason.');
+  assert.equal(letterNotes({...job, application:'No matching experience here.'}, profile).example,'');
+  assert.equal(letterNotes({...job, application:'Contact me about SQL at robin@example.com.'}, profile).example,'');
+  assert.equal(letterNotes({...job, application:'Used Python to automate weekly reports.'},profile).example, 'Used Python to automate weekly reports.');
+  assert.equal(letterNotes({...job, mustHaves:'', posting:'No listed tools'},profile).example,'');
 });

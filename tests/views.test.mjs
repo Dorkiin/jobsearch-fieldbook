@@ -61,7 +61,10 @@ test('pasted CV content is unassessed until excluded from the preview', () => {
 });
 
 test('discovery shows a multiline requirements block once and keeps the original posting', () => {
-  const page = createViews(createSession({}), examples, 'personal', false, false);
+  // Isolate the posting from the separate CV keyword comparison.
+  const state = structuredClone(examples);
+  delete state.profile.cv;
+  const page = createViews(createSession({}), state, 'personal', false, false);
   const mustHaves = 'Fluent English.\n\nSQL experience.';
   const posting = mustHaves + '\n\nBuild pipelines.\n\nAdditional information\nPaid leave.';
   const job = { ...examples.jobs[0], mustHaves, posting };
