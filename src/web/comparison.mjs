@@ -83,10 +83,12 @@ export function trialRows(jobs,comparison,profile,temporary,standard) {
     if (row.schedule==='unknown') checks.push('Check the employment type.');
     checks.push(languageLabels[job.languageEvidence] || 'Working language unclear');
     if (job.applicationRoute==='Unverified') checks.push('Check the employer’s application link.');
-    const group = conflicts.length || row.group==='Conflicts' ? 'Conflicts'
-      : row.group==='Adjacent' ? 'Adjacent' : 'Shortlist';
-    const reasons = ['Compared with “'+row.target+'”'];
     const previous = baseline.get(row.id);
+    // Similarity alone cannot establish that the job is in the requested occupation.
+    const discoveryOnly = (comparison.semantic || comparison.managed) && previous !== 'Shortlist';
+    const group = conflicts.length || row.group==='Conflicts' ? 'Conflicts'
+      : discoveryOnly || row.group==='Adjacent' ? 'Adjacent' : 'Shortlist';
+    const reasons = ['Compared with “'+row.target+'”'];
     if (!previous) reasons.push(comparison.semantic||comparison.managed?'Only found by semantic discovery.':'Only found by v2 for this search.');
     else if (previous!==group) reasons.push('Standard places this in '+previous+'.');
     if (row.duty) reasons.push('From the posting · '+row.duty);

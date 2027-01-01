@@ -148,3 +148,19 @@ test('mixed clauses retain mandatory checks without promoting preferences', () =
     assert.ok(!check({ mustHaves }).checks.some(c => c.startsWith('Unverified')), mustHaves);
   }
 });
+
+test('an explicit goal takes precedence over earlier occupations and incidental skills',()=>{
+  const cv = {target:'UX Designer',roles:[{title:'Data Engineer'},{title:'Account Manager'}]};
+  assert.deepEqual(suggestedRoles({cv}),['UX Designer']);
+  assert.deepEqual(suggestedRoles({cv:{target:'UX Designer — Payments team'}}),['UX Designer']);
+  assert.deepEqual(suggestedRoles({cv:{...cv,target:''}}),['Data engineering']);
+});
+
+test('a conflict leaves the data shortlist empty even with several shared skills elsewhere',()=>{
+  const jobs = [{...dataJob,role:'(Senior) Data Engineer'}, ...['Systems Engineer/DevOps','Software Dev Engineer (ML)','Technical Account Manager'].map(role=>({
+    ...dataJob,role,feedId:role,mustHaves:'AWS, Python, SQL, Linux. Work alongside data engineers.'
+  }))];
+  const rows = rankRecommendations(jobs,{masterCv:'AWS, Python, SQL, Linux'},dataSearch,{flexibleRoles:'Yes',infrastructure:'No'});
+  assert.deepEqual(rows.map(row=>[row.feedId,row.recommendation.group]),[['data','Conflicts']]);
+  assert.match(rows[0].recommendation.checks[0],/You answered no/);
+});

@@ -45,7 +45,7 @@ export function applyPreferences(rows, answers) {
     if (rec.group==='Conflicts') return job;
     const items=rolePreferences(job);
     const excluded=items.filter(item=>answers[item.key]==='No');
-    const checks=items.filter(item=>['Skip','No'].includes(answers[item.key]))
+    const checks=(excluded.length ? excluded : items.filter(item=>answers[item.key]==='Skip'))
       .map(item=>(answers[item.key]==='No'?'Outside your preferences':'Unverified')+' · '+item.quote);
     return {...job,recommendation:{...rec,group:excluded.length?'Set aside':rec.group,
       checks:[...checks,...rec.checks],pending:excluded.length?[]:[

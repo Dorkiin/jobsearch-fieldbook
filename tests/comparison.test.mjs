@@ -31,3 +31,14 @@ test('review timer counts only running intervals and keeps useful jobs separate'
   assert.equal(reviewSummary(c,'trial',95000),'1:01 · 1 useful');
   assert.equal(reviewSummary(c,'standard',95000),'0:00 · 0 useful');
 });
+
+test('semantic neighbours alone never become shortlist entries',()=>{
+  const results = [{id:'a',group:'Review',target:'Design',shared:[]}];
+  for (const mode of ['semantic','managed']) {
+    const trial = {rows:results,[mode]:true};
+    assert.equal(trialRows([job],trial,{}, {},[])[0].recommendation.group,'Adjacent');
+    const direct = {...job,recommendation:{group:'Shortlist'}};
+    assert.equal(trialRows([job],trial,{}, {},[direct])[0].recommendation.group,'Shortlist');
+    assert.equal(trialRows([job],trial,{}, {infrastructureExperience:'No'},[direct])[0].recommendation.group,'Conflicts');
+  }
+});

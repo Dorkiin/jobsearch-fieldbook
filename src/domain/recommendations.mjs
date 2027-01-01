@@ -35,11 +35,15 @@ export function evidenceText(document) {
 
 export function suggestedRoles(profile) {
   const document = cvDocument(profile, undefined);
-  const titles = [document.target, ...(document.sections.find(s => s.key === 'roles')?.entries ?? [])
-    .map(entry => entry.title?.replace(/^(?:working student|intern(?:ship)?|werkstudent\w*|praktikant\w*)\s*[-–·:]\s*/i, ''))];
-  const text = evidenceText(document);
-  const names = [...families.filter(([, pattern]) => pattern.test(text)).map(([label]) => label), ...titles];
-  return [...new Map(names.filter(Boolean).map(name => name.replaceAll(',', ' ').replace(/\s+/g, ' ').trim()).map(name => [normalize(name), name])).values()].slice(0, 6);
+  // A work history is evidence, not a list of jobs the candidate wants next.
+  const headline = document.target || document.sections.find(s => s.key === 'roles')?.entries[0]?.title;
+  const title = headline?.split(/\s+[–—]\s+/)[0].trim();
+  const text = title || evidenceText(document);
+  const related = families.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
+  if (title && (document.target || !related.length)) {
+    return [title.replaceAll(',', ' ').replace(/\s+/g, ' ').trim()];
+  }
+  return related.slice(0, 6);
 }
 
 export function fitsEmployment(job, employment) {

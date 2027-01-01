@@ -216,7 +216,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   function recommendationControls(count) {
     const { roles, location, employment } = ui.recommendation;
     return `<h2 id="recommendation-results" tabindex="-1">CV matches</h2>
-      <p class="muted">${escape([...roles.slice(0, 2), ...(roles.length > 2 ? ['+' + (roles.length - 2) + ' more'] : []), location || 'Across Germany', employment].join(' · '))}</p>
+      <p class="muted">${escape([...roles, location || 'Across Germany', employment].join(' · '))}</p>
       <div class="search-tools">
         <div id="live-status" role="status" aria-live="polite">${liveStatus(count)}</div>
         <button class="button text-button" data-action="setup-recommendations">Edit preferences</button>
@@ -275,7 +275,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     if (ui.liveLoading || !entries.length) return `<p class="muted">Checking ${feeds.length} employers…</p>`;
     if (!checked && !stale) return `<p class="muted">${unavailable === feeds.length ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
     const hint = !ui.recommendation && engineeringQuery.test(ui.liveQuery) ? ' Includes related terms such as embedded systems, firmware and semiconductors in job descriptions.' : '';
-    return `<p class="muted">${count} ${count === 1 ? 'job' : 'jobs'}, ${checked} of ${feeds.length} employers checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}.${hint}</p>`;
+    const total = ui.recommendation ? '' : count + (count === 1 ? ' job, ' : ' jobs, ');
+    return `<p class="muted">${total}${checked} of ${feeds.length} employers checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}.${hint}</p>`;
   }
 
   function formatPosted(value) {
@@ -295,7 +296,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function compareControls() {
-    if (typeof Worker==='undefined' || location.protocol==='file:') return '';
+    if (typeof Worker==='undefined' || location.hash !== '#matcher-lab' || !['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return '';
     const c = ui.comparison;
     if (!c) return `<button class="button secondary" data-action="compare" ${ui.liveLoading?'disabled':''}>Compare with experimental v2</button>
       ${document.querySelector('meta[name="managed-index"]') ? `<button class="button secondary" data-action="managed" ${ui.liveLoading?'disabled':''}>Explore 8 goals · Limited pilot</button>` : ''}
@@ -325,26 +326,24 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function liveList(roles) {
     if (!ui.recommendation) return resultList(roles);
-    const groups = ['Shortlist', 'Adjacent', 'Conflicts'];
     const subset = group => roles.filter(job => job.recommendation.group === group);
-    if (subset('Set aside').length) groups.push('Set aside');
+    const groups = ['Shortlist', 'Adjacent', 'Conflicts', 'Set aside'].filter(group =>
+      group === 'Shortlist' || subset(group).length);
+    const active = groups.includes(ui.shortlistGroup) ? ui.shortlistGroup : 'Shortlist';
     return `${compareControls()}<div class="form-actions match-groups">${groups.map(group =>
       `<button class="button"
-        aria-pressed="${group === ui.shortlistGroup}" data-shortlist-group="${group}">${group} (${subset(group).length})</button>`).join('')}</div>
+        aria-pressed="${group === active}" data-shortlist-group="${group}">${group} (${subset(group).length})</button>`).join('')}</div>
       ${checkLibrary()}
-      ${ui.shortlistGroup==='Shortlist' && !ui.liveLoading ? qualificationPrompt(nextQuestion(roles)) : ''}
-      ${ui.shortlistGroup==='Set aside'?'<p>Outside your preferences. Forget the answer to reconsider these roles.</p>':''}
-      <p class="muted">${ui.shortlistGroup === 'Conflicts' ? 'Check for conflicts with your answers, pay or employment preference.'
-        : ui.shortlistGroup === 'Set aside' ? 'Your preference does not determine eligibility.'
-        : ui.shortlistGroup === 'Adjacent' ? 'Related work outside your target roles.' : 'Open a job to see why it matches and tailor your CV.'}</p>
-      ${resultList(subset(ui.shortlistGroup))}`;
+      ${active==='Shortlist' && !ui.liveLoading ? qualificationPrompt(nextQuestion(roles)) : ''}
+      ${active==='Adjacent' ? '<p class="muted">Related work outside your target roles.</p>' : ''}
+      ${resultList(subset(active))}`;
   }
 
   function resultList(roles) {
     if (!roles.length) {
       if (ui.liveLoading || !Object.keys(ui.liveCache).length) return '';
       if (!Object.values(ui.liveCache).some(currentFeed)) return '';
-      if (ui.recommendation) return '<p class="list-message">No jobs in this group. Check the other groups or edit your preferences.</p>';
+      if (ui.recommendation) return '<p class="list-message">No close matches for your current preferences and answers.</p>';
       if (!Object.values(ui.liveCache).some(entry => currentFeed(entry) && entry.jobs.length)) return '<p class="list-message">No matching jobs from the employers checked.</p>';
       return `<p class="list-message">${ui.liveQuery.trim() ? 'No jobs match your search. Try a broader title or clear the search.' : 'No jobs match these filters. Try including postings with unclear working language.'}</p>`;
     }
@@ -352,14 +351,20 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     return `<div class="live-workbench${ui.liveDetailOpen ? ' show-live-detail' : ''}">
       <div class="live-results-list" role="region" aria-label="Job results"><ul role="list">${roles.map(job => {
       const posted = formatPosted(job.published);
+      const reason = exclusionReason(job);
       const location = [listingLocation(job), job.nationwide && job.contract, job.hours || ((job.segment || job.nationwide) && job.employment !== 'Unspecified' && job.employment), job.arrangement !== 'Unspecified' && job.arrangement].filter(Boolean).join(' · ');
       return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" ${job === active ? 'data-preview' : ''}${job.feedId === ui.liveSelected ? ' aria-current="true"' : ''}><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([job.stale && 'Stale', location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small>
-        ${job.recommendation ? `<small>${escape(job.recommendation.sharedReason || job.recommendation.reasons[0])}</small>
-          ${job.recommendation.pending.some(item=>!isPreference(item.key)) || job.recommendation.checks.some(check => check.startsWith('Unverified ·')) ? '<small>Qualification check needed</small>' : ''}
+        ${job.recommendation ? `<small>${escape(reason || job.recommendation.sharedReason || job.recommendation.reasons[0])}</small>
+          ${!reason && (job.recommendation.pending.some(item=>!isPreference(item.key)) || job.recommendation.checks.some(check => check.startsWith('Unverified ·'))) ? '<small>Qualification check needed</small>' : ''}
           ${job.applicationRoute === 'Unverified' ? '<small>Application link unverified</small>' : ''}` : ''}</button></li>`;
     }).join('')}</ul></div>
       ${livePreview(active)}
     </div>`;
+  }
+
+  function exclusionReason(job) {
+    const rec = job.recommendation;
+    return ['Conflicts', 'Set aside'].includes(rec?.group) ? rec.checks[0] : '';
   }
 
   function listingLocation(job) {
@@ -380,7 +385,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <details><summary>Affects ${affected.length} of your top results</summary>
       <ul>${affected.map(({job,quote})=>`<li>${escape(job.company)} · ${escape(job.role)}${quote===job.role?'':' · '+escape(quote)}</li>`).join('')}</ul></details>
       <p class="muted">No moves matching jobs to ${destination}. Skip keeps them visible.
-        Answers apply to both matchers until reload. Nothing is sent to employers.</p>
+        Answers stay here until reload unless you save them.</p>
       <label><input type="checkbox" name="remember" ${damaged ? 'disabled' : ''}> Remember Yes or No on this device</label>
       <div class="form-actions">${['Yes','No','Skip'].map(choice =>
         `<button type="submit" class="button secondary" value="${choice}">${choice}</button>`).join('')}</div>
@@ -394,6 +399,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     const description = requirements
       ? ('\n\n' + text + '\n\n').replace('\n\n' + requirements + '\n\n', '\n\n').trim()
       : text;
+    const reason = exclusionReason(job);
     const alreadySaved = findDuplicate(state.jobs, job);
     const canTailor = (!alreadySaved || ['Saved', 'Shortlisted'].includes(alreadySaved.stage)) &&
       (alreadySaved?.application?.trim() || cvText(cvDocument(state.profile)).trim());
@@ -408,11 +414,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         ${canTailor ? `<button class="button primary" data-start-tailoring="${escape(job.feedId)}">${alreadySaved?.application?.trim() ? 'Continue CV draft' : alreadySaved ? 'Tailor my CV' : 'Save and tailor my CV'}</button>` : ''}
         ${alreadySaved ? `<button class="button secondary" data-open-saved="${escape(alreadySaved.id)}">Open saved job</button>` : `<button class="button ${canTailor ? 'text-button' : 'primary'}" data-save-live="${escape(job.feedId)}">Save and review</button>`}
         <a class="button text-button" href="${escape(job.url)}" target="_blank" rel="noopener noreferrer">Employer posting ${icon('external-link')}</a></div>
-      ${job.recommendation ? `<section class="profile-panel"><h3>Why it matches</h3>
+      ${job.recommendation ? `<section class="profile-panel"><h3>${reason ? 'Why it’s outside your shortlist' : 'Why it matches'}</h3>
+        ${reason ? '<p><strong>' + escape(reason) + '</strong></p>' : ''}
         <ul>${job.recommendation.reasons.map(reason => `<li>${escape(reason)}</li>`).join('')}</ul>
         ${job.recommendation.review ? `<p>Experimental match. Verify eligibility in the posting.</p>
           ${job.recommendation.review.length ? `<details><summary>Review source passages (${job.recommendation.review.length})</summary><ul>${job.recommendation.review.map(text=>`<li>${escape(text)}</li>`).join('')}</ul></details>` : ''}` : ''}
-        <p class="muted">${escape(job.recommendation.checks.join(' · '))}</p></section>` : ''}
+        <p class="muted">${escape(job.recommendation.checks.slice(reason ? 1 : 0).join(' · '))}</p></section>` : ''}
       ${job.applicationRoute === 'Unverified' ? `<p>${escape(job.requisition)} · Verify the application link on the employer site.</p>` : ''}
       ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Matchmappe. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
       <div class="listing-body">

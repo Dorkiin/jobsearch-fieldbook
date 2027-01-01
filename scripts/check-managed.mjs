@@ -38,7 +38,7 @@ try {
         if(url===base+'/pilot-index.json'&&broken)return route.fulfill({status:503,body:''});
         return route.continue();
       });
-      await page.goto(base);
+      await page.goto(base + '#matcher-lab');
       for(const fail of [true,false]){
         broken=fail;
         await page.locator('[data-action=import-cv]').click();
