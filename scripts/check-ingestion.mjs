@@ -25,7 +25,7 @@ try {
       external.push(route.request().url());
       return route.abort();
     });
-    await page.goto(base);
+    await page.goto(base + '/app');
     const loaded = page.waitForResponse(endpoint);
     await page.locator('nav [data-view=discover]').first().click();
     const jobs = await snapshot(await loaded);

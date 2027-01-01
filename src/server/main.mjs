@@ -27,6 +27,10 @@ const files = new Map([
   ['/domain/pilot.mjs',['../domain/pilot.mjs','text/javascript']],
   ['/comparison.mjs', ['../web/comparison.mjs', 'text/javascript']],
   ['/', ['../web/index.html', 'text/html']],
+  ['/about', ['../web/index.html', 'text/html']],
+  ['/app', ['../web/index.html', 'text/html']],
+  ['/about/', ['../web/index.html', 'text/html']],
+  ['/app/', ['../web/index.html', 'text/html']],
   ['/questions.mjs', ['../web/questions.mjs', 'text/javascript']],
   ['/styles.css', ['../web/styles.css', 'text/css']],
 ]);

@@ -29,7 +29,7 @@ try {
         return route.continue();
       });
       await page.goto(base + '#matcher-lab');
-      await page.getByRole('button',{name:'Upload your CV',exact:true}).click();
+      await page.getByRole('button',{name:'Start with my CV',exact:true}).click();
       const review=page.locator('.cv-import');
       if (engine===chromium) {
         await review.locator('input[type=file]').setInputFiles({

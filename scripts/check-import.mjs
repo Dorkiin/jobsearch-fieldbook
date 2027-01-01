@@ -61,6 +61,7 @@ try {
       await dialog.locator('[data-cancel]').click();
       await page.unroute('**/read-cv.mjs');
     }
+    if (url !== base) await page.locator('[data-action=workspace]').click();
     await page.locator('nav [data-view=profile]').click();
     await name.fill('Previous CV');
     await start();
@@ -122,6 +123,7 @@ try {
       }
     }
     await page.reload();
+    await page.locator('nav [data-view=profile]').click();
     assert.equal(await name.inputValue(), 'Ada Example');
     assert.match(await page.locator('.import-source pre').textContent(), /Data Analyst/);
     assert.match(await page.locator('#cv-preview-paper').textContent(), /Analyst II/);
