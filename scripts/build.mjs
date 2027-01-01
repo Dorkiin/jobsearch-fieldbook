@@ -47,6 +47,7 @@ const moduleNames = {
   '../domain/import-cv.mjs': 'fieldbook-parser',
   './demo.mjs': 'fieldbook-demo',
   './workspace.mjs': 'fieldbook-workspace',
+  './transfer.mjs': 'fieldbook-transfer',
   './session.mjs': 'fieldbook-session',
   './comparison.mjs': 'fieldbook-comparison',
   './views.mjs': 'fieldbook-views',
@@ -77,6 +78,7 @@ const imports = {
   'fieldbook-session': inlineModule(await read('web/session.mjs')),
   'fieldbook-comparison': inlineModule(await read('web/comparison.mjs')),
   'fieldbook-workspace': inlineModule(await read('web/workspace.mjs')),
+  'fieldbook-transfer': inlineModule(await read('web/transfer.mjs')),
   'fieldbook-domain': moduleUrl(domain), 'fieldbook-listings': moduleUrl(listings),
   'fieldbook-demo': inlineModule(demo), 'fieldbook-live': inlineModule(live), 'fieldbook-app': inlineModule(app),
 };

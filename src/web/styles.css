@@ -147,6 +147,9 @@ dialog::backdrop { background: rgb(26 21 9 / 44%); }
 .dialog-header { top: 0; border-bottom: 1px solid var(--rule); }
 .dialog-footer { bottom: 0; justify-content: flex-end; border-top: 1px solid var(--rule); }
 .dialog-body { padding: 20px; }
+.decision-dialog input[type=file] { min-width: 0; width: 100%; }
+.decision-dialog input[readonly] { font-family: monospace; font-size: 15px; }
+.welcome-copy [data-action="restore-copy"] { display: block; margin-top: 16px; }
 dialog .joined .field { min-height: 68px; }
 .form-error { color: var(--ink); font-weight: 500; }
 #app > :is([role=status],[role=alert]) { background: var(--surface-muted); padding: 12px 32px; }

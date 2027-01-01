@@ -2,6 +2,7 @@ import { forgetCode, rewriteDialog } from './rewrite-dialog.mjs';
 import { editAchievements } from './achievement-editor.mjs';
 import { rememberOriginal } from './rehearsal.mjs';
 import { askDecision, confirmDecision } from './decision-dialog.mjs';
+import { transferDialog } from './transfer.mjs';
 import { showQuestions } from './questions.mjs';
 import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
@@ -397,7 +398,7 @@ export async function click(event) {
   }
   const firstImport = publicPage || action === 'use-own';
   if (publicPage || action === 'use-own') {
-    if (!['workspace','use-own','import-cv','add','demo'].includes(action)) return;
+    if (!['workspace','use-own','import-cv','add','demo','restore-copy'].includes(action)) return;
     if (publicPage) visit('app');
     if (!await startWorkspace(action === 'demo' ? 'demo' : 'personal')) return;
     if (action === 'workspace' || waiting || damaged.has(mode)) return;
@@ -497,6 +498,12 @@ export async function click(event) {
     ui.trackerFiltersOpen = !ui.trackerFiltersOpen;
     button.setAttribute('aria-expanded', String(ui.trackerFiltersOpen));
     return;
+  }
+  if (action === 'make-copy' || action === 'restore-copy') {
+    if (mode !== 'personal' || waiting || damaged.has(mode)) return;
+    if (ui.masterCvInput !== undefined && ui.masterCvInput !== state.profile.masterCv)
+      return toast('Save your pasted CV before copying your workspace.', true);
+    return transferDialog(action === 'make-copy');
   }
   if (action === 'erase-local') {
     if (waiting || !await confirmDecision('Delete local Matchmappe data?',
