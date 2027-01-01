@@ -108,6 +108,10 @@ try {
   } else {
     assert.deepEqual(ids, ['embedded', 'test']);
     assert.equal(await page.locator('[data-engine]').count(),0);
+    assert.equal(await page.locator('[data-action=compare],[data-action=managed],.matcher-test').count(),0);
+    assert.equal(await page.locator('[data-shortlist-group=Conflicts]').count(),0);
+    await page.evaluate(()=>{ location.hash='matcher-lab'; });
+    await page.locator('[data-shortlist-group=Shortlist]').click();
     await page.locator('[data-action=compare]').click();
     const experimental = page.locator('[data-engine=trial][aria-pressed=true]');
     await experimental.waitFor();
@@ -226,6 +230,7 @@ try {
     await prompt.getByRole('checkbox').check();
     await prompt.getByRole('button', { name: 'No' }).click();
     assert.equal(await rows.count(), 0);
+    assert.match(await page.locator('#live-list').innerText(),/No close matches/);
     await repeatSearch();
     assert.equal(await rows.count(), 0);
     await page.locator('[data-action=compare]').click();
@@ -234,7 +239,9 @@ try {
     assert.equal(await page.locator('[data-live-option=student]').count(),1);
     await page.locator('[data-action=end-comparison]').click();
     await page.locator('[data-shortlist-group=Conflicts]').click();
+    assert.match(await rows.first().innerText(), /You answered no/);
     await rows.first().click();
+    assert.match(await page.locator('.live-detail').innerText(), /Why it’s outside your shortlist/);
     assert.match(await page.locator('.live-detail').innerText(), /You answered no/);
     await forget();
     await repeatSearch();
