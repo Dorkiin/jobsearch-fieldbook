@@ -1,5 +1,5 @@
 import { assess, applyPreferences } from '../domain/qualifications.mjs';
-import { cvDocument, cvText, payCheck } from '../domain/fieldbook.mjs';
+import { cvDocument, cvText, payCheck } from '../domain/matchmappe.mjs';
 import { languageLabels } from '../domain/listings.mjs';
 
 /** @type {[string, RegExp][]} */

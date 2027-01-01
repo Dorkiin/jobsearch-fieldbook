@@ -1,7 +1,7 @@
 import { collect, feeds } from '../domain/feeds.mjs';
 export { feeds };
 
-const publicSite = ['https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(globalThis.location?.origin);
+const publicSite = ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(globalThis.location?.origin);
 const endpoint = publicSite ? 'https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings' : '/api/listings';
 
 export function usesSharedListings() {

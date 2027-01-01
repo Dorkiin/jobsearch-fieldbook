@@ -5,7 +5,7 @@ import { askDecision, confirmDecision } from './decision-dialog.mjs';
 import { showQuestions } from './questions.mjs';
 import { validAnswer, scopedAnswers, posting } from '../domain/answers.mjs';
 import { recordId, editJob, stageChange, removeAchievement, saveContact, createSession, workspaceSelection, openJob, visibleJobs, filteredLiveRows, liveRows, currentFeed, resumePanel, today, prepareJob } from './session.mjs';
-import { tailorCv, achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/fieldbook.mjs';
+import { tailorCv, achievementMatch, coverLetter, cvDocument, cvSections, cvText, findDuplicate, jobsCsv, impactQuestion, draftImpactRevision } from '../domain/matchmappe.mjs';
 import { eraseLocalData, originalData, continueRecovery, waiting, fallback, mode, state, damaged, saveFailed, loadWorkspace, loadFeeds, storeFeeds, persist, scheduleSave, switchWorkspace } from './workspace.mjs';
 import { refreshLiveFeeds, usesSharedListings } from './live.mjs';
 import { questionFor, isPreference } from '../domain/qualifications.mjs';
@@ -462,7 +462,7 @@ export async function click(event) {
     return;
   }
   if (action === 'erase-local') {
-    if (waiting || !await confirmDecision('Delete local Fieldbook data?',
+    if (waiting || !await confirmDecision('Delete local Matchmappe data?',
       'Permanently remove both workspaces, CVs, tracker, answers, unsaved edits, listings and recovery copies from this site in this browser. Other sites, devices, downloads and employer records are unaffected.',
       'Delete permanently')) return;
     forgetCode();
@@ -740,7 +740,7 @@ const commands = {
   },
   'download-original'() {
     const raw = originalData();
-    if (typeof raw === 'string') download(raw, 'application/json', 'fieldbook-' + mode + '-original.json');
+    if (typeof raw === 'string') download(raw, 'application/json', 'matchmappe-' + mode + '-original.json');
   },
   'continue-recovery'() {
     const error = continueRecovery();
@@ -758,7 +758,7 @@ const commands = {
   'review-practice-brief': () => showDialog(views().reviewPracticeBrief(selectedJob())),
   'cancel': () => dialog.close(),
   'export'() {
-    download(jobsCsv(state.jobs), 'text/csv', mode === 'demo' ? 'fieldbook-demo.csv' : 'fieldbook-vacancies.csv');
+    download(jobsCsv(state.jobs), 'text/csv', mode === 'demo' ? 'matchmappe-demo.csv' : 'matchmappe-vacancies.csv');
     toast('CSV exported');
   },
   'mark-applied': () => markStage('Applied', 'Marked as applied'),

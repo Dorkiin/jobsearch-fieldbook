@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const safari = process.argv.includes('--webkit');
 const browser = safari ? await webkit.launch() : await chromium.launch({ channel: 'chrome' });
 try {
-  const html = await readFile(new URL('../dist/Fieldbook.html', import.meta.url), 'utf8');
+  const html = await readFile(new URL('../dist/Matchmappe.html', import.meta.url), 'utf8');
   for (const width of [320, 390, 430]) {
     const page = await browser.newPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
     page.setDefaultTimeout(4500);

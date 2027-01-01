@@ -1,4 +1,4 @@
-# Fieldbook staging
+# Matchmappe staging
 
 Use one Render service and one disk. Node runs HTTP and the scheduler in the same process. The SQLite database and scheduler lock belong under /var/data, outside the served files. Keep automatic deploys off. Do not run a second scheduler or copy an open database file.
 

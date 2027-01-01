@@ -1,4 +1,4 @@
-# Fieldbook | Local test only
+# Matchmappe | Local test only
 
 Use Node 22.13+ and Chrome. Run `npm ci`, `npm run verify`, then `npm run verify:pilot`. Launch with `npm run beta`. Use fictional documents and a separate launch for every participant. The synthetic rule is a tester instruction. The importer cannot determine whether a CV is real.
 

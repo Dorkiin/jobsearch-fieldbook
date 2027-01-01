@@ -1,4 +1,4 @@
-import { canonicalUrl } from '../domain/fieldbook.mjs';
+import { canonicalUrl } from '../domain/matchmappe.mjs';
 
 // Only exact questions with a defined scope can consume a confirmed answer.
 const yesNo = ['Yes', 'No'];

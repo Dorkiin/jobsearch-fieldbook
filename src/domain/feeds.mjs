@@ -1,6 +1,6 @@
 import { retailFeeds, retailFields, storeRole, boutiques } from '../domain/retail.mjs';
 import { descriptionLanguage, isBerlin, isFullTime, missingSchedule, plainText, workingLanguage } from '../domain/listings.mjs';
-import { canonicalUrl, sourceUrl } from '../domain/fieldbook.mjs';
+import { canonicalUrl, sourceUrl } from '../domain/matchmappe.mjs';
 
 export const feeds = [
   { key: 'thinkcell', company: 'think-cell', ats: 'Greenhouse', board: 'thinkcellsoftware' },

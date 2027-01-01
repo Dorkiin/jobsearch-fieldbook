@@ -14,7 +14,7 @@ const fixtures = [
 async function check(browser, board, id, title, approved, remembered) {
   const host = board === 'thinkcellsoftware' ? 'job-boards.eu.greenhouse.io' : 'job-boards.greenhouse.io';
   const url = 'https://' + host + '/' + board + '/jobs/' + id;
-  // Exercise Fieldbook's real public GET in a separate, empty browser context.
+  // Exercise Matchmappe's real public GET in a separate, empty browser context.
   const reader = await browser.newPage({serviceWorkers:'block'});
   const api = 'https://boards-api.greenhouse.io/v1/boards/' + board + '/jobs/' + id + '?questions=true';
   let job;
@@ -24,7 +24,7 @@ async function check(browser, board, id, title, approved, remembered) {
       route.request().method() === 'GET' ? route.continue() : route.abort());
     await reader.addInitScript(record=>localStorage.setItem('jobsearch-fieldbook.v1.personal',
       JSON.stringify({profile:{achievements:[]},jobs:[record]})),{id,role:title,company:board,url,stage:'Saved'});
-    await reader.goto(new URL('../../dist/Fieldbook.html',import.meta.url).href);
+    await reader.goto(new URL('../../dist/Matchmappe.html',import.meta.url).href);
     await reader.getByRole('button',{name:'Tracker',exact:true}).click();
     await reader.locator('[data-job]').first().click();
     const [response] = await Promise.all([reader.waitForResponse(api),reader.locator('.tab[data-panel=apply]').click()]);

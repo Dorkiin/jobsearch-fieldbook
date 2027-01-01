@@ -2,7 +2,7 @@ import { filterLiveJobs, liveCandidates } from '../domain/listings.mjs';
 import { rankRecommendations } from '../domain/recommendations.mjs';
 import { trialRows } from './comparison.mjs';
 import { applyPreferences } from '../domain/qualifications.mjs';
-import { findDuplicate, sourceUrl } from '../domain/fieldbook.mjs';
+import { findDuplicate, sourceUrl } from '../domain/matchmappe.mjs';
 
 export function workspaceSelection(state) {
   return {

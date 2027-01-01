@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { draftImpactRevision, impactQuestion } from '../src/domain/fieldbook.mjs';
+import { draftImpactRevision, impactQuestion } from '../src/domain/matchmappe.mjs';
 
 test('asks one question about a missing outcome even when the bullet gives implementation scale', () => {
   const prompt = impactQuestion('Built dashboards to track enrolment across millions of shipments.');

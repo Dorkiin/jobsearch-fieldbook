@@ -6,7 +6,7 @@ import { maskedSpan } from '../domain/pilot.mjs';
 import { confirmDecision } from './decision-dialog.mjs';
 import { recordId } from './session.mjs';
 import { createViews, refreshEmployers } from './views.mjs';
-import { cvSections, cvDocument, cvText } from '../domain/fieldbook.mjs';
+import { cvSections, cvDocument, cvText } from '../domain/matchmappe.mjs';
 
 export function importDialog(profile, replacing, save, start = '') {
   const panel = document.createElement('dialog');
@@ -133,7 +133,7 @@ export function importDialog(profile, replacing, save, start = '') {
     if (managed) {
       block.querySelector('details').open=true;
       block.querySelector('summary').textContent='Check the masked text and line order before sharing';
-      block.querySelector('label').lastChild.textContent=' I agree to send these markers and job terms once through Fieldbook in Frankfurt to Mistral EU for CV structure suggestions. I can edit locally instead.';
+      block.querySelector('label').lastChild.textContent=' I agree to send these markers and job terms once through Matchmappe in Frankfurt to Mistral EU for CV structure suggestions. I can edit locally instead.';
       block.insertAdjacentHTML('afterbegin',tailoringNotice+'<label class="field">Pilot access code<input type="password" data-pilot autocomplete="off"></label>');
     }
     block.querySelector('pre').textContent = parts.join('\n');

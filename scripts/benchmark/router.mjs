@@ -10,8 +10,8 @@ export async function compareRouter(output) {
   if (!path) throw Error('Set FIELDBOOK_CREDENTIAL_FILE for the benchmark.');
   let key;
   try { key = JSON.parse(await readFile(path,'utf8')).secrets.OpenRouter.credentials.fieldbook; }
-  catch { throw Error('Cannot read Fieldbook credentials'); }
-  if (!key || !key.startsWith('sk-or-')) throw Error('Fieldbook key unavailable');
+  catch { throw Error('Cannot read Matchmappe credentials'); }
+  if (!key || !key.startsWith('sk-or-')) throw Error('Matchmappe key unavailable');
   const ledger = 'dist/router-budget';
   await mkdir(ledger,{recursive:true});
   return async (input, hash) => {

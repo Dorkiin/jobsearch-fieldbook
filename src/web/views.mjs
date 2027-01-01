@@ -1,9 +1,9 @@
 import { hostedTailoring, tailoringNotice } from '../domain/rewrite.mjs';
 import { contactDefaults } from './rehearsal.mjs';
-import { isAutoScout } from '../domain/fieldbook.mjs';
+import { isAutoScout } from '../domain/matchmappe.mjs';
 import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answers.mjs';
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
-import { tailorCv, impactQuestion, compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/fieldbook.mjs';
+import { tailorCv, impactQuestion, compareCvSkills, companyReportMatches, cvContentChecks, cvDetailLines, cvDocument, cvEntryFields, cvSections, cvText, findDuplicate, interviewBrief, money, payCheck, salaryBases, salaryLabel, salaryTypes, screeningChecks, searchSources, sourceUrl, stages } from '../domain/matchmappe.mjs';
 import { engineeringQuery, languageLabels } from '../domain/listings.mjs';
 import { questionFor, isPreference, nextQuestion } from '../domain/qualifications.mjs';
 import { employmentOptions, suggestedRoles } from '../domain/recommendations.mjs';
@@ -82,7 +82,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function welcome() {
     return `<header class="welcome-header">
-      <strong class="wordmark">Fieldbook</strong>
+      <strong class="wordmark">Matchmappe</strong>
       <nav aria-label="Workspace">
         <button data-view="profile">My CV</button>
         <button data-view="jobs">Tracker</button>
@@ -121,7 +121,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           </div>
         </aside>
       </section>
-      <section class="welcome-steps" aria-label="How Fieldbook works">
+      <section class="welcome-steps" aria-label="How Matchmappe works">
         <div><h2>${icon('search')} Find</h2><p>Search jobs in Germany across employer sites, or add a posting you already have.</p></div>
         <div><h2>${icon('profile')} Prepare</h2><p>Reuse your experience to tailor a CV and cover letter for each role.</p></div>
         <div><h2>${icon('jobs')} Apply</h2><p>Check your draft, finish on the employer’s site and track what happens next.</p></div>
@@ -138,12 +138,12 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           <button data-action="download-original">Download the original data</button>
           <button data-action="continue-recovery">Continue with the recovered records</button>
           <span id="recovery-error"></span>`
-          : 'Saving is paused because Fieldbook could not read the original data from browser storage. Check storage access and reload.'}
+          : 'Saving is paused because Matchmappe could not read the original data from browser storage. Check storage access and reload.'}
       </div>` : ''}
       <div class="${onboarding?'welcome-layout':'layout'}">
         <a class="skip-link" href="#main-content">Skip to content</a>
         ${onboarding ? welcome() : `<header class="masthead"><div class="masthead-inner">
-          <button class="brand" data-view="profile" aria-label="Fieldbook home">Fieldbook</button>
+          <button class="brand" data-view="profile" aria-label="Matchmappe home">Matchmappe</button>
           <nav aria-label="Workspace" class="navigation">
             ${navButton('profile', 'My CV')}
             ${navButton('jobs', 'Tracker')}
@@ -414,7 +414,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
           ${job.recommendation.review.length ? `<details><summary>Review source passages (${job.recommendation.review.length})</summary><ul>${job.recommendation.review.map(text=>`<li>${escape(text)}</li>`).join('')}</ul></details>` : ''}` : ''}
         <p class="muted">${escape(job.recommendation.checks.join(' · '))}</p></section>` : ''}
       ${job.applicationRoute === 'Unverified' ? `<p>${escape(job.requisition)} · Verify the application link on the employer site.</p>` : ''}
-      ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Fieldbook. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
+      ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Matchmappe. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
       <div class="listing-body">
       <dl>${[
         ['Pay', job.salaryMax && salaryLabel(job)], ['Working language', languageLabels[job.languageEvidence] || job.language],
@@ -944,8 +944,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <button class="button secondary" type="submit">Save preferences</button></form></details>
     ${tailoringNotice}
     <details class="profile-panel"><summary>Local data</summary>
-      <p>Close other Fieldbook tabs first. Deleting your data also removes local recovery copies.</p>
-      <button type="button" class="button secondary" data-action="erase-local">Delete local Fieldbook data</button>
+      <p>Close other Matchmappe tabs first. Deleting your data also removes local recovery copies.</p>
+      <button type="button" class="button secondary" data-action="erase-local">Delete local Matchmappe data</button>
     </details></div>`;
   }
 

@@ -26,7 +26,7 @@ try {
     odt: office('content.xml', '<doc xmlns:text="urn:text">' + odt + '</doc>'),
   };
   await writer.close();
-  for (const url of [base, new URL('../dist/Fieldbook.html', import.meta.url).href]) {
+  for (const url of [base, new URL('../dist/Matchmappe.html', import.meta.url).href]) {
     const page = await (safari ?? browser).newPage({ viewport: { width: url === base ? 1440 : 390, height: 900 } });
     page.setDefaultTimeout(5000);
     page.on('pageerror', err => console.error(err.message.slice(0,200)));
