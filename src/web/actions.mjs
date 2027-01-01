@@ -471,7 +471,8 @@ export async function click(event) {
     location.reload();
     return;
   }
-  if (action === 'import-cv') {
+  const welcome = ui.view === 'welcome';
+  if (action === 'import-cv' || (welcome && action === 'paste-cv')) {
     const profile = state.profile;
     const replacing = Boolean(ui.masterCvInput || profile.masterCv || profile.cv?.importSource || cvText(cvDocument(profile)));
     return importDialog(profile, replacing, ({ cv, masterCv },file) => {
@@ -485,9 +486,11 @@ export async function click(event) {
       rememberOriginal(state.profile,file);
       ui.masterCvInput = undefined;
       Object.assign(ui, { temporaryChecks: {}, recommendation: null, recommendationSetup: true });
-      render('#recommendation-heading');
+      if (welcome) ui.view = 'preferences';
+      render(welcome ? '#main-content' : '#recommendation-heading');
+      if (welcome) window.scrollTo(0, 0);
       return true;
-    });
+    }, welcome ? action : '');
   }
   if (action === 'setup-recommendations' || action === 'dismiss-recommendation-setup') {
     ui.recommendationSetup = action === 'setup-recommendations';
@@ -869,6 +872,7 @@ const commands = {
 };
 
 let cacheRead = 0;
+let initialView = true;
 export async function refreshWorkspace(feedsOnly = false) {
   if (feedsOnly && ui.liveLoading) return;
   if (ui.comparison) {
@@ -882,14 +886,25 @@ export async function refreshWorkspace(feedsOnly = false) {
     ui.liveCache = entries;
   }
   if (feedsOnly && (!waiting || ui.view !== 'discover')) return;
+  if (initialView) {
+    initialView = false;
+    if (mode === 'personal' && originalData() === null && !waiting && !damaged.has(mode) &&
+        !document.querySelector('#synthetic-source')) ui.view = 'welcome';
+  }
   selectVisibleJob();
   render();
 }
 
 async function showWorkspace(action) {
+  const fromWelcome = ui.view === 'welcome';
   if (!await enterWorkspace(action)) return;
-  ui.view = 'jobs';
+  if (fromWelcome && action === 'demo' && state.jobs.some(job => job.id === 'linden')) {
+    openJob(ui, 'linden', 'application');
+    return renderJob(true);
+  }
+  ui.view = action === 'personal' && originalData() === null ? 'welcome' : 'jobs';
   render('#main-content');
+  window.scrollTo(0, 0);
 }
 
 async function enterWorkspace(workspace, expected = undefined) {

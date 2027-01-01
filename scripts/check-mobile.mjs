@@ -34,6 +34,23 @@ try {
     }
     const tap = selector => page.locator(selector).first().tap();
     const action = id => tap('[data-action="' + id + '"]');
+    await page.locator('.welcome-hero').waitFor();
+    await check('first visit');
+    await action('paste-cv');
+    const paste=page.locator('.cv-import textarea');
+    assert.ok(await paste.isVisible());
+    await paste.fill('Alex Example\nExperience\nArchitect | Studio | 2024');
+    await tap('.cv-import [data-map]');
+    await page.locator('.import-paper').waitFor({state:'attached'});
+    if(await page.locator('[data-reviewed]').isVisible()) await tap('[data-reviewed]');
+    await tap('.cv-import [data-confirm]');
+    await page.locator('.welcome-preferences').waitFor();
+    await check('first search');
+    await page.locator('#recommendation-form [name=roles]').fill('Analytics Engineer');
+    await tap('#recommendation-form [type=submit]');
+    await page.locator('#recommendation-results').waitFor();
+    await action('clear-recommendations');
+    await tap('nav [data-view=profile]');
     await action('paste-cv');
     await page.locator('#master-cv-text').fill('Built SQL dashboards');
     await tap('#master-cv-form button');
@@ -109,7 +126,7 @@ try {
         await tap('.application-reference > summary');
         await page.locator('select[name=proof]').selectOption({ label: 'Built SQL dashboards' });
         await action('draft');
-        assert.equal(await draft.inputValue(), 'Built SQL dashboards');
+        assert.equal(await draft.inputValue(), 'Alex Example\n\nExperience\nArchitect · Studio\n2024\n\nBuilt SQL dashboards');
         assert.equal(await draft.evaluate(el => el instanceof HTMLTextAreaElement && el.value.slice(el.selectionStart, el.selectionEnd)), 'Built SQL dashboards');
         await tap('.step-actions [data-panel=apply]');
         assert.ok(await draft.isVisible());

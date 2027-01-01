@@ -8,7 +8,7 @@ import { recordId } from './session.mjs';
 import { createViews, refreshEmployers } from './views.mjs';
 import { cvSections, cvDocument, cvText } from '../domain/fieldbook.mjs';
 
-export function importDialog(profile, replacing, save) {
+export function importDialog(profile, replacing, save, start = '') {
   const panel = document.createElement('dialog');
   panel.className = 'cv-import';
   panel.setAttribute('aria-labelledby', 'import-heading');
@@ -18,7 +18,7 @@ export function importDialog(profile, replacing, save) {
       <div class="import-file">
         <label class="field">Choose your CV<input type="file" accept=".pdf,.docx,.odt,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/msword"></label>
         <p>PDF, DOCX or ODT up to 10 MB. Your file stays on this device.</p>
-        <details><summary>Older DOC, scan or unusual layout?</summary>
+        <details><summary>Paste text or import an older format</summary>
           <p>Save a DOC as DOCX. For scans, use text recognition (OCR) on your device, then paste the result.</p>
           <label class="field">Text to import<textarea rows="8" maxlength="100000"></textarea></label>
           <button class="button secondary" data-map>Review text</button>
@@ -205,7 +205,13 @@ export function importDialog(profile, replacing, save) {
   }
 
   if (synthetic) void read(null);
-  else picker.onchange = () => read(picker.files[0]);
+  else {
+    picker.onchange = () => { if (picker.files[0]) void read(picker.files[0]); };
+    if (start === 'paste-cv') {
+      manual.closest('details').open = true;
+      manual.focus();
+    } else if (start === 'import-cv') picker.click();
+  }
 
   async function read(file) {
     if (picker.disabled || !file && !manual.value.trim()) { status.textContent = 'Add text before reviewing.'; return; }

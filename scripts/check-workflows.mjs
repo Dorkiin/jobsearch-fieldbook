@@ -164,6 +164,11 @@ try {
 
   const empty = await browser.newPage();
   await empty.goto(page.url());
+  await empty.getByRole('button',{name:'Explore the example'}).click();
+  await empty.getByRole('heading',{name:'Tailor your CV for Linden Market'}).waitFor();
+  await empty.getByRole('button',{name:'Exit example'}).click();
+  await empty.locator('.welcome-hero').waitFor();
+  assert.equal(await empty.evaluate(()=>localStorage.getItem('jobsearch-fieldbook.v1.personal')),null);
   await empty.locator('[data-view=jobs]').first().click();
   await empty.locator('[data-action=demo]').click();
   await empty.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
@@ -334,6 +339,7 @@ try {
     const tab = await browser.newPage();
     tab.setDefaultTimeout(4500);
     await tab.goto(page.url());
+    await tab.locator('nav [data-view=profile]').click();
     await nameInput(tab).waitFor();
     await tab.evaluate(({ key, raw }) => {
       localStorage.setItem(key, raw);
@@ -379,6 +385,7 @@ try {
   }
 
   await first.goto(page.url());
+  await first.locator('nav [data-view=profile]').click();
   await nameInput(first).fill('First writer');
   await flush(first);
   await second.goto(page.url());
@@ -476,6 +483,7 @@ try {
   const a = await unlocked.newPage();
   const b = await unlocked.newPage();
   await Promise.all([a.goto(page.url()), b.goto(page.url())]);
+  for(const tab of [a,b]) await tab.locator('nav [data-view=profile]').click();
   await a.getByText(/Tab locking is unavailable/).waitFor();
   assert.ok(await a.locator('[data-add-cv-entry=roles]').isVisible());
   await a.locator('[data-add-cv-entry=roles]').click();
@@ -497,6 +505,7 @@ try {
   deletion.setDefaultTimeout(5000);
   const erase = await deletion.newPage();
   await erase.goto(base);
+  await erase.locator('nav [data-view=profile]').click();
   await erase.locator('[data-cv-profile=name]').fill('Fictional candidate');
   await erase.evaluate(() => {
     localStorage.setItem('jobsearch-fieldbook.v1.personal.backup.test','backup');
@@ -514,6 +523,7 @@ try {
   assert.equal(await nameInput(mirror).inputValue(),'Fictional candidate');
   await remove.click();
   await Promise.all([mirror.waitForEvent('load'),erase.waitForEvent('load'),erase.getByRole('button',{name:'Delete permanently'}).click()]);
+  for(const tab of [erase,mirror]) await tab.locator('nav [data-view=profile]').click();
   assert.equal(await erase.locator('[data-cv-profile=name]').inputValue(),'');
   assert.deepEqual(await erase.evaluate(()=>({...localStorage})),{'other-app':'keep'});
   assert.equal(await nameInput(mirror).inputValue(),'');

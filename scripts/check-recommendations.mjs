@@ -66,7 +66,7 @@ try {
     } });
   });
   await page.goto(base);
-  await page.getByRole('button', { name: 'Import CV', exact: true }).click();
+  await page.getByRole('button', { name: 'Upload your CV', exact: true }).click();
   await page.locator('.cv-import input[type=file]').setInputFiles({ name: 'Engineering.pdf', mimeType: 'application/pdf', buffer });
   const review = page.locator('.cv-import');
   await review.locator('.import-paper').waitFor();
@@ -79,6 +79,8 @@ try {
   assert.match(await roles.inputValue(), /Test engineering/);
   assert.match(await roles.inputValue(), /Semiconductor engineering/);
   assert.equal(await form.getByLabel('Employment type').inputValue(), 'Any employment type');
+  assert.equal(await page.locator('.cv-builder').count(),0);
+  await page.getByRole('button',{name:'Edit my CV instead'}).click();
   await page.locator('[data-cv-section=answers]').click();
   const firstName = page.locator('.answer-row[data-key=first_name]');
   assert.equal(await firstName.locator('[data-answer]').inputValue(), 'Robin');

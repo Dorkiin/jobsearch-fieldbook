@@ -880,3 +880,74 @@ input::file-selector-button:hover { background: var(--rule); }
   .dialog-body [data-line] { min-width: 0; }
   .match-workspace .match-option > span { min-width: 0; overflow-wrap: anywhere; }
 }
+
+/* First visit and the first search */
+.welcome-layout { width: min(1160px, 90%); margin: auto; padding-bottom: 42px; }
+.welcome-header, .welcome-header nav, .wordmark, .welcome-steps h2 {
+  display: flex; align-items: center; gap: 12px;
+}
+.welcome-header { justify-content: space-between; border-bottom: 1px solid var(--rule); padding: 18px 0; }
+.wordmark { font-size: 26px; letter-spacing: -.04em; gap: 9px; }
+.wordmark::before {
+  content: ''; width: 25px; height: 30px; border-radius: 2px 6px 6px 2px;
+  background: linear-gradient(90deg, var(--accent) 5px, var(--ink) 5px 7px, var(--accent) 7px);
+}
+.welcome-header nav { gap: clamp(14px, 3vw, 36px); }
+.welcome-header button { min-height: 44px; font-size: 16px; }
+.welcome-header button:hover, .welcome .text-button:hover { text-decoration: underline; }
+.welcome-hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 4%; align-items: center; padding: clamp(40px,6vw,88px) 0; }
+.welcome-copy h1 { font-size: clamp(36px,4.12vw,55px); line-height: 1.11; letter-spacing: -.043em; }
+.welcome-copy mark { background: linear-gradient(transparent 62%,var(--accent) 62% 92%,transparent 92%); color: inherit; }
+.welcome-copy p { text-wrap: balance; margin: 24px 0 28px; max-width: 46ch; font-size: 20px; line-height: 1.48; }
+.welcome-copy .form-actions { gap: 8px 24px; }
+.welcome-copy .primary { padding: 15px 22px; font-size: 18px; gap: 20px; }
+.welcome-copy small { display: block; margin-top: 12px; }
+.welcome-example { padding: 28px 8%; background: var(--surface-paper); border-radius: 12px; }
+.welcome-paper {
+  position: relative; background: white; padding: clamp(18px,2.2vw,32px); border: 1px solid var(--rule);
+  box-shadow: 0 4px 8px #0000000a, 4px 5px white, 5px 6px var(--rule);
+}
+.welcome-paper::before { content: ''; position: absolute; width: 24px; height: 40px; top: -1px; right: 24px; background: var(--accent); clip-path: polygon(0 0,100% 0,100% 100%,50% 77%,0 100%); }
+.welcome-label { font-size: 12px; line-height: 18px; font-weight: 500; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-muted); }
+.welcome-paper h2 { margin-top: 10px; }
+.welcome-paper p, .welcome-paper dt { color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.welcome-paper dl { margin: 16px 0 6px; border-top: 1px solid var(--rule); }
+.welcome-paper dt { margin-top: 14px; }
+.welcome-paper dd { margin: 2px 0; font-size: 16px; line-height: 1.35; }
+.welcome-paper mark { background: #fff1a0; color: inherit; }
+.welcome-steps { display: grid; grid-template-columns: repeat(3,1fr); gap: 5%; border-top: 1px solid var(--rule); padding-top: 28px; }
+.welcome-steps h2 { font-size: 22px; }
+.welcome-steps p { color: var(--ink-muted); margin-top: 6px; line-height: 1.45; }
+.welcome-preferences { max-width: 610px; margin: clamp(30px,7vw,90px) auto; }
+.welcome-preferences h1 { margin-top: 10px; font-size: clamp(32px,4vw,42px); line-height: 1.15; }
+.welcome-preferences #recommendation-form { padding: 0; border: 0; gap: 20px; }
+@media (max-width: 900px) {
+  .welcome-hero { grid-template-columns: 1fr; gap: 32px; }
+  .welcome-copy h1 { font-size: clamp(26px,7.8vw,52px); }
+  .welcome-copy p { font-size: 18px; margin: 18px 0 20px; }
+  .welcome-example { padding: 20px; }
+  .welcome-paper { padding: 20px; }
+}
+@media (max-width: 650px) {
+  .welcome-layout { width: calc(100% - 36px); }
+  .welcome-header { padding: 8px 0; gap: 4px; flex-wrap: wrap; }
+  .wordmark { font-size: 20px; gap: 5px; }
+  .wordmark::before { width: 18px; height: 23px; }
+  .welcome-header nav { gap: 12px; }
+  .welcome-header button { font-size: 14px; }
+  .welcome-hero { padding: 32px 0; }
+  .welcome-copy .form-actions { gap: 4px 16px; }
+  .welcome-copy .primary { font-size: 16px; padding: 12px 14px; gap: 10px; }
+  .welcome-copy small { font-size: 14px; margin-top: 8px; }
+  .welcome-steps { grid-template-columns: 1fr; gap: 20px; }
+  .welcome-example { padding: 14px; }
+  .welcome-paper { padding: 16px; }
+  .welcome-paper h2 { font-size: 23px; }
+}
+
+@media (max-width: 350px) {
+  .welcome-layout { width: calc(100% - 28px); }
+  .welcome-header nav { gap: 9px; }
+  .welcome-copy .form-actions { gap: 10px; }
+  .welcome-copy .primary { padding-inline: 10px; }
+}
