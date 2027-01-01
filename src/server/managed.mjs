@@ -33,8 +33,9 @@ export function gateway(env,send=fetch) {
   return async (req,res)=>{
     const end=(code,value={})=>res.writeHead(code,{'Cache-Control':'no-store','Content-Type':'application/json'}).end(JSON.stringify(value));
     const rewrite=req.url==='/api/pilot/tailor' && tailoring;
-    if (req.headers.origin!==origin || (!rewrite && (hosted || req.url!=='/api/pilot/structure'))) return end(403);
-    if (rewrite && hosted) {
+    const structure=req.url==='/api/pilot/structure' && (!hosted || tailoring);
+    if (req.headers.origin!==origin || (!rewrite && !structure)) return end(403);
+    if (hosted) {
       res.setHeader('Access-Control-Allow-Origin',origin);
       res.setHeader('Vary','Origin');
       if (req.method==='OPTIONS') {

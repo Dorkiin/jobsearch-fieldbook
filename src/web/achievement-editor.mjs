@@ -1,3 +1,5 @@
+import { hostedTailoring } from '../domain/rewrite.mjs';
+import { rewriteDialog } from './rewrite-dialog.mjs';
 // The optional model can only select a reviewed edit. Its output never becomes CV text.
 export function lineEdits(text) {
   /** @type {[RegExp, string][]} */
@@ -42,7 +44,7 @@ export async function localSuggestion(input, signal) {
   } finally { session.destroy(); }
 }
 
-export function editAchievements(dialog, field, skills, apply, suggest = false) {
+export function editAchievements(dialog, field, skills, apply, suggest = false, context = null) {
   const snapshot = field.value;
   const lines = snapshot.split('\n');
   const controller = new AbortController();
@@ -67,6 +69,31 @@ export function editAchievements(dialog, field, skills, apply, suggest = false) 
   const ai = dialog.querySelector('[data-local]');
   const shorten = dialog.querySelector('[data-shorten]');
 
+  if (context && (hostedTailoring || document.querySelector('meta[name=local-tailoring]'))) {
+    const rewrite=document.createElement('button');
+    rewrite.className='button secondary';
+    rewrite.type='button';
+    rewrite.textContent='Rewrite this achievement with Mistral';
+    shorten.after(rewrite);
+    const eligible=new Set(context.master.sections.filter(s=>['roles','projects'].includes(s.key))
+      .flatMap(s=>s.entries.flatMap(e=>(e.details??'').split('\n'))).filter(Boolean));
+    const sync=()=>{rewrite.disabled=!eligible.has(lines[Number(picker.value)]) || editor.value!==lines[Number(picker.value)];};
+    dialog.addEventListener('input',sync,{signal:controller.signal});
+    dialog.addEventListener('change',sync,{signal:controller.signal});
+    rewrite.onclick=()=>{
+      const index=Number(picker.value);
+      if(!eligible.has(lines[index]) || editor.value!==lines[index]) return;
+      rewriteDialog(context.master,{...context.job,application:snapshot},next=>{
+        if(!dialog.open || index!==Number(picker.value)) return;
+        editor.value=next.split('\n')[index];
+        changed();
+        status.textContent='Review this suggestion before applying it.';
+      },[],index);
+    };
+    picker.addEventListener('change',()=>queueMicrotask(sync),{signal:controller.signal});
+    shorten.addEventListener('click',()=>queueMicrotask(sync),{signal:controller.signal});
+    queueMicrotask(sync);
+  }
   const supportsAI = Boolean(Reflect.get(globalThis, 'LanguageModel'));
   if (!supportsAI) {
     ai.hidden = true;
