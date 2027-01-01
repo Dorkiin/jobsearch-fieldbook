@@ -14,7 +14,7 @@ export async function collectAnswers(browser, vacancy, approved, remembered) {
   const api = 'https://boards-api.greenhouse.io/v1/boards/'+board+'/jobs/'+vacancy.id+'?questions=true';
   const {plans} = applicationQuestions(url,vacancy);
   const panel = page.locator('#application-questions');
-  const storage = 'jobsearch-fieldbook.v1.personal';
+  const storage = 'matchmappe.v1.personal';
   try {
     page.setDefaultTimeout(5000);
     await page.context().setOffline(true);

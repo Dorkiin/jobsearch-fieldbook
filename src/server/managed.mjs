@@ -21,11 +21,11 @@ export function budget(file) {
 }
 
 export function gateway(env,send=fetch) {
-  const {FIELDBOOK_AI_ORIGIN:origin,FIELDBOOK_PILOT_TOKEN:token,MISTRAL_API_KEY:key,FIELDBOOK_AI_LEDGER:file}=env;
-  if (env.FIELDBOOK_AI_REVIEW!=='approved' || !key || !origin || !token || token.length<32 ||
+  const {MATCHMAPPE_AI_ORIGIN:origin,MATCHMAPPE_PILOT_TOKEN:token,MISTRAL_API_KEY:key,MATCHMAPPE_AI_LEDGER:file}=env;
+  if (env.MATCHMAPPE_AI_REVIEW!=='approved' || !key || !origin || !token || token.length<32 ||
     !file || !isAbsolute(file) || !/^(?:https:\/\/[^/]+|http:\/\/127\.0\.0\.1:\d+)$/.test(origin)) return null;
   const hosted=origin==='https://matchmappe.de';
-  const tailoring=env.FIELDBOOK_TAILOR==='1' && (hosted || origin.startsWith('http://127.0.0.1:'));
+  const tailoring=env.MATCHMAPPE_TAILOR==='1' && (hosted || origin.startsWith('http://127.0.0.1:'));
   let reserve;
   try { reserve=budget(file); }
   catch { return null; }

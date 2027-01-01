@@ -3,7 +3,10 @@ import { validAnswer } from '../domain/answers.mjs';
 import { defaultProfile, cvEntryFields, cvSections } from '../domain/matchmappe.mjs';
 import { examples } from './demo.mjs';
 
-const keyFor = name => 'jobsearch-fieldbook.v1.' + name;
+// Existing deployments must keep their original keys and cross-tab lock names.
+const prefix = globalThis.document?.querySelector?.('meta[name="storage-prefix"]')?.getAttribute('content')
+  || 'matchmappe.v1.';
+const keyFor = name => prefix + name;
 const originals = new Map();
 export function hasWorkspace() {
   try { return localStorage.getItem(keyFor('personal')) !== null; }

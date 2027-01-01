@@ -3,11 +3,12 @@ import { collect, feeds as defaults } from '../domain/feeds.mjs';
 const index = globalThis.document?.querySelector?.('meta[name="de-index"]')?.getAttribute('content');
 export const feeds = index ? JSON.parse(decodeURIComponent(index)) : [...defaults];
 
-const publicSite = ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(globalThis.location?.origin);
-const endpoint = publicSite && !index ? 'https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings?market=de' : '/api/listings';
+const publicSite = globalThis.location?.origin === 'https://matchmappe.de';
+const api = globalThis.document?.querySelector?.('meta[name="api-origin"]')?.getAttribute('content') || '';
+const endpoint = publicSite && !index ? api + '/api/listings?market=de' : '/api/listings';
 
 export function usesSharedListings() {
-  return publicSite || !!document.querySelector('meta[name="fieldbook-shared"]');
+  return publicSite || !!document.querySelector('meta[name="matchmappe-shared"]');
 }
 
 function parseXml(text) {

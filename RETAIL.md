@@ -4,9 +4,9 @@ Use Find jobs → Sector → All store roles. Search accepts a title, brand, par
 
 ## Running locally
 
-Use Node 22.13+ and npm ci. Set FIELDBOOK_DB to an absolute SQLite path outside the web root and FIELDBOOK_SCHEDULE to 1. Run npm run dev. The server and scheduler must share the same disk and PID namespace. One worker owns the schedule. The shared website reads /api/listings. The existing static site cannot run this schedule or fetch the 1913 Group HTML adapter directly.
+Use Node 22.13+ and npm ci. Set MATCHMAPPE_DB to an absolute SQLite path outside the web root and MATCHMAPPE_SCHEDULE to 1. Run npm run dev. The server and scheduler must share the same disk and PID namespace. One worker owns the schedule. The shared website reads /api/listings. The existing static site cannot run this schedule or fetch the 1913 Group HTML adapter directly.
 
-Set FIELDBOOK_STAGING_URL to the server origin without a trailing slash. Run node scripts/staging-report.mjs for counts and npm run verify:retail for the browser checks. The latter requires live public postings, including a flaconi fragrance advisor role. Only fictional answers reach offline employer controls.
+Set MATCHMAPPE_STAGING_URL to the server origin without a trailing slash. Run node scripts/staging-report.mjs for counts and npm run verify:retail for the browser checks. The latter requires live public postings, including a flaconi fragrance advisor role. Only fictional answers reach offline employer controls.
 
 ## Scope
 

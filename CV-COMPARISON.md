@@ -58,6 +58,6 @@ Nano cost $0.00363780 for 15 initial calls and $0.00102065 for five repeats. Loc
 
 ## Reproduction
 
-Run npm run benchmark:cv and then node scripts/benchmark/run.mjs --reserve to generate the two panels. Run node scripts/benchmark/run.mjs --local-qwen --reuse with and without --reserve. The optional paid benchmark uses --nano in place of --local-qwen and requires FIELDBOOK_CREDENTIAL_FILE pointing to a private JSON file with secrets.OpenRouter.credentials.fieldbook. Only run with spending approval. Keep the shared dist/router-budget ledger between runs. For repeats add --repeat to each --reserve --reuse model command. Run node scripts/benchmark/compare.mjs --repeat to rescore offline. The paid adapter exists only in the benchmark.
+Run npm run benchmark:cv and then node scripts/benchmark/run.mjs --reserve to generate the two panels. Run node scripts/benchmark/run.mjs --local-qwen --reuse with and without --reserve. The optional paid benchmark uses --nano in place of --local-qwen and requires MATCHMAPPE_CREDENTIAL_FILE pointing to a private JSON file with secrets.OpenRouter.credentials.matchmappe. Only run with spending approval. Keep the shared dist/router-budget ledger between runs. For repeats add --repeat to each --reserve --reuse model command. Run node scripts/benchmark/compare.mjs --repeat to rescore offline. The paid adapter exists only in the benchmark.
 
 The raw run records predate the scorer correction in some panels. Use comparison.json for corrected counts. The paired archive contains only generated inputs, results and this report.

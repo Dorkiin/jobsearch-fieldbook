@@ -6,10 +6,10 @@ import { spanLabels } from '../../src/domain/import-cv.mjs';
 export async function compareRouter(output) {
   const panel = JSON.parse(await readFile(output+'/local-qwen.json','utf8'));
   const allowed = new Set(panel.rows.filter(r=>r.calls===1).map(r=>r.inputHash));
-  const path = process.env.FIELDBOOK_CREDENTIAL_FILE;
-  if (!path) throw Error('Set FIELDBOOK_CREDENTIAL_FILE for the benchmark.');
+  const path = process.env.MATCHMAPPE_CREDENTIAL_FILE;
+  if (!path) throw Error('Set MATCHMAPPE_CREDENTIAL_FILE for the benchmark.');
   let key;
-  try { key = JSON.parse(await readFile(path,'utf8')).secrets.OpenRouter.credentials.fieldbook; }
+  try { key = JSON.parse(await readFile(path,'utf8')).secrets.OpenRouter.credentials[process.env.MATCHMAPPE_ROUTER_PROFILE || 'matchmappe']; }
   catch { throw Error('Cannot read Matchmappe credentials'); }
   if (!key || !key.startsWith('sk-or-')) throw Error('Matchmappe key unavailable');
   const ledger = 'dist/router-budget';

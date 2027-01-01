@@ -16,8 +16,21 @@ const [page, styles, app, demo, domain, listings, live] = await Promise.all([
   read('web/index.html'), read('web/styles.css'), read('web/app.mjs'),
   read('web/demo.mjs'), read('domain/matchmappe.mjs'), read('domain/listings.mjs'), read('web/live.mjs'),
 ]);
-const hostedPage = process.env.FIELDBOOK_IMPORT_COUNTS !== 'off'
-  ? page.replace('<head>', '<head><meta name="import-counts" content="enabled">') : page;
+// Only these public deployment settings may be embedded in the hosted HTML.
+const apiOrigin = process.env.MATCHMAPPE_API_ORIGIN;
+const storagePrefix = process.env.MATCHMAPPE_STORAGE_PREFIX;
+if (apiOrigin && !/^https:\/\/[a-z0-9.-]+$/.test(apiOrigin)) throw Error('Invalid listings origin');
+if (storagePrefix && !/^[a-z0-9-]+\.v1\.$/.test(storagePrefix)) throw Error('Invalid storage prefix');
+if (process.env.RENDER_SERVICE_TYPE === 'static_site' && (!apiOrigin || !storagePrefix)) {
+  throw Error('Check the production API origin and storage prefix before deploying');
+}
+const settings = [
+  apiOrigin && ['api-origin', apiOrigin],
+  storagePrefix && ['storage-prefix', storagePrefix],
+].filter(Boolean).map(([name,value]) => `<meta name="${name}" content="${value}">`).join('');
+const configured = page.replace('<head>', '<head>' + settings);
+const hostedPage = process.env.MATCHMAPPE_IMPORT_COUNTS !== 'off'
+  ? configured.replace('<head>', '<head><meta name="import-counts" content="enabled">') : configured;
 await writeFile(new URL('web/index.html', destination), hostedPage);
 for (const route of ['app', 'about']) {
   await mkdir(new URL('web/' + route + '/', destination), { recursive: true });
@@ -27,67 +40,67 @@ const moduleUrl = code => `data:text/javascript;charset=utf-8;base64,${Buffer.fr
 
 // The standalone file uses the same ES modules without loading another file or a server.
 const moduleNames = {
-  '../domain/diagnostics.mjs':'fieldbook-diagnostics',
-  '../domain/pilot.mjs':'fieldbook-pilot',
-  '../domain/qualifications.mjs': 'fieldbook-qualifications',
-  '../domain/retail.mjs': 'fieldbook-retail',
-  './rehearsal.mjs': 'fieldbook-rehearsal',
-  './questions.mjs': 'fieldbook-questions',
-  '../domain/answers.mjs': 'fieldbook-answers',
-  '../domain/matchmappe.mjs': 'fieldbook-domain',
-  '../domain/feeds.mjs': 'fieldbook-feeds',
-  '../domain/listings.mjs': 'fieldbook-listings',
-  '../domain/recommendations.mjs': 'fieldbook-recommendations',
-  './import-dialog.mjs': 'fieldbook-import',
-  '../domain/rewrite.mjs':'fieldbook-rewrite',
-  './rewrite-dialog.mjs':'fieldbook-rewrite-dialog',
-  './achievement-editor.mjs': 'fieldbook-achievement-editor',
-  './decision-dialog.mjs': 'fieldbook-decision',
-  './read-cv.mjs': 'fieldbook-reader',
-  '../domain/import-cv.mjs': 'fieldbook-parser',
-  './demo.mjs': 'fieldbook-demo',
-  './workspace.mjs': 'fieldbook-workspace',
-  './transfer.mjs': 'fieldbook-transfer',
-  './session.mjs': 'fieldbook-session',
-  './comparison.mjs': 'fieldbook-comparison',
-  './views.mjs': 'fieldbook-views',
-  './actions.mjs': 'fieldbook-actions',
-  './live.mjs': 'fieldbook-live',
+  '../domain/diagnostics.mjs':'matchmappe-diagnostics',
+  '../domain/pilot.mjs':'matchmappe-pilot',
+  '../domain/qualifications.mjs': 'matchmappe-qualifications',
+  '../domain/retail.mjs': 'matchmappe-retail',
+  './rehearsal.mjs': 'matchmappe-rehearsal',
+  './questions.mjs': 'matchmappe-questions',
+  '../domain/answers.mjs': 'matchmappe-answers',
+  '../domain/matchmappe.mjs': 'matchmappe-domain',
+  '../domain/feeds.mjs': 'matchmappe-feeds',
+  '../domain/listings.mjs': 'matchmappe-listings',
+  '../domain/recommendations.mjs': 'matchmappe-recommendations',
+  './import-dialog.mjs': 'matchmappe-import',
+  '../domain/rewrite.mjs':'matchmappe-rewrite',
+  './rewrite-dialog.mjs':'matchmappe-rewrite-dialog',
+  './achievement-editor.mjs': 'matchmappe-achievement-editor',
+  './decision-dialog.mjs': 'matchmappe-decision',
+  './read-cv.mjs': 'matchmappe-reader',
+  '../domain/import-cv.mjs': 'matchmappe-parser',
+  './demo.mjs': 'matchmappe-demo',
+  './workspace.mjs': 'matchmappe-workspace',
+  './transfer.mjs': 'matchmappe-transfer',
+  './session.mjs': 'matchmappe-session',
+  './comparison.mjs': 'matchmappe-comparison',
+  './views.mjs': 'matchmappe-views',
+  './actions.mjs': 'matchmappe-actions',
+  './live.mjs': 'matchmappe-live',
 };
 const inlineModule = code => moduleUrl(code.replace(/\bfrom '([^']+)'/g, (original, path) =>
   Object.hasOwn(moduleNames, path) ? `from '${moduleNames[path]}'` : original));
 const imports = {
-  'fieldbook-diagnostics':moduleUrl(await read('domain/diagnostics.mjs')),
-  'fieldbook-pilot':moduleUrl(await read('domain/pilot.mjs')),
-  'fieldbook-qualifications': inlineModule(await read('domain/qualifications.mjs')),
-  'fieldbook-recommendations': inlineModule(await read('domain/recommendations.mjs')),
-  'fieldbook-retail': inlineModule(await read('domain/retail.mjs')),
-  'fieldbook-rehearsal': inlineModule(await read('web/rehearsal.mjs')),
-  'fieldbook-questions': inlineModule(await read('web/questions.mjs')),
-  'fieldbook-answers': inlineModule(await read('domain/answers.mjs')),
-  'fieldbook-import': inlineModule(await read('web/import-dialog.mjs')),
-  'fieldbook-rewrite': inlineModule(await read('domain/rewrite.mjs')),
-  'fieldbook-rewrite-dialog': inlineModule(await read('web/rewrite-dialog.mjs')),
-  'fieldbook-achievement-editor': inlineModule(await read('web/achievement-editor.mjs')),
-  'fieldbook-decision': inlineModule(await read('web/decision-dialog.mjs')),
-  'fieldbook-parser': inlineModule(await read('domain/import-cv.mjs')),
-  'fieldbook-reader': inlineModule((await read('web/read-cv.mjs')).replace("'./readers/'", "'fieldbook-reader-'")),
-  'fieldbook-feeds': inlineModule(await read('domain/feeds.mjs')),
-  'fieldbook-actions': inlineModule(await read('web/actions.mjs')),
-  'fieldbook-views': inlineModule(await read('web/views.mjs')),
-  'fieldbook-session': inlineModule(await read('web/session.mjs')),
-  'fieldbook-comparison': inlineModule(await read('web/comparison.mjs')),
-  'fieldbook-workspace': inlineModule(await read('web/workspace.mjs')),
-  'fieldbook-transfer': inlineModule(await read('web/transfer.mjs')),
-  'fieldbook-domain': moduleUrl(domain), 'fieldbook-listings': moduleUrl(listings),
-  'fieldbook-demo': inlineModule(demo), 'fieldbook-live': inlineModule(live), 'fieldbook-app': inlineModule(app),
+  'matchmappe-diagnostics':moduleUrl(await read('domain/diagnostics.mjs')),
+  'matchmappe-pilot':moduleUrl(await read('domain/pilot.mjs')),
+  'matchmappe-qualifications': inlineModule(await read('domain/qualifications.mjs')),
+  'matchmappe-recommendations': inlineModule(await read('domain/recommendations.mjs')),
+  'matchmappe-retail': inlineModule(await read('domain/retail.mjs')),
+  'matchmappe-rehearsal': inlineModule(await read('web/rehearsal.mjs')),
+  'matchmappe-questions': inlineModule(await read('web/questions.mjs')),
+  'matchmappe-answers': inlineModule(await read('domain/answers.mjs')),
+  'matchmappe-import': inlineModule(await read('web/import-dialog.mjs')),
+  'matchmappe-rewrite': inlineModule(await read('domain/rewrite.mjs')),
+  'matchmappe-rewrite-dialog': inlineModule(await read('web/rewrite-dialog.mjs')),
+  'matchmappe-achievement-editor': inlineModule(await read('web/achievement-editor.mjs')),
+  'matchmappe-decision': inlineModule(await read('web/decision-dialog.mjs')),
+  'matchmappe-parser': inlineModule(await read('domain/import-cv.mjs')),
+  'matchmappe-reader': inlineModule((await read('web/read-cv.mjs')).replace("'./readers/'", "'matchmappe-reader-'")),
+  'matchmappe-feeds': inlineModule(await read('domain/feeds.mjs')),
+  'matchmappe-actions': inlineModule(await read('web/actions.mjs')),
+  'matchmappe-views': inlineModule(await read('web/views.mjs')),
+  'matchmappe-session': inlineModule(await read('web/session.mjs')),
+  'matchmappe-comparison': inlineModule(await read('web/comparison.mjs')),
+  'matchmappe-workspace': inlineModule(await read('web/workspace.mjs')),
+  'matchmappe-transfer': inlineModule(await read('web/transfer.mjs')),
+  'matchmappe-domain': moduleUrl(domain), 'matchmappe-listings': moduleUrl(listings),
+  'matchmappe-demo': inlineModule(demo), 'matchmappe-live': inlineModule(live), 'matchmappe-app': inlineModule(app),
 };
 await mkdir(new URL('web/readers/', destination), { recursive: true });
 const notices = [];
 for (const [file, path] of Object.entries(readers)) {
   const bytes = await readFile(new URL('../node_modules/' + path, import.meta.url));
   await writeFile(new URL('web/readers/' + file, destination), bytes);
-  if (file.endsWith('.mjs')) imports['fieldbook-reader-' + file] = moduleUrl(bytes);
+  if (file.endsWith('.mjs')) imports['matchmappe-reader-' + file] = moduleUrl(bytes);
   else notices.push(path + '\n' + bytes.toString());
 }
 // Inline the same local artwork and fonts for the offline build.
@@ -101,13 +114,13 @@ const standalone = page
   .replace('</body>', () => '<!-- ' + notices.join('\n').replaceAll('--', '- -') + ' -->\n</body>')
   .replace('<link rel="stylesheet" href="/styles.css">', () => `<style>\n${styles}\n</style>`)
   .replace('<script type="module" src="/app.mjs"></script>', () =>
-    `<script type="importmap">${JSON.stringify({ imports })}</script>\n    <script type="module">import 'fieldbook-app';</script>`)
+    `<script type="importmap">${JSON.stringify({ imports })}</script>\n    <script type="module">import 'matchmappe-app';</script>`)
   .replace(/\/assets\/[\w.-]+/g, path => embedded.get(path) ?? path);
 if (standalone.includes('/assets/')) throw new Error('Unembedded asset in standalone file');
 
 await writeFile(new URL('Matchmappe.html', destination), standalone);
-if (process.env.FIELDBOOK_CATALOG !== 'off') await import('./install-catalog.mjs');
-if (process.env.RENDER_SERVICE_NAME === 'jobsearch-fieldbook' && process.env.FIELDBOOK_PERSONAL !== 'off') {
+if (process.env.MATCHMAPPE_CATALOG !== 'off') await import('./install-catalog.mjs');
+if (apiOrigin && process.env.MATCHMAPPE_PERSONAL !== 'off') {
   await import('./semantic-assets.mjs');
 }
 console.log('Built Matchmappe in dist/. Open dist/Matchmappe.html without a server.');

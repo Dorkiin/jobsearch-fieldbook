@@ -1,6 +1,6 @@
 import {feeds} from '../src/domain/feeds.mjs';
 import assert from 'node:assert/strict';
-const url = new URL(process.argv[2] || process.env.FIELDBOOK_STAGING_URL);
+const url = new URL(process.argv[2] || process.env.MATCHMAPPE_STAGING_URL);
 async function get(path) {
   const response = await fetch(new URL(path, url), { cache: 'no-store', signal: AbortSignal.timeout(30000) });
   assert.equal(response.status, 200, path);

@@ -20,7 +20,7 @@ await mkdir(output, {recursive:true});
 const router = paid ? await (await import('./router.mjs')).compareRouter(output) : null;
 const browser = await chromium.launch({channel:'chrome'});
 const rows = [];
-const server = spawn(process.execPath,['dist/server/main.mjs'],{env:{...process.env,PORT:'0',FIELDBOOK_LOCAL_MODEL:live?'qwen3:8b':'simulation-only'}});
+const server = spawn(process.execPath,['dist/server/main.mjs'],{env:{...process.env,PORT:'0',MATCHMAPPE_LOCAL_MODEL:live?'qwen3:8b':'simulation-only'}});
 try {
   const [line] = await once(server.stdout, 'data');
   const base = String(line).trim().split(' ').pop();

@@ -9,7 +9,7 @@ import { feeds } from '../src/domain/feeds.mjs';
 import { refresh } from '../src/server/ingestion.mjs';
 
 test('restart fences concurrent workers and retains Retry-After and published data even with PID reuse', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'fieldbook-stage-'));
+  const dir = mkdtempSync(join(tmpdir(), 'matchmappe-stage-'));
   const path = join(dir, 'pilot.sqlite');
   let db = openStore(path);
   let lock = ownSchedule(db, path);

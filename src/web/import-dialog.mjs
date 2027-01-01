@@ -62,7 +62,7 @@ export function importDialog(profile, replacing, save, start = '') {
   const feedback = details.querySelector('small');
   const counts = panel.querySelector('[data-counts]');
   const consent = counts.querySelector('input');
-  const enabled = !synthetic && ['https://matchmappe.de','https://jobsearch-fieldbook.onrender.com'].includes(location.origin) &&
+  const enabled = !synthetic && location.origin === 'https://matchmappe.de' &&
     document.querySelector('meta[name=import-counts]')?.getAttribute('content') === 'enabled';
   counts.toggleAttribute('hidden', !enabled);
   let reporting = false;

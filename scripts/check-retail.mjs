@@ -8,8 +8,8 @@ import { capture } from './preview/capture.mjs';
 import { replay } from './preview/replay.mjs';
 
 const browser=await chromium.launch({channel:'chrome'});
-const remote=process.env.FIELDBOOK_STAGING_URL;
-const server=remote ? null : spawn(process.execPath,['dist/server/main.mjs'],{env:{...process.env,PORT:'0',FIELDBOOK_LOCAL_MODEL:''}});
+const remote=process.env.MATCHMAPPE_STAGING_URL;
+const server=remote ? null : spawn(process.execPath,['dist/server/main.mjs'],{env:{...process.env,PORT:'0',MATCHMAPPE_LOCAL_MODEL:''}});
 try {
   const base=remote ? new URL("/",remote).href : String((await once(server.stdout,'data'))[0]).trim().split(' ').at(-1)+'/';
   const page=await browser.newPage({serviceWorkers:'block'});

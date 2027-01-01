@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: fieldbook-ingestion-staging
+    name: matchmappe-ingestion-staging
     runtime: node
     region: frankfurt
     plan: starter
@@ -16,9 +16,11 @@ services:
     envVars:
       - key: NODE_VERSION
         value: ">=22.13.0 <23"
-      - key: FIELDBOOK_HOST
+      - key: MATCHMAPPE_HOST
         value: "0.0.0.0"
-      - key: FIELDBOOK_DB
-        value: /var/data/fieldbook.sqlite
-      - key: FIELDBOOK_SCHEDULE
+      - key: MATCHMAPPE_DB
+        value: /var/data/matchmappe.sqlite
+      - key: MATCHMAPPE_DE_PUBLISH
+        value: "1"
+      - key: MATCHMAPPE_SCHEDULE
         value: "1"

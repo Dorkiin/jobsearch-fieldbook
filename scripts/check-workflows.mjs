@@ -8,7 +8,7 @@ import { collectAnswers } from './pilot/question-fixture.mjs';
 const browser = await chromium.launch({ channel: 'chrome' });
 const server = spawn(process.execPath, ['main.mjs'], {
   cwd: new URL('../dist/server/', import.meta.url),
-  env: { ...process.env, PORT: '0', FIELDBOOK_DB: '', FIELDBOOK_SCHEDULE: '0' },
+  env: { ...process.env, PORT: '0', MATCHMAPPE_DB: '', MATCHMAPPE_SCHEDULE: '0' },
 });
 try {
   const [line] = await once(server.stdout, 'data');
@@ -81,15 +81,15 @@ try {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { document.title = JSON.stringify(text); } } });
     const job = { id: 'one', role: 'Designer', company: 'think-cell', stage: 'Saved', application: 'Actual draft', proof: 'example' };
-    localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
+    localStorage.setItem('matchmappe.v1.personal', JSON.stringify({
       profile: { roles: '', achievements: [{ id: 'example', text: 'Built reports' }] }, jobs: [job, { ...job, id: 'two', role: 'Artist', company: 'THINK-CELL' }],
     }));
     const jobs = ['Designer', 'Analyst'].map(role => ({ ...job, role, feedId: role, languageEvidence: 'confirmed' }));
-    localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ thinkcell: { jobs, checkedAt: new Date() } }));
+    localStorage.setItem('matchmappe.v1.live-feeds', JSON.stringify({ thinkcell: { jobs, checkedAt: new Date() } }));
   });
   // Give reload and multi-tab storage tests a stable HTTP origin. The offline checks above
   // and in check-import still exercise the standalone file directly.
-  await page.goto(process.env.FIELDBOOK_TEST_URL || base);
+  await page.goto(process.env.MATCHMAPPE_TEST_URL || base);
   await page.locator('[data-resume=two]').click();
   assert.equal(await page.locator('.role-title h2').innerText(), 'Artist');
   await page.locator('nav [data-view="discover"]').first().click();
@@ -186,9 +186,9 @@ try {
   assert.equal(await sampleDraft.inputValue(), original);
   await handoff.locator('[data-action=use-own]').click();
   await handoff.locator('.cv-import').waitFor();
-  assert.ok(await handoff.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.demo')).jobs
+  assert.ok(await handoff.evaluate(() => JSON.parse(localStorage.getItem('matchmappe.v1.demo')).jobs
     .some(job => job.application === 'Edited example')));
-  assert.equal(await handoff.evaluate(() => localStorage.getItem('jobsearch-fieldbook.v1.personal')), null);
+  assert.equal(await handoff.evaluate(() => localStorage.getItem('matchmappe.v1.personal')), null);
   await handoff.close();
 
   const empty = await browser.newPage();
@@ -288,7 +288,7 @@ try {
   await empty.getByRole('button',{name:'Try the example'}).click();
   await empty.locator('.brand').click();
   await empty.locator('.welcome-hero').waitFor();
-  assert.equal(await empty.evaluate(()=>localStorage.getItem('jobsearch-fieldbook.v1.personal')),null);
+  assert.equal(await empty.evaluate(()=>localStorage.getItem('matchmappe.v1.personal')),null);
   await empty.locator('[data-action=workspace]').click();
   await empty.locator('[data-view=jobs]').first().click();
   const trackerSplit = empty.getByRole('button', { name: 'Split view', exact: true });
@@ -304,7 +304,7 @@ try {
   assert.equal(await trackerSaved.count(), 0);
   await empty.locator('[data-action=demo]').click();
   await empty.getByRole('button', {name:'Back to my tracker'}).waitFor();
-  await empty.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
+  await empty.evaluate(() => localStorage.setItem('matchmappe.v1.personal', JSON.stringify({
     profile: { roles: '', achievements: [] }, jobs: [{ id: 'saved', company: 'A', role: 'B', url: 'https://example.com/job' }],
   })));
   await empty.locator('[data-action=add]').click();
@@ -322,12 +322,12 @@ try {
   await empty.clock.install();
   await empty.clock.pauseAt(new Date(Date.now() + 2000));
   const demoName = empty.locator('[data-cv-profile=name]');
-  const storedName = () => empty.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.demo'))?.profile.cv.name);
+  const storedName = () => empty.evaluate(() => JSON.parse(localStorage.getItem('matchmappe.v1.demo'))?.profile.cv.name);
   await empty.evaluate(() => {
     const write = Storage.prototype.setItem;
     document.title = '0';
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'jobsearch-fieldbook.v1.demo') document.title = String(Number(document.title) + 1);
+      if (key === 'matchmappe.v1.demo') document.title = String(Number(document.title) + 1);
       return write.call(this, key, value);
     };
   });
@@ -372,12 +372,12 @@ try {
   assert.equal(await storedName(), 'Switch edit');
   await empty.locator('.workspace-note').waitFor({ state: 'detached' });
   await empty.clock.fastForward(300);
-  assert.equal(await empty.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).profile.cv), undefined);
+  assert.equal(await empty.evaluate(() => JSON.parse(localStorage.getItem('matchmappe.v1.personal')).profile.cv), undefined);
   const recovery = await browser.newPage();
   recovery.setDefaultTimeout(3000);
   await recovery.addInitScript(() => {
     window.fetch = () => new Promise(resolve => document.addEventListener('release', () => resolve(new Response('[]')), { once: true }));
-    const key = 'jobsearch-fieldbook.v1.personal';
+    const key = 'matchmappe.v1.personal';
     if (!localStorage.getItem(key)) {
       localStorage.setItem(key, JSON.stringify({
         profile: { roles: null, location: 42, cvStyle: 2, achievements: [], cv: { roles: [null, { id: 'good', title: 'Engineer' }] } },
@@ -385,7 +385,7 @@ try {
         people: [{ name: 'Invalid', company: 42 }],
         jobs: [null, { id: 'bad', role: 'Bad', company: 'Invalid', application: 42 }, { id: 'keep', role: 'Developer', company: 'Company', stage: 'Saved' }],
       }));
-      localStorage.setItem('jobsearch-fieldbook.v1.live-feeds', JSON.stringify({ broken: { checkedAt: new Date() } }));
+      localStorage.setItem('matchmappe.v1.live-feeds', JSON.stringify({ broken: { checkedAt: new Date() } }));
     }
   });
   await recovery.goto(page.url());
@@ -406,13 +406,13 @@ try {
   const name = recovery.locator('[data-cv-profile=name]');
   await name.fill('Protect original');
   await recovery.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-  assert.equal(await recovery.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).jobs[0]), null);
-  await recovery.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', '{broken'));
+  assert.equal(await recovery.evaluate(() => JSON.parse(localStorage.getItem('matchmappe.v1.personal')).jobs[0]), null);
+  await recovery.evaluate(() => localStorage.setItem('matchmappe.v1.personal', '{broken'));
   await recovery.reload();
   await name.fill('Protect JSON');
   await recovery.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-  assert.equal(await recovery.evaluate(() => localStorage.getItem('jobsearch-fieldbook.v1.personal')), '{broken');
-  await recovery.evaluate(() => localStorage.setItem('jobsearch-fieldbook.v1.personal', '{"profile":{"achievements":[]},"jobs":[]}'));
+  assert.equal(await recovery.evaluate(() => localStorage.getItem('matchmappe.v1.personal')), '{broken');
+  await recovery.evaluate(() => localStorage.setItem('matchmappe.v1.personal', '{"profile":{"achievements":[]},"jobs":[]}'));
   await recovery.reload();
   await name.pressSequentially('Persist me');
   await recovery.reload();
@@ -439,11 +439,11 @@ try {
   await recovery.evaluate(() => { document.title = 'retry'; });
   await recovery.locator('[data-action=demo]').click();
   await recovery.locator('.workspace-note').waitFor();
-  assert.equal(await recovery.evaluate(() => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).profile.masterCv), 'Unsaved text');
+  assert.equal(await recovery.evaluate(() => JSON.parse(localStorage.getItem('matchmappe.v1.personal')).profile.masterCv), 'Unsaved text');
 
   const blocked = await browser.newPage();
   await blocked.addInitScript(() => {
-    localStorage.setItem('jobsearch-fieldbook.v1.personal', 'original');
+    localStorage.setItem('matchmappe.v1.personal', 'original');
     Storage.prototype.getItem = () => { throw new Error('blocked read'); };
   });
   await blocked.goto(page.url());
@@ -451,19 +451,19 @@ try {
   assert.equal(await blocked.getByRole('alert').locator('button').count(), 0);
   await blocked.locator('[data-cv-profile=name]').fill('No replacement');
   await blocked.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-  assert.equal(await blocked.evaluate(() => localStorage['jobsearch-fieldbook.v1.personal']), 'original');
+  assert.equal(await blocked.evaluate(() => localStorage['matchmappe.v1.personal']), 'original');
   const context = await browser.newContext();
   context.setDefaultTimeout(4000);
   const first = await context.newPage();
   const second = await context.newPage();
   const nameInput = tab => tab.locator('[data-cv-profile=name]');
-  const saved = (tab, mode = 'personal') => tab.evaluate(key => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.' + key))?.profile.cv?.name, mode);
+  const saved = (tab, mode = 'personal') => tab.evaluate(key => JSON.parse(localStorage.getItem('matchmappe.v1.' + key))?.profile.cv?.name, mode);
   const flush = tab => tab.evaluate(() => {
     Object.defineProperty(document, 'hidden', { value: true, configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
     Reflect.deleteProperty(document, 'hidden');
   });
-  const key = 'jobsearch-fieldbook.v1.personal';
+  const key = 'matchmappe.v1.personal';
   const damagedContact = JSON.stringify({
     profile: { achievements: [] }, jobs: [],
     people: [{ name: 'Good', company: 'Berlin' }, { name: 'Bad', company: 42 }],
@@ -544,7 +544,7 @@ try {
   await second.getByText(/Read-only. Another tab/).waitFor();
   await second.locator('nav [data-view=profile]').click();
   await first.evaluate(() => {
-    const key = 'jobsearch-fieldbook.v1.personal';
+    const key = 'matchmappe.v1.personal';
     const data = JSON.parse(localStorage.getItem(key));
     data.profile.cv.name = 'Final snapshot';
     localStorage.setItem(key, JSON.stringify(data));
@@ -562,7 +562,7 @@ try {
   await history.addInitScript(() => {
     if (location.href === 'about:blank') return;
     window.fetch = async () => Response.json({ jobs: [] });
-    const key = 'jobsearch-fieldbook.v1.personal';
+    const key = 'matchmappe.v1.personal';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
       profile: { achievements: [] },
       jobs: ['Alpha', 'Beta'].map(id => ({ id, role: id, company: 'Company', stage: 'Saved' })),
@@ -583,7 +583,7 @@ try {
   await reader.locator('[data-panel=interview]').first().click();
   await nameInput(owner).fill('After edit');
   await flush(owner);
-  await reader.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'jobsearch-fieldbook.v1.personal' })));
+  await reader.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'matchmappe.v1.personal' })));
   assert.equal(await reader.locator('.role-title h2').innerText(), 'Beta');
   await reader.locator('#interview-round').waitFor();
   await owner.getByText('Paste a CV', { exact: true }).click();
@@ -598,8 +598,8 @@ try {
   await owner.locator('nav [data-view=profile]').click();
   assert.equal(await owner.locator('#master-cv-text').inputValue(), 'Still drafting');
   await reader.locator('nav [data-view=discover]').click();
-  const feedCopy = tab => tab.evaluate(() => localStorage.getItem('jobsearch-fieldbook.v1.live-feeds'));
-  await reader.waitForFunction(() => localStorage.getItem('jobsearch-fieldbook.v1.live-feeds') !== null);
+  const feedCopy = tab => tab.evaluate(() => localStorage.getItem('matchmappe.v1.live-feeds'));
+  await reader.waitForFunction(() => localStorage.getItem('matchmappe.v1.live-feeds') !== null);
   await reader.close();
   await owner.locator('#master-cv-text:enabled').waitFor();
   assert.equal(await owner.locator('#master-cv-text').inputValue(), 'Still drafting');
@@ -608,7 +608,7 @@ try {
     await owner.locator('[data-action=refresh-live][aria-disabled=false]').waitFor();
     const before = await feedCopy(owner);
     await owner.locator('[data-action=refresh-live]').click();
-    await owner.waitForFunction(raw => localStorage.getItem('jobsearch-fieldbook.v1.live-feeds') !== raw, before);
+    await owner.waitForFunction(raw => localStorage.getItem('matchmappe.v1.live-feeds') !== raw, before);
   }
   await history.close();
   const unlocked = await browser.newContext();
@@ -633,7 +633,7 @@ try {
   assert.equal(await nameInput(b).inputValue(), 'Keep locally');
   await b.getByRole('button', { name: 'Discard edits and reload' }).click();
   await b.locator('[data-cv-profile=name][value="Saved elsewhere"]').waitFor();
-  await a.evaluate(() => localStorage.removeItem('jobsearch-fieldbook.v1.personal'));
+  await a.evaluate(() => localStorage.removeItem('matchmappe.v1.personal'));
   await nameInput(b).fill('Keep after deletion');
   await flush(b);
   assert.equal(await saved(a), undefined);
@@ -645,8 +645,8 @@ try {
   await erase.locator('nav [data-view=profile]').click();
   await erase.locator('[data-cv-profile=name]').fill('Fictional candidate');
   await erase.evaluate(() => {
-    localStorage.setItem('jobsearch-fieldbook.v1.personal.backup.test','backup');
-    localStorage.setItem('jobsearch-fieldbook.v1.demo','{}');
+    localStorage.setItem('matchmappe.v1.personal.backup.test','backup');
+    localStorage.setItem('matchmappe.v1.demo','{}');
     localStorage.setItem('other-app','keep');
   });
   await erase.getByText('Local data',{exact:true}).click();
@@ -669,7 +669,7 @@ try {
   const cvReview = await browser.newPage();
   try {
     await cvReview.addInitScript(() => {
-      if (!localStorage.getItem('jobsearch-fieldbook.v1.personal')) localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify({
+      if (!localStorage.getItem('matchmappe.v1.personal')) localStorage.setItem('matchmappe.v1.personal', JSON.stringify({
         profile: { achievements: [] },
         jobs: [{ id: 'impact', role: 'Analytics Engineer', company: 'Example', stage: 'Saved',
           application: 'Built dashboards to track enrolment.\nKept the source data.', claimChecked: true }],
@@ -695,7 +695,7 @@ try {
     const revised = 'Built dashboards to track enrolment. Enrolment rose from 12% to 18% over three months.\nKept the source data.';
     assert.equal(await draft.inputValue(), revised);
     assert.equal(await cvReview.locator('[name=claimChecked]').isChecked(), false);
-    await cvReview.waitForFunction(text => JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).jobs[0].application === text, revised);
+    await cvReview.waitForFunction(text => JSON.parse(localStorage.getItem('matchmappe.v1.personal')).jobs[0].application === text, revised);
     await cvReview.reload();
     await cvReview.getByRole('button', { name: 'Tracker', exact: true }).click();
     await cvReview.getByRole('button', { name: 'Analytics Engineer', exact: true }).click();
