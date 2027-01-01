@@ -148,3 +148,31 @@ test('job drafts promote matching lines only within their own roles and preserve
   const pasted = cvDocument({ masterCv: 'Pasted CV: Built Python tools.' });
   assert.equal(tailorCv(pasted, { role: 'Python developer' }).draft, cvText(pasted));
 });
+
+test('tailoring links related work to the posting and offers a reversible shorter draft',()=>{
+  const details=['Scheduled meetings.', 'Created AWS dashboards.', 'Trained new colleagues.',
+    'Reported fee adjustments.', 'Maintained supplier records.'].join('\n');
+  const master=cvDocument({cv:{roles:[
+    {title:'Analyst',organisation:'One',dates:'2024',details},
+    {title:'Assistant',organisation:'Two',dates:'2023',details:'Worked with suppliers.'}
+  ]}});
+  const job={role:'Pricing analyst',posting:'Review billing adjustments. Use AWS.',mustHaves:'SQL'};
+  const plan=tailorCv(master,job);
+  assert.match(plan.draft,/2024\nReported fee adjustments\./);
+  assert.ok(plan.evidence[0].reasons[0].quote.includes('billing'));
+  assert.equal(plan.omitted.length,2);
+  assert.ok(plan.focused.includes('Assistant · Two\n2023\nWorked with suppliers.'));
+  for (const item of plan.omitted) {
+    assert.ok(plan.draft.includes(item.text));
+    assert.ok(!plan.focused.includes(item.text));
+  }
+  assert.ok(plan.focused.split('\n').every(line=>cvText(master).split('\n').includes(line)));
+  assert.equal(master.sections[0].entries[0].details,details);
+  assert.equal(tailorCv(master,{role:'Designer'}).focused,cvText(master));
+  const distinct=cvDocument({cv:{roles:[{title:'Analyst',details:
+    'Worked on pricing.\nTracked fees.\nReviewed invoices.\nBuilt reports.\nBuilt dashboards.'}]}});
+  const short=tailorCv(distinct,{role:'Pricing analyst',posting:'Reporting'}).focused;
+  assert.ok(short.includes('Built reports.'));
+  assert.ok(!short.includes('Built dashboards.'));
+
+});

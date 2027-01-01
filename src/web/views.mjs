@@ -1,3 +1,4 @@
+import { hostedTailoring, tailoringNotice } from '../domain/rewrite.mjs';
 import { contactDefaults } from './rehearsal.mjs';
 import { isAutoScout } from '../domain/fieldbook.mjs';
 import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answers.mjs';
@@ -603,7 +604,24 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <form id="application-form" class="application-grid">
         <div class="draft-editor">
           <h3 tabindex="-1">${draft ? 'Review your draft' : 'Tailor your CV for ' + escape(job.company)}</h3>
+          ${draft && (hostedTailoring || document.querySelector('meta[name=local-tailoring]')) && [plan.draft,plan.focused].includes(job.application) && master.sections.some(s=>s.key==='roles') ?
+            '<button type="button" class="button secondary" data-action="rewrite-cv">Tailor with Mistral · Private pilot</button>' : ''}
+          ${draft && plan.evidence.length ? `<details class="keyword-coverage" data-tailoring>
+            <summary>Why these achievements?</summary>
+            <p>These are related topics from your master CV and the posting. Check that the work is comparable.</p>
+            ${plan.evidence.map(line=>`<details><summary>${escape(line.context)} · ${escape(line.reasons.map(r=>r.label).join(', '))}</summary>
+              <p><b>Master CV</b> · ${escape(line.text)}</p>
+              ${line.reasons.map(r=>`<p><b>${escape(r.label)}</b> · ${escape(r.quote)}</p>`).join('')}
+            </details>`).join('')}
+          </details>` : ''}
           ${plan.reordered && job.application === plan.draft ? '<p class="draft-change">Matching lines moved up within each role or project. Your wording stays the same.</p>' : ''}
+          ${draft && plan.omitted.length && [plan.draft,plan.focused].includes(job.application) ? `
+            <details class="keyword-coverage" data-shorten>
+              <summary>${job.application===plan.focused?'Restore omitted achievements':'Preview a shorter CV'} · ${plan.omitted.length} ${plan.omitted.length===1?'line':'lines'}</summary>
+              <p>The shorter version leaves out these lines. All roles and dates stay in place.</p>
+              ${plan.omitted.map(line=>`<p><b>${escape(line.context)}</b><br>${escape(line.text)}</p>`).join('')}
+              <button type="button" class="button secondary" data-action="toggle-length">${job.application===plan.focused?'Restore full draft':'Use shorter draft'}</button>
+            </details>` : ''}
           <div id="draft-coverage">${keywordCoverage(job, draft || masterCv, Boolean(draft))}</div>
           <div class="form-actions draft-tools"${draft ? '' : ' hidden'}>
             <button type="button" class="button secondary" data-action="edit-lines">Edit by line</button>
@@ -874,6 +892,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <label class="field">Working language<input name="language" value="${escape(profile.language)}"></label>
       <div class="two"><label class="field">Minimum annual pay (€)<input type="number" min="0" step="1" name="floor" value="${profile.floor || ''}"></label><label class="field">Pay basis<select name="basis">${options(salaryBases.slice(1), profile.basis)}</select></label></div>
       <button class="button secondary" type="submit">Save preferences</button></form></details>
+    ${tailoringNotice}
     <details class="profile-panel"><summary>Local data</summary>
       <p>Close other Fieldbook tabs first. Deleting your data also removes local recovery copies.</p>
       <button type="button" class="button secondary" data-action="erase-local">Delete local Fieldbook data</button>

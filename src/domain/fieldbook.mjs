@@ -233,31 +233,59 @@ export function compareCvSkills(posting, cv) {
   });
 }
 
-// Rank evidence within its original job or project. Keep dates, employers and wording intact.
+// Related work is a reason to surface evidence, never a claim of proficiency.
+/** @type {[string, RegExp][]} */
+const workThemes = [
+  ['Pricing and fees', /\b(?:pricing|billing|invoic\w*|fees?|discounts?|abrechnung\w*|gebühren\w*)\b/i],
+  ['Reporting', /\b(?:reporting|reports?|dashboards?|berichte?)\b/i],
+  ['Reconciliation and checks', /\b(?:reconcil\w*|auditing|validation|validating|datenvalidierung)\b/i],
+  ['Customer support', /\b(?:customer support|customer inquiries|customer service|kundenservice)\b/i],
+  ['Process improvement', /\b(?:process improvements?|automate[ds]? processes|process optimisation|prozessoptimierung)\b/i],
+];
+
 export function tailorCv(master, job) {
-  const posting = [job.role, job.mustHaves, job.posting].filter(Boolean).join('\n').normalize('NFKC');
+  const posting = [job.mustHaves, job.posting, job.role].filter(Boolean).join('\n').normalize('NFKC');
   const terms = skillTerms.filter(({ term }) => term.test(posting));
-  const evidence = [];
+  const themes = workThemes.filter(([,term])=>term.test(posting)).map(([label,term])=>({label,term}));
+  const evidence = [], omitted = [];
   const sections = master.sections.map(section => ({
     ...section,
     entries: section.entries.map(entry => {
       const lines = cvDetailLines(entry, section.key);
-      const ranked = lines.map(text => ({
-        text, skills: terms.filter(({ term }) => term.test(text.normalize('NFKC'))).map(({ label }) => label),
-      })).sort((a, b) => b.skills.length - a.skills.length);
-      if (!ranked[0]?.skills.length) return entry;
-      const context = [entry.title, entry.organisation].filter(Boolean).join(' · ');
+      if (!lines.length) return entry;
+      const ranked = lines.map(text => {
+        const line=text.normalize('NFKC');
+        const skills=terms.filter(({term})=>term.test(line));
+        const related=themes.filter(({term})=>term.test(line));
+        const score=skills.reduce((sum,{term})=>sum+(term.test(job.mustHaves || '')?3:1),0)
+          + related.reduce((sum,{term})=>sum+(term.test(job.role || '')?5:2),0);
+        const reasons=[...related,...skills].map(({label,term})=>({label,quote:skillExcerpt(posting,term)}));
+        return {text,skills:skills.map(({label})=>label),score,reasons};
+      }).sort((a,b)=>b.score-a.score);
+      if (!ranked[0].score) return entry;
+      const context = [entry.title, entry.organisation, entry.dates].filter(Boolean).join(' · ');
       for (const line of ranked) {
-        if (line.skills.length) evidence.push({ ...line, context });
+        if (line.score) evidence.push({ ...line, context });
       }
-      if (ranked.every((line, index) => line.text === lines[index])) return entry;
-      return { ...entry, details: ranked.map(line => line.text).join('\n') };
+      // Never trim the only example of a matched topic within this role.
+      const covered=new Set();
+      const keep=ranked.filter((line,i)=>{
+        if (i>=3 && line.reasons.every(r=>covered.has(r.label))) {
+          omitted.push({context,text:line.text});
+          return false;
+        }
+        for (const reason of line.reasons) covered.add(reason.label);
+        return true;
+      });
+      return {...entry,details:ranked.map(line=>line.text).join('\n'),short:keep.map(line=>line.text).join('\n')};
     }),
   }));
   const original = cvText(master);
   const draft = cvText({ ...master, sections });
+  const focused = omitted.length ? cvText({...master,sections:sections.map(section=>({...section,
+    entries:section.entries.map(entry=>({...entry,details:entry.short ?? entry.details}))}))}) : draft;
   const missing = compareCvSkills(posting, original).filter(skill => !skill.cv).map(skill => skill.label);
-  return { draft, reordered: original !== draft, missing, evidence };
+  return { draft, focused, omitted, reordered: original !== draft, missing, evidence };
 }
 
 export function sourceUrl(raw) {
