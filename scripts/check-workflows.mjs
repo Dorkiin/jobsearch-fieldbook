@@ -161,6 +161,11 @@ try {
   await button('Companies').click();
   assert.equal(await page.locator('.directory-list li').count(), 1);
   assert.equal(await page.locator('.directory-list [data-job]').count(), 2);
+  await button('Home').click();
+  await page.locator('.welcome-hero').waitFor();
+  await button('Tracker').click();
+  await button('Companies').click();
+  assert.equal(await page.locator('.directory-list [data-job]').count(), 2);
 
   const empty = await browser.newPage();
   await empty.goto(page.url());
@@ -170,6 +175,9 @@ try {
   assert.equal(await empty.locator('textarea[name=application]').inputValue(), example[2]);
   await empty.getByRole('heading',{name:'Review your draft'}).waitFor();
   await empty.getByRole('button',{name:'Exit example'}).click();
+  await empty.locator('.welcome-hero').waitFor();
+  await empty.getByRole('button',{name:'Try the sample draft'}).click();
+  await empty.locator('.brand').click();
   await empty.locator('.welcome-hero').waitFor();
   assert.equal(await empty.evaluate(()=>localStorage.getItem('jobsearch-fieldbook.v1.personal')),null);
   await empty.locator('[data-view=jobs]').first().click();

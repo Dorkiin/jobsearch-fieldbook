@@ -505,7 +505,7 @@ export async function click(event) {
     return render('#live-query');
   }
   if (nextView) {
-    if (nextView === 'discover' && mode === 'demo' && !await enterWorkspace('personal')) return;
+    if (mode === 'demo' && ['discover', 'welcome'].includes(nextView) && !await enterWorkspace('personal')) return;
     Object.assign(ui, { view: nextView, recommendationSetup: false, returnToJobCv: false, searchOrigin: null, matchOrigin: false, letterOrigin: '' });
     if (ui.view === 'discover') ui.liveDetailOpen = false;
     if (ui.view === 'profile') ui.cvSection = 'master';

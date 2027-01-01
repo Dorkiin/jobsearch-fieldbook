@@ -803,8 +803,8 @@ input::file-selector-button:hover { background: var(--rule); }
 
   .masthead-inner { display: grid; grid-template-columns: minmax(0,1fr); height: auto; gap: 1px; padding: 4px 14px 3px; }
   .brand { min-height: 34px; font-size: 21px; width: fit-content; }
-  .navigation { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding-block: 0 2px; }
-  .nav-button { justify-content: center; padding-inline: 6px; }
+  .navigation { display: grid; grid-template-columns: 1fr 1fr 1.1fr 1.2fr; padding-block: 0 2px; }
+  .nav-button { justify-content: center; padding-inline: 2px; }
   .cv-page-heading { min-height: 46px; }
   .cv-tabs { gap: 0; margin-block: 8px 12px; flex-wrap: nowrap; }
   .cv-tabs .tab { flex: 1 1 auto; padding: 0; text-align: center; white-space: normal; font-size: 14px; }
@@ -908,7 +908,9 @@ input::file-selector-button:hover { background: var(--rule); }
   background: url('/assets/matchmappe-mark.svg') center / contain no-repeat;
 }
 .welcome-header nav { gap: clamp(14px, 3vw, 36px); }
-.welcome-header button { min-height: 44px; font-size: 16px; }
+.welcome-header button { min-height: 44px; }
+.welcome-header nav button { font-size: 16px; }
+button.wordmark { font-weight: 500; }
 .welcome-header button:hover, .welcome .text-button:hover { text-decoration: underline; }
 .welcome-hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 4%; align-items: center; padding: clamp(40px,6vw,88px) 0; }
 .welcome-copy h1 { font-size: clamp(36px,4.12vw,55px); line-height: 1.11; letter-spacing: -.043em; }
@@ -951,7 +953,7 @@ input::file-selector-button:hover { background: var(--rule); }
   .wordmark { font-size: 20px; gap: 5px; }
   .wordmark::before { width: 23px; height: 23px; }
   .welcome-header nav { gap: 12px; }
-  .welcome-header button { font-size: 14px; }
+  .welcome-header nav button { font-size: 14px; }
   .welcome-hero { padding: 32px 0; }
   .welcome-copy .form-actions { gap: 4px 16px; }
   .welcome-copy .primary { font-size: 16px; padding: 12px 14px; gap: 10px; }

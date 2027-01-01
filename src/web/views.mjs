@@ -27,6 +27,7 @@ export function claimStatus(job) {
 
 // Keep straight strokes on the pixel grid at the native 18px size.
 const icons = {
+  'welcome': '<path d="M2 8l7-6 7 6M4 7v9h4v-5h2v5h4V7"/>',
   'profile': '<path d="M4 2h7l4 4v10H4zM10 2v5h5M7 10h5m-5 3h3"/>',
   'jobs': '<rect x="2" y="3" width="14" height="12" rx="2"/><path d="M7 3v12m4-12v12"/>',
   'plus': '<path d="M9 3v12M3 9h12"/>',
@@ -82,7 +83,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
 
   function welcome() {
     return `<header class="welcome-header">
-      <strong class="wordmark">Matchmappe</strong>
+      ${ui.view === 'preferences' ? '<button class="wordmark" data-view="welcome" aria-label="Matchmappe home">Matchmappe</button>' : '<strong class="wordmark">Matchmappe</strong>'}
       <nav aria-label="Workspace">
         <button data-view="profile">My CV</button>
         <button data-view="jobs">Tracker</button>
@@ -143,8 +144,9 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <div class="${onboarding?'welcome-layout':'layout'}">
         <a class="skip-link" href="#main-content">Skip to content</a>
         ${onboarding ? welcome() : `<header class="masthead"><div class="masthead-inner">
-          <button class="brand" data-view="profile" aria-label="Matchmappe home">Matchmappe</button>
+          <button class="brand" data-view="welcome" aria-label="Matchmappe home">Matchmappe</button>
           <nav aria-label="Workspace" class="navigation">
+            ${navButton('welcome', 'Home')}
             ${navButton('profile', 'My CV')}
             ${navButton('jobs', 'Tracker')}
             ${navButton('discover', 'Find jobs')}

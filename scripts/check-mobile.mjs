@@ -49,6 +49,10 @@ try {
     await page.locator('#recommendation-form [name=roles]').fill('Analytics Engineer');
     await tap('#recommendation-form [type=submit]');
     await page.locator('#recommendation-results').waitFor();
+    await tap('nav [data-view=welcome]');
+    await check('home after search');
+    await tap('nav [data-view=discover]');
+    assert.match(await page.locator('#recommendation-results + p').innerText(), /Analytics Engineer/);
     await action('clear-recommendations');
     await tap('nav [data-view=profile]');
     await action('paste-cv');
