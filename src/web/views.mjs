@@ -1,5 +1,6 @@
 import { hostedTailoring, tailoringNotice } from '../domain/rewrite.mjs';
 import { contactDefaults } from './rehearsal.mjs';
+import { transferButton } from './transfer.mjs';
 import { isAutoScout } from '../domain/matchmappe.mjs';
 import { basicAnswers, scopedAnswers, posting, answerFor } from '../domain/answers.mjs';
 import { visibleJobs, filteredLiveRows, currentFeed } from './session.mjs';
@@ -103,6 +104,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
             <button class="button text-button" data-action="demo">Try the example</button>
           </div>
           <small>No account needed. CV import starts on this device.</small>
+          ${transferButton(globalThis.location?.origin, true)}
         </div>
         <aside class="welcome-example" aria-label="Example of CV tailoring">
           <div class="welcome-paper">
@@ -962,6 +964,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <button class="button secondary" type="submit">Save preferences</button></form></details>
     ${tailoringNotice}
     <details class="profile-panel"><summary>Local data</summary>
+      ${mode === 'personal' ? transferButton(globalThis.location?.origin) : ''}
       <p>Close other Matchmappe tabs first. Deleting your data also removes local recovery copies.</p>
       <button type="button" class="button secondary" data-action="erase-local">Delete local Matchmappe data</button>
     </details></div>`;
