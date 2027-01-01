@@ -4,15 +4,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { collect, disclosure, feeds, normalize } from '../src/domain/feeds.mjs';
+import { collect, disclosure, feeds, normalize, entryPoint } from '../src/domain/feeds.mjs';
 import { findDuplicate, salaryLabel } from '../src/domain/matchmappe.mjs';
 import { refresh, replay } from '../src/server/ingestion.mjs';
 import { openStore, snapshots, cadence } from '../src/server/store.mjs';
-import { liveRows } from '../src/web/session.mjs';
+import { liveRows, filteredLiveRows } from '../src/web/session.mjs';
 import { retainSnapshot } from '../src/web/live.mjs';
 import { metrics } from '../src/server/scheduler.mjs';
 import { groupFor, retryTime } from '../src/server/limits.mjs';
-import { entryPoint } from '../src/domain/feeds.mjs';
+import { filterLiveJobs } from '../src/domain/listings.mjs';
 
 import { germanBoards } from '../src/server/markets.mjs';
 
@@ -41,6 +41,9 @@ test('Germany pilot indexes German summaries without detail fan-out and rejects 
   assert.equal(job.location,'Hamburg, Germany');
   assert.equal(job.employment,'Part-time');
   assert.equal(job.posting,'');
+  assert.equal(job.summaryOnly,true);
+  assert.deepEqual(filterLiveJobs([job],{withDescription:true}),[]);
+  assert.deepEqual(filteredLiveRows({liveCache:{feed:{jobs:[job]}},recommendation:{roles:['Verkäufer']}},{}),[]);
   assert.equal(job.applicationRoute,'Unverified');
   assert.equal(job.url,'https://jobs.smartrecruiters.com/'+feed.board+'/123');
   assert.deepEqual((await replay(db,result.id,undefined,[feed]))[0].job,job);
@@ -61,6 +64,20 @@ test('Germany index is isolated and does not infer a German location from global
   }));
   const records = await collect(board,async()=>JSON.stringify({jobs:rows,meta:{total:rows.length}}),null,new Date().toISOString());
   assert.deepEqual(records.map(r=>r.job.location),['Munich','Remote, Germany']);
+});
+
+test('Germany pilot retains the Personio locale and keeps distinct jobs with identical titles', async () => {
+  const feed = germanBoards.find(f => f.ats === 'Personio' && f.locale === 'de');
+  assert.equal(new URL(entryPoint(feed)).searchParams.get('language'), 'de');
+  const role = { name:'Verkäufer', offices:['Store Berlin Mitte'], sections:[{name:'Dein Profil',value:'Freude am Verkauf'}] };
+  const roles = [role,role,{...role,name:'Initiativbewerbung'},{...role,offices:['Berlin, CT']},{...role,offices:['Remote EMEA']}];
+  const rows = await collect(feed,async()=>xml,()=>roles.map((item,id)=>({...item,id:id+1})),new Date().toISOString());
+  const jobs = rows.map(r=>r.job).filter(Boolean);
+  assert.equal(jobs.length,2);
+  assert.notEqual(jobs[0].feedId,jobs[1].feedId);
+  assert.equal(jobs[0].mustHaves,'Freude am Verkauf');
+  assert.ok(jobs.every(job=>job.url.endsWith('?language=de')));
+  assert.deepEqual(filterLiveJobs(jobs,{withDescription:true}),jobs);
 });
 
 test('shared API serializes slow bodies while an unrelated provider progresses', async t => {

@@ -46,6 +46,7 @@ test('explicit answers remove blockers before either semantic cutoff, preserving
     {...job,mustHaves:'Proficiency in infrastructure as code.'},
     {...job,role:'(Senior) Analyst',feedId:'flex'},job];
   const saved={qualifications:{seniorRoles:'No'}};
+  assert.deepEqual(candidatePool([{...job,summaryOnly:true}],preferences,{},{}),[]);
   const pool=candidatePool(jobs,preferences,saved,{managementRoles:'No',infrastructure:'No'});
   const results=await discover({jobs:pool,preferences,experience:''},{
     query:()=>[1],passage:()=>[1]
