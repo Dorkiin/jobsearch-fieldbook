@@ -1,4 +1,4 @@
-import { assess } from '../domain/qualifications.mjs';
+import { assess, applyPreferences } from '../domain/qualifications.mjs';
 import { cvDocument, cvText, payCheck } from '../domain/fieldbook.mjs';
 import { languageLabels } from '../domain/listings.mjs';
 
@@ -42,7 +42,7 @@ export function suggestedRoles(profile) {
   return [...new Map(names.filter(Boolean).map(name => name.replaceAll(',', ' ').replace(/\s+/g, ' ').trim()).map(name => [normalize(name), name])).values()].slice(0, 6);
 }
 
-function fitsEmployment(job, employment) {
+export function fitsEmployment(job, employment) {
   if (employment === 'Any employment type') return true;
   if (employment === 'Internship' || employment === 'Working student') return job.contract === employment;
   return job.employment === employment && !['Internship', 'Working student'].includes(job.contract);
@@ -76,7 +76,7 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
     return { label, pattern, family: false };
   });
   const analytics = roles.some(({ label }) => /^(?:data analytics|business intelligence|business analyst|data analyst|analytics engineer)/i.test(label));
-  return jobs.flatMap(job => {
+  const matches = jobs.flatMap(job => {
     if (job.stale || !fitsEmployment(job, preferences.employment)) return [];
     if (!matchesCity(job, city)) return [];
     const description = [job.mustHaves, job.posting].join(' ');
@@ -123,7 +123,8 @@ export function rankRecommendations(jobs, profile, preferences, temporary = {}) 
     ].filter(Boolean);
     return [{ ...job, recommendation: { reasons, sharedReason, checks, pending, group, score: (targetMatches.length ? 6 : 1)
       + Math.min(3, targetMatches.length + postingMatches.length) + Math.min(6, shared.length) * 2 } }];
-  }).sort((a, b) => Number(b.recommendation.group === 'Shortlist') - Number(a.recommendation.group === 'Shortlist') ||
+  });
+  return applyPreferences(matches,answers).sort((a, b) => Number(b.recommendation.group === 'Shortlist') - Number(a.recommendation.group === 'Shortlist') ||
     b.recommendation.score - a.recommendation.score ||
     (Date.parse(b.published) || 0) - (Date.parse(a.published) || 0) || a.feedId.localeCompare(b.feedId));
 }

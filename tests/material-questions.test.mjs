@@ -29,3 +29,12 @@ test('ask once for the largest change to the current five and recompute after ex
   assert.equal(nextQuestion([...rows.slice(3,5),...roles.slice(4),row('A'),row('B'),...jobs]),undefined);
   assert.equal(nextQuestion(applyPreferences([row('Senior Developer','Adjacent'),row('Senior Engineer','Conflicts')],{})),undefined);
 });
+
+test('senior IC titles and explicit team ownership are kept out of a non-senior search',()=>{
+  const answers={seniorRoles:'No',managementRoles:'No'};
+  const jobs=[row('Principal Software Engineer'),row('Staff Data Engineer'),row('Staff Accountant'),
+    {...row('Applied Science'),posting:'Hire, coach and grow the team.'},
+    {...row('Analyst'),posting:'Your manager will hire, coach and grow the team.'}];
+  assert.deepEqual(applyPreferences(jobs,answers).map(j=>j.recommendation.group),
+    ['Set aside','Set aside','Shortlist','Set aside','Shortlist']);
+});

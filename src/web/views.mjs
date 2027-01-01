@@ -319,7 +319,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
   }
 
   function qualificationPrompt(item) {
-    if (!item) return '';
+    if (!item || (ui.comparison && !ui.comparison.rows)) return '';
     const affected=[...item.affected.values()];
     const destination=isPreference(item.key)?'Set aside':'Conflicts';
     return `<form id="qualification-form" class="profile-panel">

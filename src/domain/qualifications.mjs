@@ -1,6 +1,6 @@
 // Keys identify exact, reusable questions. Never use these answers in employer forms.
 const preferences = {
-  seniorRoles: 'Include roles explicitly advertised as senior?',
+  seniorRoles: 'Include roles explicitly advertised as senior, staff or principal?',
   flexibleRoles: 'Include titles with a possible senior option, such as “(Senior)”?',
   managementRoles: 'Include roles that involve managing people?',
 };
@@ -21,19 +21,24 @@ function rolePreferences(job) {
   const items = [];
   const title = job.role;
   const management = job.mustHaves?.split('\n').find(line =>
-    /^(?:[-•*]\s*)?(?:previous |prior )?experience (?:in )?managing (?:and developing )?(?:software |engineering |technical )*teams?\.?$/i.test(line.trim()));
+    /^(?:[-•*]\s*)?(?:previous |prior )?experience (?:in )?managing (?:and developing )?(?:software |engineering |technical )*teams?\.?$/i.test(line.trim()))
+    || job.posting?.split('\n').find(line =>
+      /^(?:[-*•]\s*)?(?:you(?: will|’ll|'ll) )?hire,? (?:coach|manage|mentor) and (?:grow|develop|lead) (?:a|the|your) team\b/i.test(line.trim()));
   if (management || /\b(?:engineering manager|people manager|head of|teamleiter\w*|disziplinarische führung)\b/i.test(title)) {
     items.push({key:'managementRoles',quote:management || title});
   }
-  if (/\b(?:senior|sr)\b/i.test(title)) {
+  if (/\b(?:senior|sr)\b/i.test(title) ||
+      /^(?:principal\s|staff\s+(?:[\w-]+\s+){0,3}(?:engineer|scientist|analyst|designer)\b)/i.test(title)) {
     const flexible = /\(\s*(?:senior|sr\.?)\s*\)|\b(?:junior|jr|mid[- ]level|all levels)\b/i.test(title);
     items.push({key:flexible?'flexibleRoles':'seniorRoles',quote:title});
   }
   return items;
 }
 
-// Both engines use this after ranking. Preferences can set a job aside,
-// never establish suitability or override a confirmed conflict.
+export function outsidePreferences(job, answers) {
+  return rolePreferences(job).some(item=>answers[item.key]==='No');
+}
+
 export function applyPreferences(rows, answers) {
   return rows.map(job=>{
     const rec=job.recommendation;

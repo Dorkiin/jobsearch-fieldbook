@@ -151,6 +151,37 @@ function endComparison() {
   ui.liveDetailOpen = false;
 }
 
+function launchComparison(preferences,semantic,managed,useHistory,previous=null) {
+  ui.comparison = startComparison(liveRows(ui),state.profile,preferences,(comparison,rows)=>{
+    if (comparison!==ui.comparison) return;
+    if (!rows) {
+      endComparison();
+      showLiveFilterResults();
+      return toast('Comparison unavailable. Standard matching is still available.');
+    }
+    comparison.rows = rows;
+    selectEngine(previous?.active ?? 'trial');
+  },semantic,message=>{
+    if(managed)return showLiveFilterResults();
+    const status = root.querySelector('[data-progress]');
+    if (status) status.textContent = message;
+  },managed,ui.temporaryChecks,useHistory,previous);
+  showLiveFilterResults();
+}
+
+function refreshComparison() {
+  const prior=ui.comparison;
+  if (!prior) return;
+  pauseClock();
+  prior.stop();
+  try {
+    launchComparison(prior.preferences,prior.semantic,prior.managed,prior.useHistory,prior);
+  } catch {
+    endComparison();
+    toast('Could not update the comparison. Standard matching is still available.');
+  }
+}
+
 function selectEngine(engine) {
   pauseClock();
   ui.comparison.active = engine;
@@ -361,22 +392,8 @@ export async function click(event) {
         preferences={...preferences,roles:[goal.value.trim()]};
       }
       const history=root.querySelector('[data-use-history]');
-      const profile=action==='semantic' && history instanceof HTMLInputElement && !history.checked ? {masterCv:''} : state.profile;
-      ui.comparison = startComparison(liveRows(ui),profile,preferences,(comparison,rows)=>{
-        if (comparison!==ui.comparison) return;
-        if (!rows) {
-          endComparison();
-          showLiveFilterResults();
-          return toast('Comparison unavailable. Standard matching is still available.');
-        }
-        comparison.rows = rows;
-        selectEngine('trial');
-      },action==='semantic',message=>{
-        if(action==='managed')return showLiveFilterResults();
-        const status = root.querySelector('[data-progress]');
-        if (status) status.textContent = message;
-      },action==='managed');
-      showLiveFilterResults();
+      const useHistory=!(history instanceof HTMLInputElement) || history.checked;
+      launchComparison(preferences,action==='semantic',action==='managed',useHistory);
     } catch { endComparison(); toast('Could not start the experimental matcher.'); }
     return;
   }
@@ -428,12 +445,14 @@ export async function click(event) {
   }
   const forget = button.dataset.forgetCheck;
   if (forget && questionFor(forget) && !waiting) {
+    const excluded=(ui.temporaryChecks[forget] ?? state.profile.qualifications?.[forget])==='No';
     delete ui.temporaryChecks[forget];
     if (state.profile.qualifications?.[forget]) {
       delete state.profile.qualifications[forget];
       persist('Shortlist answer removed');
     }
     ui.shortlistGroup = 'Shortlist';
+    if(excluded) refreshComparison();
     return render('#recommendation-results');
   }
   if (action === 'tracker-filters') {
@@ -870,6 +889,7 @@ export function submit(event) {
       const answer = event.submitter?.value;
       if (!questionFor(key) || !['Yes','No','Skip'].includes(answer)) return;
       if (answer !== 'Skip' && data.has('remember') && !damaged.has(mode)) {
+        delete ui.temporaryChecks[key];
         state.profile.qualifications = { ...state.profile.qualifications, [key]: answer };
         persist('Shortlist answer remembered');
       } else {
@@ -877,6 +897,7 @@ export function submit(event) {
       }
       if (answer === 'No') {
         ui.liveDetailOpen = false;
+        refreshComparison();
         toast(isPreference(key)?'Moved matching jobs to Set aside':'Moved matching jobs to Conflicts');
       }
       showLiveFilterResults();

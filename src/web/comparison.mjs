@@ -1,18 +1,29 @@
-import { assess } from '../domain/qualifications.mjs';
+import { assess, outsidePreferences } from '../domain/qualifications.mjs';
 import { cvDocument, payCheck } from '../domain/fieldbook.mjs';
-import { evidenceText, fitsLocation } from '../domain/recommendations.mjs';
+import { evidenceText, fitsEmployment, fitsLocation } from '../domain/recommendations.mjs';
 import { languageLabels } from '../domain/listings.mjs';
 
-export function startComparison(jobs,profile,preferences,finish,semantic=false,progress=(message)=>{void message;},managed=false) {
-  const experience = managed?'':evidenceText(cvDocument(profile,undefined));
+// Only send eligible public listings to the ranking worker. No answers travel with them.
+export function candidatePool(jobs,preferences,profile,temporary) {
+  const answers={...profile.qualifications,...temporary};
+  return jobs.filter(job=>!job.stale && fitsLocation(job,preferences.location)
+    && fitsEmployment(job,preferences.employment) && !outsidePreferences(job,answers)
+    && !assess(job,profile,answers,payCheck(job,profile),[]).conflicts.length);
+}
+
+export function startComparison(jobs,profile,preferences,finish,semantic=false,progress=(message)=>{void message;},managed=false,temporary={},useHistory=true,previous=null) {
+  const experience = managed||!useHistory?'':evidenceText(cvDocument(profile,undefined));
   const stats = () => ({elapsed:0,useful:new Set(),first:null});
-  const comparison = {active:'standard',standard:stats(),trial:stats(),started:null,rows:null,stop,semantic,managed,
+  const comparison = {active:'standard',standard:previous?.standard ?? stats(),trial:previous?.trial ?? stats(),started:null,rows:null,stop,semantic,managed,
+    preferences,useHistory,goal:previous?.goal,excluded:[],
     count:0,goals:[],choose,progress:managed?'Loading public job vectors…':semantic?'Loading the local model…':'Comparing on this device…'};
+
   const worker = new Worker(managed?'/matcher/managed.mjs':semantic?'/matcher/semantic.mjs':'/matcher/worker.mjs',{type:'module'});
   let timeout = setTimeout(()=>complete(null),semantic?120000:30000);
   function choose(i) {
     if(!managed||!comparison.goals[i]) return;
-    worker.postMessage(comparison.goals[i]);
+    comparison.goal=comparison.goals[i];
+    worker.postMessage(comparison.goal);
     comparison.goals=[];
     comparison.progress='Comparing on this device…';
     timeout=setTimeout(()=>complete(null),15000);
@@ -31,6 +42,11 @@ export function startComparison(jobs,profile,preferences,finish,semantic=false,p
       if(event.data?.goals) {
         clearTimeout(timeout);
         comparison.goals=event.data.goals;
+        if (comparison.goal) {
+          const index=comparison.goals.indexOf(comparison.goal);
+          if (index<0) return complete(null);
+          return choose(index);
+        }
         progress('');
         return;
       }
@@ -44,7 +60,11 @@ export function startComparison(jobs,profile,preferences,finish,semantic=false,p
       progress(event.data);
     } else complete(event.data);
   };
-  const local = jobs.filter(j=>!j.stale && fitsLocation(j,preferences.location));
+  const local = candidatePool(jobs,preferences,profile,temporary);
+  if (previous) {
+    const allowed = new Set(local.map(job=>job.feedId));
+    comparison.excluded = [...(previous.rows ?? []),...previous.excluded].filter(row=>!allowed.has(row.id));
+  }
   worker.postMessage({jobs:local,preferences,experience});
   return comparison;
 }
@@ -55,7 +75,7 @@ export function trialRows(jobs,comparison,profile,temporary,standard) {
   const baseline = new Map(standard.map(j=>[j.feedId,j.recommendation.group]));
   const answers = {...profile.qualifications,...temporary};
   const lines = evidenceText(cvDocument(profile,undefined)).split('\n').map(line=>line.replace(/^[\s•*-]+/,'').trim());
-  const rows = comparison.rows.flatMap(row=>{
+  const rows = [...comparison.rows,...(comparison.excluded ?? [])].flatMap(row=>{
     const job = available.get(row.id);
     if (!job) return [];
     const {checks,conflicts,pending} = assess(job,profile,answers,payCheck(job,profile),lines);
@@ -78,9 +98,9 @@ export function trialRows(jobs,comparison,profile,temporary,standard) {
   // doesn't retrieve that occupation. Never promote these as v2 matches.
   const seen = new Set(rows.map(j=>j.feedId));
   for (const job of standard) {
-    if (job.recommendation.group!=='Conflicts' || seen.has(job.feedId)) continue;
+    if (!['Conflicts','Set aside'].includes(job.recommendation.group) || seen.has(job.feedId)) continue;
     rows.push({...job,recommendation:{...job.recommendation,
-      reasons:['Carried over from Standard conflicts.',...job.recommendation.reasons]}});
+      reasons:['Carried over from Standard exclusions.',...job.recommendation.reasons]}});
   }
   return rows;
 }
