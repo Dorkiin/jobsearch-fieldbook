@@ -5,6 +5,8 @@ import { classification } from './cv-assist.mjs';
 import { spanLabels } from '../domain/import-cv.mjs';
 import { validMask } from '../domain/pilot.mjs';
 
+import { rewriteRequest, validateRewrite } from '../domain/rewrite.mjs';
+
 const model='mistral-small-2603';
 
 // Only aggregate spend reservations survive restarts. No prompt, response or identity.
@@ -29,22 +31,29 @@ export function gateway(env,send=fetch) {
   return async (req,res)=>{
     const end=(code,value={})=>res.writeHead(code,{'Cache-Control':'no-store','Content-Type':'application/json'}).end(JSON.stringify(value));
     const supplied=Buffer.from(req.headers.authorization??'');
-    if (req.method!=='POST'||req.url!=='/api/pilot/structure'||req.headers.origin!==origin||
+    const rewrite=req.url==='/api/pilot/tailor' && env.FIELDBOOK_TAILOR==='1' && origin.startsWith('http://127.0.0.1:');
+    if (req.method!=='POST'||(!rewrite && req.url!=='/api/pilot/structure')||req.headers.origin!==origin||
       req.headers['content-type']!=='application/json'||supplied.length!==expected.length||
       !timingSafeEqual(supplied,expected)) return end(403);
     const length=Number(req.headers['content-length']);
-    if (!(length>0&&length<=4096)||req.headers['transfer-encoding']) return end(413);
+    if (!(length>0&&length<=(rewrite?6000:4096))||req.headers['transfer-encoding']) return end(413);
     try {
       let raw='';
       req.setEncoding('utf8');
       for await(const chunk of req) raw+=chunk;
       const body=JSON.parse(raw);
-      const {consent,fragments,lines}=body;
-      if (Object.keys(body).length!==3||consent!==true||!Array.isArray(fragments)||fragments.length<3||
-        fragments.length>32||!fragments.every(validMask)||!Array.isArray(lines)||lines.length!==fragments.length||
-        lines.some((n,i)=>!Number.isInteger(n)||(i===0?n!==0:n<lines[i-1]||n>lines[i-1]+1))) return end(400);
-      const {messages,format}=classification(fragments,lines);
-      messages[0].content+=' [hidden] stands for withheld text. [date] marks a date. [bullet] starts an achievement. Abstain with unknown for ambiguous headers or line breaks.';
+      let spec;
+      if (rewrite) {
+        try { spec=rewriteRequest(body); } catch { return end(400); }
+      } else {
+        const {consent,fragments,lines}=body;
+        if (Object.keys(body).length!==3||consent!==true||!Array.isArray(fragments)||fragments.length<3||
+          fragments.length>32||!fragments.every(validMask)||!Array.isArray(lines)||lines.length!==fragments.length||
+          lines.some((n,i)=>!Number.isInteger(n)||(i===0?n!==0:n<lines[i-1]||n>lines[i-1]+1))) return end(400);
+        spec=classification(fragments,lines);
+        spec.messages[0].content+=' [hidden] stands for withheld text. [date] marks a date. [bullet] starts an achievement. Abstain with unknown for ambiguous headers or line breaks.';
+      }
+      const {messages,format}=spec;
       if (res.destroyed || !reserve(Date.now())) return end(429);
       const controller=new AbortController();
       res.once('close',()=>controller.abort());
@@ -52,11 +61,19 @@ export function gateway(env,send=fetch) {
         method:'POST',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
         body:JSON.stringify({model,temperature:0,max_tokens:1024,messages,
-          response_format:{type:'json_schema',json_schema:{name:'cv_spans',strict:true,schema:format}}})
+          response_format:{type:'json_schema',json_schema:{name:rewrite?'cv_edits':'cv_spans',strict:true,schema:format}}})
       });
       if(!response.ok) return end(503);
       const result=await response.json();
       if(result.model!==model||result.choices[0].finish_reason!=='stop')return end(422);
+      if (rewrite) {
+        try {
+          const edits=JSON.parse(result.choices[0].message.content);
+          validateRewrite(body,edits);
+          return end(200,{edits,inputTokens:result.usage?.prompt_tokens,outputTokens:result.usage?.completion_tokens});
+        } catch { return end(422); }
+      }
+      const {fragments}=body;
       const {references}=JSON.parse(result.choices[0].message.content);
       const labels=spanLabels(fragments,references);
       if(labels.some(label=>!['title','employer','date','achievement','continuation'].includes(label)))return end(422);

@@ -77,3 +77,42 @@ test('Refresh reuses unchanged vectors, drops obsolete evidence and requires a v
   assert.equal(batches.length,2);
   await assert.rejects(publish(boards,manifest,null,async()=>[]));
 });
+
+test('Tailoring accepts only consented local excerpts and checks references and figures',async()=>{
+  const {rewriteRequest,validateRewrite}=await import('../src/domain/rewrite.mjs');
+  const input={consent:true,focus:'Operations analyst',lines:['Reported across 4 regions','Built dashboards']};
+  const edits={lead:{id:1,text:'Built dashboards'},supporting:{id:0,text:'Reported across 4 regions'},edit0:input.lines[0],edit1:input.lines[1]};
+  for (const change of [{consent:false},{lines:[]},{lines:['email@example.com']},{name:'Private'}])
+    assert.throws(()=>rewriteRequest({...input,...change}));
+  assert.deepEqual(validateRewrite(input,edits).sources,[1,0]);
+  assert.ok(validateRewrite(input,{...edits,edit1:'Led dashboard development'}).bullets[1].keepOriginal);
+  assert.ok(validateRewrite(input,{...edits,edit0:'Reported across regions'}).bullets[0].keepOriginal);
+  for (const change of [{lead:{id:2,text:'Sales'}},{supporting:null},{lead:{id:1,text:'4 regions'}},
+    {edit0:undefined},{edit1:'Built 14 dashboards'}])
+    assert.throws(()=>validateRewrite(input,{...edits,...change}));
+  const token=randomUUID();
+  let calls=0;
+  async function send(origin,flag,body) {
+    const serve=gateway({FIELDBOOK_AI_ORIGIN:origin,FIELDBOOK_AI_REVIEW:'approved',FIELDBOOK_TAILOR:flag,
+      MISTRAL_API_KEY:'fake',FIELDBOOK_PILOT_TOKEN:token,FIELDBOOK_AI_LEDGER:ledger()},async(url,params)=>{
+      calls++;
+      assert.equal(url,'https://api.eu.mistral.ai/v1/chat/completions');
+      const prompt=JSON.parse(params.body);
+      assert.equal(prompt.model,'mistral-small-2603');
+      assert.ok(prompt.response_format.json_schema.strict);
+      return Response.json({model:prompt.model,choices:[{finish_reason:'stop',message:{content:JSON.stringify(edits)}}]});
+    });
+    const raw=JSON.stringify(body);
+    const req=Object.assign(Readable.from([raw]),{method:'POST',url:'/api/pilot/tailor',headers:{
+      'content-type':'application/json','content-length':String(Buffer.byteLength(raw)),origin,authorization:'Bearer '+token}});
+    let status;
+    await serve(req,{once(){},writeHead(code){status=code;return {end(){}};}});
+    return status;
+  }
+  const local='http://127.0.0.1:4319';
+  assert.equal(await send('https://example.invalid','1',input),403);
+  assert.equal(await send(local,'0',input),403);
+  assert.equal(await send(local,'1',{...input,consent:false}),400);
+  assert.equal(await send(local,'1',input),200);
+  assert.equal(calls,1);
+});

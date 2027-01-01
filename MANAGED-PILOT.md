@@ -25,3 +25,11 @@ Use Embed for this limited catalog. Android improved and one native iOS match dr
 The signed-in organization showed [ZDR](https://docs.mistral.ai/admin/monitor-comply/zero-data-retention) enabled, training and Labs off. Both stateless endpoints are covered. [EU region](https://docs.mistral.ai/inference/regional-inference) includes EFTA. Masked patterns can still be personal. Before real CV traffic verify the deployment key belongs to that organization, processor terms, transfer safeguards, notices and retention of edge logs. Disable request tracing. Use fictional CVs until cleared.
 
 Run `npm run verify`, then build the catalog and run `node scripts/check-managed.mjs snapshot.json` and `npm run verify:browser`. Check the live catalog overlap before rollout. Test unavailable index and gateway, manual recovery and switching back to Standard. Measure first useful mark with participants on real phones. Browser automation checks the timer only.
+
+## Local CV tailoring
+
+For a private test, build and run the Node server on 127.0.0.1 with the gateway variables above, FIELDBOOK_AI_ORIGIN=http://127.0.0.1:4319 and FIELDBOOK_TAILOR=1. Use a fresh pilot token, never the Mistral key, in the dialog. This server also enables the existing private parsing pilot. Keep both disabled on public hosts.
+
+Start a draft from a structured master CV. Choose **Tailor with Mistral**, review the job focus and up to ten unique experience lines, clear unrelated lines and remove identifiers. Check the exact excerpts before consenting. The EU request uses the shared budget and a 20 second timeout. Only the draft changes after review. Editing the draft resets claim confirmation.
+
+Source IDs and numeric checks cannot establish that the wording is true. Check responsibility, units, omitted evidence and repeated sentences. If the request fails, the original draft remains editable. Unset FIELDBOOK_TAILOR and restart to remove the option.
