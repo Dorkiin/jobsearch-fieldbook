@@ -686,6 +686,15 @@ const commands = {
     }, action === 'optimise');
   },
   optimise: () => commands['edit-lines']('optimise'),
+  'toggle-length'() {
+    const job=selectedJob();
+    if (!job || waiting || damaged.has(mode)) return;
+    const plan=tailorCv(cvDocument(state.profile),job);
+    if (!plan.omitted.length || ![plan.draft,plan.focused].includes(job.application)) return;
+    editJob(job,'application',job.application===plan.draft ? plan.focused : plan.draft);
+    persist('CV draft updated');
+    render('.draft-editor h3');
+  },
   'tailor-copy'() {
     const job = selectedJob();
     if (job.application?.trim() || waiting) return;
@@ -1071,6 +1080,7 @@ export function input(event) {
   }
   if (field.name === 'application') {
     field.form.querySelector('.draft-change')?.remove();
+    field.form.querySelector('[data-shorten]')?.remove();
     const draft = field.value.trim();
     field.form.querySelector('.draft-tools')?.toggleAttribute('hidden', !draft);
     root.querySelector('#draft-coverage').innerHTML = keywordCoverage(job, draft || cvText(cvDocument(state.profile)), Boolean(draft));

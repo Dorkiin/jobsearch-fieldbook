@@ -603,7 +603,22 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       <form id="application-form" class="application-grid">
         <div class="draft-editor">
           <h3 tabindex="-1">${draft ? 'Review your draft' : 'Tailor your CV for ' + escape(job.company)}</h3>
+          ${draft && plan.evidence.length ? `<details class="keyword-coverage" data-tailoring>
+            <summary>Why these achievements?</summary>
+            <p>These are related topics from your master CV and the posting. Check that the work is comparable.</p>
+            ${plan.evidence.map(line=>`<details><summary>${escape(line.context)} · ${escape(line.reasons.map(r=>r.label).join(', '))}</summary>
+              <p><b>Master CV</b> · ${escape(line.text)}</p>
+              ${line.reasons.map(r=>`<p><b>${escape(r.label)}</b> · ${escape(r.quote)}</p>`).join('')}
+            </details>`).join('')}
+          </details>` : ''}
           ${plan.reordered && job.application === plan.draft ? '<p class="draft-change">Matching lines moved up within each role or project. Your wording stays the same.</p>' : ''}
+          ${draft && plan.omitted.length && [plan.draft,plan.focused].includes(job.application) ? `
+            <details class="keyword-coverage" data-shorten>
+              <summary>${job.application===plan.focused?'Restore omitted achievements':'Preview a shorter CV'} · ${plan.omitted.length} ${plan.omitted.length===1?'line':'lines'}</summary>
+              <p>The shorter version leaves out these lines. All roles and dates stay in place.</p>
+              ${plan.omitted.map(line=>`<p><b>${escape(line.context)}</b><br>${escape(line.text)}</p>`).join('')}
+              <button type="button" class="button secondary" data-action="toggle-length">${job.application===plan.focused?'Restore full draft':'Use shorter draft'}</button>
+            </details>` : ''}
           <div id="draft-coverage">${keywordCoverage(job, draft || masterCv, Boolean(draft))}</div>
           <div class="form-actions draft-tools"${draft ? '' : ' hidden'}>
             <button type="button" class="button secondary" data-action="edit-lines">Edit by line</button>
