@@ -1,9 +1,10 @@
 import { statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { feeds } from '../domain/feeds.mjs';
+import { feeds, entryPoint } from '../domain/feeds.mjs';
 import { refresh, replay } from './ingestion.mjs';
 import { atomic } from './store.mjs';
+import { groupFor } from './limits.mjs';
 
 // The supervised deployment is the sole writer. SQLite releases this separate
 // lock on process exit even if the next container gets the same PID.
@@ -35,10 +36,15 @@ export async function schedule(db, command, selected = feeds) {
   const verified = new Set();
   do {
     const queuedAt = Date.now();
-    const queue = [...selected];
-    async function consume() {
-      while (queue.length) {
-        const result = await refresh(db, queue.shift(), { force: command === 'once', queuedAt });
+    const groups = new Map();
+    for (const feed of selected) {
+      const host = groupFor(entryPoint(feed));
+      if (!groups.has(host)) groups.set(host, []);
+      groups.get(host).push(feed);
+    }
+    async function consume(queue) {
+      for (const feed of queue) {
+        const result = await refresh(db, feed, { force: command === 'once', queuedAt });
         if (!result) continue;
         console.log(JSON.stringify(result));
         if (command === 'watch' && !result.error && !verified.has(result.source)) {
@@ -51,7 +57,7 @@ export async function schedule(db, command, selected = feeds) {
         if (result.error && command !== 'watch') process.exitCode = 1;
       }
     }
-    await Promise.all([consume(), consume(), consume()]);
+    await Promise.all(Array.from(groups.values(), consume));
     if (command === 'watch') await sleep(30000);
   } while (command === 'watch');
 }
@@ -74,6 +80,9 @@ export function metrics(db) {
     round(1.0*p.relevant/nullif(p.vacancies,0),5) shortlistYield,
     max(r.delay) maxQueueMs, max(r.recovery) maxRecoveryMs,
     sum(r.requests) requests, sum(r.bytes) bytes,
+    (SELECT count(*) FROM raw JOIN runs ON runs.id=raw.run WHERE runs.source=s.key
+      AND (raw.status=429 OR raw.error='HTTP 503 Retry-After')) throttled,
+    (SELECT reason FROM review WHERE source=s.key) reviewRequired,
     (SELECT sum(minutes) FROM maintenance WHERE source=s.key) maintenanceMin
     FROM sources s LEFT JOIN runs r ON r.source=s.key LEFT JOIN observations o ON o.id=r.id
     LEFT JOIN runs p ON p.id=s.published GROUP BY key ORDER BY key`).all(now);

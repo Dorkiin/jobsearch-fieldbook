@@ -16,6 +16,7 @@ export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite')
       published INTEGER, running INTEGER, failedSince INTEGER);
     CREATE TABLE IF NOT EXISTS maintenance(source TEXT, recorded INTEGER, minutes REAL, note TEXT);
     CREATE TABLE IF NOT EXISTS cooldown(source TEXT PRIMARY KEY, untilMs INTEGER);
+    CREATE TABLE IF NOT EXISTS review(source TEXT PRIMARY KEY, reason TEXT, paused INTEGER);
     CREATE TABLE IF NOT EXISTS runs(
       id INTEGER PRIMARY KEY, source TEXT, version TEXT, started INTEGER, finished INTEGER, pid INTEGER,
       status TEXT, error TEXT, requests INTEGER DEFAULT 0, bytes INTEGER DEFAULT 0, delay INTEGER,
@@ -24,6 +25,7 @@ export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite')
     CREATE TABLE IF NOT EXISTS raw(
       run INTEGER, url TEXT, attempt INTEGER, fetched INTEGER, status INTEGER, hash TEXT, etag TEXT,
       error TEXT, PRIMARY KEY(run,url,attempt));
+    CREATE INDEX IF NOT EXISTS throttled ON raw(run) WHERE status=429 OR error='HTTP 503 Retry-After';
     CREATE TABLE IF NOT EXISTS vacancies(
       id TEXT PRIMARY KEY, source TEXT, firstSeen INTEGER, lastSeen INTEGER, closed INTEGER,
       run INTEGER, fingerprint TEXT, data TEXT);

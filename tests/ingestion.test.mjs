@@ -10,6 +10,9 @@ import { refresh, replay } from '../src/server/ingestion.mjs';
 import { openStore, snapshots, cadence } from '../src/server/store.mjs';
 import { liveRows } from '../src/web/session.mjs';
 import { retainSnapshot } from '../src/web/live.mjs';
+import { metrics } from '../src/server/scheduler.mjs';
+import { groupFor, retryTime } from '../src/server/limits.mjs';
+import { entryPoint } from '../src/domain/feeds.mjs';
 
 const gh = feeds[0], smart = feeds[3];
 const row = { id: 1, title: 'Analyst', location: { name: 'Berlin' }, absolute_url: 'https://example.org/1',
@@ -20,6 +23,79 @@ const posting = { id: '123', name: row.title, location: { city: 'Berlin', countr
 const xml = '<workzag-jobs><position><id>1</id><name>Analyst</name><office>Berlin</office><schedule>full-time</schedule><jobDescriptions><jobDescription><value><![CDATA[Fluent English.]]></value></jobDescription></jobDescriptions></position></workzag-jobs>';
 const page = (totalFound = 1) => Response.json({ content: [posting], totalFound });
 const options = request => ({ force: true, request });
+
+test('shared API serializes slow bodies while an unrelated provider progresses', async t => {
+  const db = database(t);
+  const starts = [];
+  let release = () => {};
+  const body = new Promise(done => { release = () => done(undefined); });
+  const first = refresh(db, gh, options(() => {
+    starts.push(Date.now());
+    const response = board();
+    const read = response.arrayBuffer.bind(response);
+    response.arrayBuffer = async () => { await body; return read(); };
+    return response;
+  }));
+  const second = refresh(db, feeds[1], options(() => {
+    starts.push(Date.now());
+    return board();
+  }));
+  const other = await refresh(db, feeds[7], options(() => new Response(xml)));
+  assert.equal(other.status, 'complete');
+  await new Promise(done => setTimeout(done, 1050));
+  assert.equal(starts.length, 1);
+  release();
+  assert.equal((await first).status, 'complete');
+  assert.equal((await second).status, 'complete');
+  assert.ok(starts[1] - starts[0] >= 1000);
+  assert.equal(groupFor(entryPoint(feeds[7])), groupFor(entryPoint(feeds[8])));
+});
+
+test('provider Retry-After survives reopen and applies to siblings, including forced runs', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'shared-'));
+  const path = join(dir,'test.sqlite');
+  const db = openStore(path);
+  const until = Math.ceil(Date.now()/1000)*1000 + 60000;
+  try {
+    await refresh(db, gh, options(() => new Response('', {status:503,headers:{'Retry-After':new Date(until).toUTCString()}})));
+    assert.equal(metrics(db).sources.find(r => r.key===gh.key).throttled,1);
+  } finally { db.close(); }
+  const reopened = database(t,path);
+  t.after(() => rmSync(dir, {recursive:true,force:true}));
+  assert.equal(await refresh(reopened, feeds[1], options(() => board())), undefined);
+  assert.equal(reopened.prepare('SELECT untilMs FROM cooldown WHERE source=?').get(groupFor(entryPoint(gh))).untilMs,until);
+  assert.equal((await refresh(reopened, feeds[7], options(() => new Response(xml)))).status,'complete');
+  for (const attempt of [1,2,3]) {
+    const delay = retryTime(null,0,attempt);
+    assert.ok(delay >= 1000 * 2 ** (attempt-1) && delay < 1500 * 2 ** (attempt-1));
+  }
+});
+
+test('denial and challenge pause only the affected board and partial responses preserve snapshots', async t => {
+  const db = database(t);
+  await refresh(db,gh,options(() => board()));
+  const initial = snapshots(db).find(s=>s.key===gh.key);
+  for (const request of [
+    () => new Response('{}',{status:206}),
+    () => Response.json({jobs:[],meta:{total:0}},{headers:{'Content-Range':'bytes 0-3/50'}}),
+    () => new Response('<html><title>Verify you are human</title></html>'),
+    () => new Response('',{status:403}),
+  ]) {
+    const run = await refresh(db,gh,options(request));
+    assert.equal(run.status,'failed');
+    assert.equal(run.requests,1);
+    const stale = snapshots(db).find(s=>s.key===gh.key);
+    assert.ok(stale.stale);
+    assert.deepEqual(stale.jobs,initial.jobs);
+    assert.equal(db.prepare('SELECT closed FROM vacancies').get().closed,null);
+    if (run.error.startsWith('Review required')) {
+      assert.equal(await refresh(db,gh,options(() => board())),undefined);
+      assert.ok(metrics(db).sources.find(s=>s.key===gh.key).reviewRequired);
+      db.exec('DELETE FROM review');
+    }
+  }
+  assert.equal((await refresh(db,feeds[1],options(() => board()))).status,'complete');
+});
 function database(t, path = ':memory:') {
   const db = openStore(path);
   db.exec('UPDATE sources SET spacing=0');

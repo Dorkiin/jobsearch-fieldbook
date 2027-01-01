@@ -3,6 +3,7 @@ import { feeds } from '../domain/feeds.mjs';
 import { collectBoard } from './germany.mjs';
 import { atomic, minute, payload, publish, stage } from './store.mjs';
 import { parseXml } from './xml.mjs';
+import { acquire, deadline, defer, groupFor, retryTime } from './limits.mjs';
 
 export const version = 'feeds-8';
 function alive(pid) {
@@ -14,8 +15,8 @@ function claim(db, key, force, queuedAt) {
   return atomic(db, () => {
     const source = db.prepare('SELECT * FROM sources WHERE key=?').get(key);
     const now = Date.now();
-    const limit = db.prepare('SELECT untilMs FROM cooldown WHERE source=?').get(key);
-    if (limit?.untilMs > now) return;
+    if (db.prepare('SELECT 1 FROM review WHERE source=?').get(key)) return;
+    if (deadline(db,key) > now || deadline(db,groupFor(source.endpoint)) > now + 10000) return;
     if (source.running) {
       const prior = db.prepare('SELECT * FROM runs WHERE id=?').get(source.running);
       if (alive(prior.pid)) return;
@@ -32,8 +33,10 @@ function claim(db, key, force, queuedAt) {
 function loader(db, source, run, request) {
   let remaining = source.budget;
   let next = 0;
-  let retryAfter = 0;
+  const group = groupFor(source.endpoint);
   async function load(url, post) {
+    const target = post?.url ?? url;
+    if (groupFor(target) !== group) throw Error('Unexpected API host');
     // Revalidate every partition. After a 304 the next run fetches it unconditionally.
     const last = !post && source.published &&
       db.prepare(`SELECT hash,etag FROM raw WHERE run=? AND url=? AND error IS NULL AND etag IS NOT NULL
@@ -41,33 +44,53 @@ function loader(db, source, run, request) {
     for (let attempt = 1; attempt <= 3; attempt++) {
       if (--remaining < 0) throw Error('Request budget exhausted');
       await sleep(Math.max(0, next - Date.now()));
+      const release = await acquire(db, group);
       let status = 0, bytes = null, etag = null;
+      let retryAfter = 0;
+      let denial = '';
       try {
-        const response = await request(post?.url ?? url, { signal: AbortSignal.timeout(20000),
+        const response = await request(target, { redirect: 'manual', signal: AbortSignal.timeout(20000),
           ...(post ? { method: 'POST', body: post.body, headers: { 'Content-Type': 'application/json' } }
             : { headers: last ? { 'If-None-Match': last.etag } : {} }) });
         status = response.status;
+        if ([401,403,407,451].includes(status)) denial = 'Access denied HTTP ' + status;
+        if (response.headers.get('cf-mitigated') === 'challenge' ||
+          /captcha|challenge|access[-_]denied/i.test(response.headers.get('location') ?? '')) denial = 'Challenge page';
+        const wait = response.headers.get('retry-after');
+        if (status === 429 || status === 503) {
+          retryAfter = retryTime(wait, Date.now(), attempt);
+          defer(db, group, retryAfter);
+        }
         etag = response.headers.get('etag');
-        if (status === 304 && last) {
+        if (status === 304 && last && !denial) {
           const text = payload(db, source.published, url);
           stage(db, run, url, attempt, status, null, last.etag, null, last.hash);
           next = Date.now() + source.spacing;
           return text;
         }
         bytes = Buffer.from(await response.arrayBuffer());
-        if (status !== 200) {
-          const wait = response.headers.get('retry-after');
-          if (wait) retryAfter = Number.isFinite(Number(wait)) ? Date.now() + Number(wait) * 1000 : Date.parse(wait) || 0;
-          if (retryAfter > Date.now()) db.prepare('INSERT OR REPLACE INTO cooldown VALUES(?,?)').run(source.key, retryAfter);
-          throw Error('HTTP ' + status);
-        }
+        const page = bytes.toString('utf8',0,65536);
+        if (/^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype html|html|head|body|title|form|script|div)\b/i.test(page) &&
+          /captcha|verify (?:that )?you are (?:a )?human|access denied|just a moment|challenge-platform/i.test(page))
+          denial = 'Challenge or access denial';
+        if (denial) throw Error(denial);
+        if (status !== 200) throw Error('HTTP ' + status + (status === 503 && wait ? ' Retry-After' : ''));
+        if (response.headers.has('content-range')) throw Error('Partial response');
       } catch (error) {
-        const message = error.cause?.code || error.message;
+        const message = denial ? 'Review required: ' + denial : error.cause?.code || error.message;
+        if (denial) db.prepare('INSERT OR REPLACE INTO review VALUES(?,?,?)').run(source.key, message, Date.now());
+        const transient = !denial && (!status || status === 408 || status === 429 || status >= 500 || status === 200 && !bytes);
+        if (transient && !retryAfter) {
+          retryAfter = retryTime(null, Date.now(), attempt);
+          defer(db, source.key, retryAfter);
+        }
         stage(db, run, url, attempt, status, bytes, etag, message, null);
-        if (attempt === 3 || (status >= 400 && status < 500 && status !== 429 && status !== 408)
+        if (!transient || attempt === 3
           || retryAfter > Date.now() + 10000) throw Error(message);
-        next = Math.max(Date.now() + Math.max(source.spacing, 500 * attempt), retryAfter);
+        next = Math.max(Date.now() + source.spacing, retryAfter);
         continue;
+      } finally {
+        release();
       }
       stage(db, run, url, attempt, status, bytes, etag, null, null);
       next = Date.now() + source.spacing;
@@ -75,7 +98,7 @@ function loader(db, source, run, request) {
     }
     throw Error('Partition failed');
   }
-  return { load, nextAllowed: () => retryAfter };
+  return { load, nextAllowed: () => deadline(db, group) };
 }
 
 export async function refresh(db, feed, { force = false, request = fetch, queuedAt = Date.now() } = {}) {
