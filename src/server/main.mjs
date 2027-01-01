@@ -4,6 +4,7 @@ import { gateway } from './managed.mjs';
 import { readers } from './readers.mjs';
 import { existsSync } from 'node:fs';
 import { openStore, snapshots } from './store.mjs';
+import { registry, indexPilot } from './markets.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
@@ -16,10 +17,10 @@ let store;
 if (shared) {
   const path = process.env.FIELDBOOK_DB;
   if (!path || !isAbsolute(path)) throw Error('Set an absolute FIELDBOOK_DB on persistent storage');
-  store = openStore(path);
+  store = openStore(path, registry);
   const lock = ownSchedule(store, path);
   process.on('exit', () => lock.close());
-  schedule(store, 'watch').catch(error => {
+  schedule(store, 'watch', registry).catch(error => {
     console.error(error);
     process.exit(1);
   });
@@ -103,8 +104,9 @@ const server = createServer(async (request, response) => {
   if (path === '/api/listings' && ['GET', 'HEAD'].includes(request.method)) {
     if (!process.env.FIELDBOOK_DB && !existsSync('fieldbook.sqlite')) return response.writeHead(404).end();
     try {
-      store ??= openStore();
-      const body = JSON.stringify(snapshots(store));
+      store ??= openStore(undefined, registry);
+      const entries = snapshots(store);
+      const body = JSON.stringify(indexPilot ? entries.filter(entry => registry.some(source => source.key === entry.key)) : entries);
       if (shared && sites.includes(request.headers.origin)) {
         response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
         response.setHeader('Vary', 'Origin');
@@ -127,6 +129,11 @@ const server = createServer(async (request, response) => {
     if (path==='/' && tailoring) body=Buffer.from(body.toString().replace('<head>','<head><meta name="local-tailoring" content="enabled">'));
     if (path==='/' && pilot && !shared) body=Buffer.from(body.toString().replace('<head>','<head><meta name="managed-cv" content="enabled">'));
     if (path === '/' && localModel) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="local-cv-assist" content="enabled">'));
+    if (file[0] === '../web/index.html' && indexPilot) {
+      const boards = registry.map(({key,company,ats}) => ({key,company,ats}));
+      const content = encodeURIComponent(JSON.stringify(boards));
+      body = Buffer.from(body.toString().replace('<head>', '<head><meta name="de-index" content="'+content+'">'));
+    }
     if (path === '/' && (shared || process.env.FIELDBOOK_DB || existsSync('fieldbook.sqlite'))) {
       body = Buffer.from(body.toString().replace('<head>', '<head><meta name="fieldbook-shared" content="1">'));
     }

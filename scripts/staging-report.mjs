@@ -15,6 +15,7 @@ const observed = sources.filter(r => r.lastSuccess);
 const keys = new Set(listings.flatMap(e => e.jobs.map(j => j.feedId)));
 const issues = [];
 for (const row of sources) {
+  if (row.reviewRequired) issues.push(row.key + ' ' + row.reviewRequired);
   const entry = listings.find(e => e.key === row.key);
   if (!entry || !row.lastSuccess || entry.stale || row.ageMs >= row.targetMs) issues.push(row.key + ' stale or unavailable');
   if (entry && row.lastSuccess && (entry.jobs.filter(j => j.languageEvidence === 'confirmed').length !== row.confirmed ||
@@ -36,6 +37,7 @@ console.log(JSON.stringify({
   completed, failed, interrupted, running: sources.filter(s => s.running).length,
   successRate: completed + failed + interrupted ? completed / (completed + failed + interrupted) : null,
   requests: total('requests'), bytes: total('bytes'),
+  throttled: sources.every(s => s.throttled != null) ? total('throttled') : null,
   maintenanceMin: sources.some(s => s.maintenanceMin == null) ? null : total('maintenanceMin'),
   issues, sources,
 }, null, 2));

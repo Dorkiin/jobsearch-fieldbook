@@ -247,6 +247,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         </button>
       </div>
       <div class="advanced-filters" id="extra-filters">
+        <label class="live-option"><input name="withDescription" type="checkbox"${ui.liveFilters.withDescription ? ' checked' : ''}> With job description</label>
         <label class="live-option"><input name="disclosed" type="checkbox"${ui.liveFilters.disclosed ? ' checked' : ''}> Salary listed</label>
         <fieldset class="search-arrangements"><legend>Workplace</legend>${['On-site', 'Hybrid', 'Remote from Germany'].map(value => `<label class="live-option"><input type="checkbox" name="arrangements" value="${value}"${ui.liveFilters.arrangements?.includes(value) ? ' checked' : ''}> ${value}</label>`).join('')}</fieldset>
         <div class="joined"><div class="two">
@@ -359,7 +360,8 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       return `<li><button class="live-result-button" data-live-option="${escape(job.feedId)}" ${job === active ? 'data-preview' : ''}${job.feedId === ui.liveSelected ? ' aria-current="true"' : ''}><strong>${escape(job.role)}</strong><span>${escape(job.company)}</span><small>${escape([job.stale && 'Stale', location, posted && 'Posted ' + posted].filter(Boolean).join(' · '))}</small>
         ${job.recommendation ? `<small>${escape(reason || job.recommendation.sharedReason || job.recommendation.reasons[0])}</small>
           ${!reason && (job.recommendation.pending.some(item=>!isPreference(item.key)) || job.recommendation.checks.some(check => check.startsWith('Unverified ·'))) ? '<small>Qualification check needed</small>' : ''}
-          ${job.applicationRoute === 'Unverified' ? '<small>Application link unverified</small>' : ''}` : ''}</button></li>`;
+        ${job.applicationRoute === 'Unverified' ? '<small>Application link unverified</small>' : ''}` : ''}
+        ${job.summaryOnly ? '<small>Summary only · Check employer page</small>' : ''}</button></li>`;
     }).join('')}</ul></div>
       ${livePreview(active)}
     </div>`;
@@ -404,11 +406,13 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
       : text;
     const reason = exclusionReason(job);
     const alreadySaved = findDuplicate(state.jobs, job);
-    const canTailor = (!alreadySaved || ['Saved', 'Shortlisted'].includes(alreadySaved.stage)) &&
+    const canTailor = (text || requirements || alreadySaved?.application?.trim()) &&
+      (!alreadySaved || ['Saved', 'Shortlisted'].includes(alreadySaved.stage)) &&
       (alreadySaved?.application?.trim() || cvText(cvDocument(state.profile)).trim());
     return `<article class="live-detail" data-result="${escape(job.feedId)}">
       <button class="button text-button live-back" data-action="back-to-live-list">${icon('arrow-left')} Back to results</button>
       <h2 tabindex="-1">${escape(job.role)}</h2>
+      ${job.summaryOnly ? '<p>Summary only. Read the employer posting for duties and requirements.</p>' : ''}
       ${job.stale ? `<p>Last seen ${escape(job.checked)}. Check the employer posting before applying.</p>` : ''}
       <p class="result-company">${escape([job.company, job.parent !== job.company && job.parent, listingLocation(job)].filter(Boolean).join(' · '))}</p>
       ${ui.comparison?.rows ? `<button class="button secondary" data-useful="${escape(job.feedId)}" aria-pressed="${ui.comparison[ui.comparison.active].useful.has(job.feedId)}">${ui.comparison[ui.comparison.active].useful.has(job.feedId)?'Marked useful':'Mark useful'}</button>` : ''}
@@ -423,7 +427,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         ${job.recommendation.review ? `<p>Experimental match. Verify eligibility in the posting.</p>
           ${job.recommendation.review.length ? `<details><summary>Review source passages (${job.recommendation.review.length})</summary><ul>${job.recommendation.review.map(text=>`<li>${escape(text)}</li>`).join('')}</ul></details>` : ''}` : ''}
         <p class="muted">${escape(job.recommendation.checks.slice(reason ? 1 : 0).join(' · '))}</p></section>` : ''}
-      ${job.applicationRoute === 'Unverified' ? `<p>${escape(job.requisition)} · Verify the application link on the employer site.</p>` : ''}
+      ${job.applicationRoute === 'Unverified' ? `<p>${job.requisition ? escape(job.requisition)+' · ' : ''}Verify the application link on the employer site.</p>` : ''}
       ${job.segment ? `<p>${escape(job.segment)} · ${escape(job.ats)} · ${posting(job.url) ? 'Preview in Matchmappe. Submit on the employer site.' : 'Manual application on the employer site.'}</p>` : ''}
       <div class="listing-body">
       <dl>${[

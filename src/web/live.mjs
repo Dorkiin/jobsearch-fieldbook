@@ -1,8 +1,10 @@
-import { collect, feeds } from '../domain/feeds.mjs';
-export { feeds };
+import { collect, feeds as defaults } from '../domain/feeds.mjs';
+
+const index = globalThis.document?.querySelector?.('meta[name="de-index"]')?.getAttribute('content');
+export const feeds = index ? JSON.parse(decodeURIComponent(index)) : defaults;
 
 const publicSite = ['https://matchmappe.de', 'https://jobsearch-fieldbook.onrender.com', 'https://fieldbook.chirac-berlin.de'].includes(globalThis.location?.origin);
-const endpoint = publicSite ? 'https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings' : '/api/listings';
+const endpoint = publicSite && !index ? 'https://fieldbook-ingestion-staging-9iai.onrender.com/api/listings' : '/api/listings';
 
 export function usesSharedListings() {
   return publicSite || !!document.querySelector('meta[name="fieldbook-shared"]');
@@ -41,7 +43,7 @@ export async function refreshLiveFeeds(cache = {}) {
   if (location.protocol !== 'file:') {
     try {
       const response = await fetch(endpoint, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(12000) });
-      if (response.status !== 404 || usesSharedListings()) {
+      if (response.status !== 404 || usesSharedListings() || index) {
         if (!response.ok) throw Error('Shared listings unavailable');
         const entries = await response.json();
         return feeds.map(({ key }) => retainSnapshot(cache[key], entries.find(entry => entry.key === key) || { key }));
@@ -50,6 +52,7 @@ export async function refreshLiveFeeds(cache = {}) {
       return feeds.map(({ key }) => failed(key, error));
     }
   }
+  if (index) return feeds.map(({key}) => failed(key, Error('Shared index required')));
   // Standalone builds and static hosting have no worker endpoint.
   return Promise.all(feeds.map(async source => {
     try {

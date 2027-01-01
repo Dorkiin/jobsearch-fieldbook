@@ -92,6 +92,7 @@ export function filterLiveJobs(rows, filters, now = Date.now()) {
   const minimum = Number(filters.salary);
   const company = String(filters.company ?? '').trim().toLowerCase();
   return rows.filter(job => {
+    if (filters.withDescription && !job.posting?.trim()) return false;
     const posted = Date.parse(job.published);
     const maxPay = Number(job.salaryMax) || 0;
     if (ageLimit && (!Number.isFinite(posted) || posted > now || now - posted > ageLimit)) return false;

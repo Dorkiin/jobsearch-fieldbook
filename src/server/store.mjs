@@ -6,7 +6,7 @@ import { feeds, entryPoint } from '../domain/feeds.mjs';
 export const hash = data => createHash('sha256').update(data).digest('hex');
 export const minute = 60000;
 
-export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite') {
+export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite', selected = feeds) {
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA busy_timeout=5000;
     PRAGMA journal_mode=WAL;
@@ -16,6 +16,7 @@ export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite')
       published INTEGER, running INTEGER, failedSince INTEGER);
     CREATE TABLE IF NOT EXISTS maintenance(source TEXT, recorded INTEGER, minutes REAL, note TEXT);
     CREATE TABLE IF NOT EXISTS cooldown(source TEXT PRIMARY KEY, untilMs INTEGER);
+    CREATE TABLE IF NOT EXISTS review(source TEXT PRIMARY KEY, reason TEXT, paused INTEGER);
     CREATE TABLE IF NOT EXISTS runs(
       id INTEGER PRIMARY KEY, source TEXT, version TEXT, started INTEGER, finished INTEGER, pid INTEGER,
       status TEXT, error TEXT, requests INTEGER DEFAULT 0, bytes INTEGER DEFAULT 0, delay INTEGER,
@@ -24,13 +25,14 @@ export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite')
     CREATE TABLE IF NOT EXISTS raw(
       run INTEGER, url TEXT, attempt INTEGER, fetched INTEGER, status INTEGER, hash TEXT, etag TEXT,
       error TEXT, PRIMARY KEY(run,url,attempt));
+    CREATE INDEX IF NOT EXISTS throttled ON raw(run) WHERE status=429 OR error='HTTP 503 Retry-After';
     CREATE TABLE IF NOT EXISTS vacancies(
       id TEXT PRIMARY KEY, source TEXT, firstSeen INTEGER, lastSeen INTEGER, closed INTEGER,
       run INTEGER, fingerprint TEXT, data TEXT);
     CREATE INDEX IF NOT EXISTS active ON vacancies(source,closed);
     CREATE TABLE IF NOT EXISTS history(
       run INTEGER, id TEXT, state TEXT, data TEXT, PRIMARY KEY(run,id));`);
-  for (const feed of feeds) db.prepare(`INSERT INTO sources(key,employer,adapter,endpoint,budget,spacing,freshness)
+  for (const feed of selected) db.prepare(`INSERT INTO sources(key,employer,adapter,endpoint,budget,spacing,freshness)
     VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET endpoint=excluded.endpoint
     WHERE sources.endpoint<>excluded.endpoint`)
     .run(feed.key, feed.company, feed.ats, entryPoint(feed), 'budget' in feed ? feed.budget : (feed.ats === 'SmartRecruiters' ? 160 : feed.ats === 'SuccessFactors' ? 32 : 3), 300, 60 * minute);
