@@ -42,7 +42,7 @@ export async function confirmedFixture(browser) {
     }
     await page.reload();
     await open();
-    const rows = await page.evaluate(()=>JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')).profile.answers);
+    const rows = await page.evaluate(()=>JSON.parse(localStorage.getItem('matchmappe.v1.personal')).profile.answers);
     for (const [url,fields] of applications) {
       for (const [key,value] of Object.entries({...details,...fields})) assert.equal(answerFor(rows,key,url),value);
     }

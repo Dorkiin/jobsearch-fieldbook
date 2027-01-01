@@ -6,7 +6,7 @@ The scheduled Render listings service refreshes the original sources and the Ger
 
 The app reads /api/listings?market=de for the combined, compressed snapshot. The original /api/listings and /api/metrics keep the baseline scope for compatibility. Use /api/metrics?market=de for the full registry. Counts can differ from raw metrics because search keeps a single entry per posting URL and prefers the original board's detailed listing. An application saved in the tracker keeps its own copy.
 
-To roll back, set FIELDBOOK_DE_PUBLISH=0 on the listings service and restart it. For supervised testing outside the shared worker set FIELDBOOK_DE_PUBLISH=1 and FIELDBOOK_SCHEDULE=1. Use a separate absolute FIELDBOOK_DB path. Leave the local pilot flags unset in production.
+To roll back, set MATCHMAPPE_DE_PUBLISH=0 on the listings service and restart it. For supervised testing outside the shared worker set MATCHMAPPE_DE_PUBLISH=1 and MATCHMAPPE_SCHEDULE=1. Use a separate absolute MATCHMAPPE_DB path. Leave the local pilot flags unset in production.
 
 ## Local replay and source evaluation
 
@@ -17,16 +17,16 @@ After checking the employer's feed terms, run from the project root in PowerShel
 ```powershell
 npm ci
 npm run build
-$env:FIELDBOOK_DE_INDEX = '1'
-$env:FIELDBOOK_DB = Join-Path (Get-Location) 'pilot.de-index.sqlite'
+$env:MATCHMAPPE_DE_INDEX = '1'
+$env:MATCHMAPPE_DB = Join-Path (Get-Location) 'pilot.de-index.sqlite'
 $env:PORT = '4393'
 node dist/server/worker.mjs due
 node dist/server/main.mjs
 ```
 
-Open http://127.0.0.1:4393/app and select Find jobs. In the same environment, replace the last two commands with `$env:FIELDBOOK_SCHEDULE = '1'` followed by `node dist/server/main.mjs` to run a single supervised worker. Keep the per-host limiter active. Check `node dist/server/worker.mjs metrics` for holds and source failures.
+Open http://127.0.0.1:4393/app and select Find jobs. In the same environment, replace the last two commands with `$env:MATCHMAPPE_SCHEDULE = '1'` followed by `node dist/server/main.mjs` to run a single supervised worker. Keep the per-host limiter active. Check `node dist/server/worker.mjs metrics` for holds and source failures.
 
-The default pilot uses Greenhouse and Personio. Set FIELDBOOK_DE_SUMMARIES=1 explicitly to include SmartRecruiters in an isolated test. Use the same options for the worker and the web process. Restart both to change coverage.
+The default pilot uses Greenhouse and Personio. Set MATCHMAPPE_DE_SUMMARIES=1 explicitly to include SmartRecruiters in an isolated test. Use the same options for the worker and the web process. Restart both to change coverage.
 
 SmartRecruiters reads country-scoped summary pages. Job titles, locations, schedules where supplied and links support search. Direct URLs are derived from employer and posting IDs. The employer page is authoritative for requirements. SmartRecruiters summaries lack duties and are excluded from both CV matchers. Select **With job description** to hide all summaries in search. Greenhouse and Personio supply job text where available. Their German country and city checks are conservative and can miss unrecognized towns.
 

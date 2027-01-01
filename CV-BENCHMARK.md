@@ -31,7 +31,7 @@ Three synthetic imports used shared history, so earlier records may affect later
 
 ## Optional local assistance
 
-Disabled by default. Only on a trusted device with a locally installed Ollama model and cloud inference disabled, set FIELDBOOK_LOCAL_MODEL to the installed model name and run `npm run dev`. Open http://127.0.0.1:4319. Static builds remain manual. Only eligible unresolved work history offers assistance. Read the fragments before consenting. They can identify people or employers. The server asks for labels only and the browser builds suggestions from source lines. Check every assignment, especially swapped employer and title labels. Nothing replaces the master CV until confirmation.
+Disabled by default. Only on a trusted device with a locally installed Ollama model and cloud inference disabled, set MATCHMAPPE_LOCAL_MODEL to the installed model name and run `npm run dev`. Open http://127.0.0.1:4319. Static builds remain manual. Only eligible unresolved work history offers assistance. Read the fragments before consenting. They can identify people or employers. The server asks for labels only and the browser builds suggestions from source lines. Check every assignment, especially swapped employer and title labels. Nothing replaces the master CV until confirmation.
 
 ## Real fallback test, 30 December 2026
 

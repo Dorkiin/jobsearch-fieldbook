@@ -4,7 +4,7 @@ export async function verify(page) {
   const start=Date.now();
   page.setDefaultTimeout(12000);
   await page.locator('#choose').click();
-  await page.locator('.cv-import input[type=file]').setInputFiles(process.env.FIELDBOOK_TEST_CV);
+  await page.locator('.cv-import input[type=file]').setInputFiles(process.env.MATCHMAPPE_TEST_CV);
   await page.locator('[data-confirm]').waitFor();
   if (await page.locator('[data-reviewed]').isVisible()) await page.locator('[data-reviewed]').check();
   await page.locator('[data-confirm]').click();
@@ -12,10 +12,10 @@ export async function verify(page) {
   for (const key of ['first_name','last_name','phone','linkedin','email','country']) {
     assert.ok(await field(key).inputValue(),key);
   }
-  const expected=JSON.parse(process.env.FIELDBOOK_TEST_CONTACT || '{}');
+  const expected=JSON.parse(process.env.MATCHMAPPE_TEST_CONTACT || '{}');
   for (const [key,value] of Object.entries(expected)) assert.ok(await field(key).inputValue()===value,key);
   console.log(Object.keys(expected).length,'reference fields matched');
-  await field('salary').fill(process.env.FIELDBOOK_TEST_SALARY);
+  await field('salary').fill(process.env.MATCHMAPPE_TEST_SALARY);
   for (const key of ['office','relocation']) await field(key).selectOption({label:'Yes'});
   await field('acknowledgement').selectOption({label:'I confirm'});
   const button=page.locator('#app form button');

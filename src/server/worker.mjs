@@ -1,3 +1,4 @@
+import './settings.mjs';
 import { metrics, schedule, ownSchedule } from './scheduler.mjs';
 import { registry as feeds } from './markets.mjs';
 import { openStore } from './store.mjs';
@@ -6,7 +7,7 @@ import { replay } from './ingestion.mjs';
 const [command = 'due', key] = process.argv.slice(2);
 const db = openStore(undefined, feeds);
 if (command === 'resume') {
-  const lock = ownSchedule(db, process.env.FIELDBOOK_DB || 'fieldbook.sqlite');
+  const lock = ownSchedule(db, process.env.MATCHMAPPE_DB || 'matchmappe.sqlite');
   try {
     if (!db.prepare('DELETE FROM review WHERE source=?').run(key).changes) throw Error('Expected a paused source');
     db.prepare('UPDATE sources SET due=0 WHERE key=?').run(key);
@@ -24,7 +25,7 @@ if (command === 'resume') {
 } else {
   const selected = feeds.filter(feed => !key || feed.key === key);
   if (!selected.length || !['due','once','watch'].includes(command)) throw Error('Expected due, once or watch and an optional source key');
-  const lock = ownSchedule(db, process.env.FIELDBOOK_DB || 'fieldbook.sqlite');
+  const lock = ownSchedule(db, process.env.MATCHMAPPE_DB || 'matchmappe.sqlite');
   try { await schedule(db, command, selected); }
   finally { lock.close(); }
 }

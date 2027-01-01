@@ -6,7 +6,7 @@ import { examples } from '../../src/web/demo.mjs';
 
 // The pilot starts before tailoring, unlike the landing page demo.
 const pilotJob = { ...examples.jobs[0], application: '' };
-const origin = 'https://fieldbook.invalid';
+const origin = 'https://matchmappe.invalid';
 const demo = process.argv.includes('--demo') ? (await import('./report.mjs')).walkthrough() : null;
 const boards = process.argv.includes('--boards') ?
   await (await import('./boards.mjs')).snapshots(process.argv.includes('--refresh')) : null;
@@ -81,8 +81,8 @@ async function session(execute, simulate = false) {
   }));
   await page.exposeBinding('submitMock', localOnly(packet => execute(packet)));
   await page.addInitScript(data => {
-    if (location.origin === 'https://fieldbook.invalid' && !localStorage.getItem('jobsearch-fieldbook.v1.personal'))
-      localStorage.setItem('jobsearch-fieldbook.v1.personal', JSON.stringify(data));
+    if (location.origin === 'https://matchmappe.invalid' && !localStorage.getItem('matchmappe.v1.personal'))
+      localStorage.setItem('matchmappe.v1.personal', JSON.stringify(data));
   }, { profile: { ...examples.profile, cv: undefined, achievements: [] }, jobs: boards?.map(b=>b.job) ?? [pilotJob] });
   await page.goto(origin);
   return page;

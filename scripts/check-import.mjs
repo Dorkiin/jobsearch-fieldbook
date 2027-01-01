@@ -35,7 +35,7 @@ try {
     const asset = await fetch(new URL(path,base));
     const bytes = await asset.arrayBuffer();
     await route.fulfill({ contentType:asset.headers.get('content-type'), body: path === '/'
-      ? Buffer.from(bytes).toString().replace('<head>','<head><meta name="import-counts" content="enabled">')
+      ? Buffer.from(bytes).toString().replace('<head>','<head><meta name="api-origin" content="https://api.example.test"><meta name="import-counts" content="enabled">')
       : Buffer.from(bytes) });
   });
   await test.route('**/api/import-counts', async route => {

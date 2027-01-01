@@ -236,7 +236,7 @@ test('retry only the failed detail, never publish a partial page or broken XML',
 });
 
 test('a crashed process leaves its staged page invisible and the next scheduled run recovers once', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'fieldbook-'));
+  const dir = mkdtempSync(join(tmpdir(), 'matchmappe-'));
   const path = join(dir, 'test.sqlite');
   const db = database(t, path);
   t.after(() => rmSync(dir, { recursive: true, force: true }));

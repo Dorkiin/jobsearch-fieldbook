@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
-// Two HTTPS origins served exclusively from the local build in a fresh browser.
-const legacy = 'https://jobsearch-fieldbook.onrender.com';
+// Back up and restore between isolated profiles on the same origin.
 const current = 'https://matchmappe.de';
-const personal = 'jobsearch-fieldbook.v1.personal';
+const personal = 'matchmappe.v1.personal';
 const raw = JSON.stringify({
   profile:{cv:{name:'Example Person', summary:'Büro München'}, masterCv:'Fictional CV', achievements:[]},
   jobs:[{id:'one',role:'Analyst',company:'Example Studio',stage:'Saved',application:'A draft',coverLetter:'Fictional letter'}],
@@ -14,27 +13,37 @@ const raw = JSON.stringify({
 });
 const browser = await chromium.launch({channel:'chrome'});
 try {
-  const context = await browser.newContext({ viewport:{width:390,height:844},acceptDownloads:true });
-  context.setDefaultTimeout(5000);
   const network = [];
-  await context.route('**/*', async route => {
-    const request = route.request();
-    const {origin,pathname} = new URL(request.url());
-    if (![legacy,current].includes(origin) || request.method() !== 'GET' || pathname.includes('..')) {
-      network.push(request.method());
-      return route.abort();
-    }
-    const asset = pathname.replace(/^\/(app|about)\/?$/, '/index.html');
-    return route.fulfill({ path:'dist/web'+(asset==='/' ? '/index.html' : asset) });
-  });
-  const get = page => page.evaluate(k=>localStorage.getItem(k),personal);
+  const profile = async (prefix) => {
+    const context = await browser.newContext({ viewport:{width:390,height:844},acceptDownloads:true });
+    context.setDefaultTimeout(5000);
+    await context.route('**/*', async route => {
+      const request = route.request();
+      const {origin,pathname} = new URL(request.url());
+      if (origin !== current || request.method() !== 'GET' || pathname.includes('..')) {
+        network.push(request.method());
+        return route.abort();
+      }
+      const asset = pathname.replace(/^\/(app|about)\/?$/, '/index.html');
+      if (prefix && asset === '/') {
+        const html = await readFile('dist/web/index.html','utf8');
+        return route.fulfill({ contentType:'text/html', body:html.replace('<head>', `<head><meta name="storage-prefix" content="${prefix}">`) });
+      }
+      return route.fulfill({ path:'dist/web'+(asset==='/' ? '/index.html' : asset) });
+    });
+    return context;
+  };
+  const context = await profile('existing.v1.');
+  const get = page => page.evaluate(k=>localStorage.getItem(k),page === source ? sourceKey : personal);
   const source = await context.newPage();
-  await source.goto(legacy);
+  await source.goto(current);
+  // A deployment may still own pre-existing storage and locks under a different prefix.
+  const sourceKey = 'existing.v1.personal';
   await source.evaluate(({personal,raw})=>{
     localStorage.setItem(personal,raw);
     localStorage.setItem(personal+'.backup.test','excluded recovery data');
     localStorage.setItem(personal.replace('.personal','.demo'),'excluded demo data');
-  },{personal,raw});
+  },{personal:sourceKey,raw});
   await source.reload();
   const local = async page => {
     await page.locator('nav [data-view=profile]').first().click();
@@ -50,7 +59,7 @@ try {
   const buffer = await readFile(await file.path());
   for (const word of ['Fictional CV','Example Person',code]) assert.ok(!buffer.includes(word));
   assert.equal(await get(source),raw);
-  const target = await context.newPage();
+  const target = await (await profile()).newPage();
   await target.goto(current);
   const start = () => target.locator('[data-action=restore-copy]').click();
   await start();
@@ -98,7 +107,7 @@ try {
   assert.equal(await get(target),raw);
   assert.equal(await get(source),raw);
   assert.deepEqual(network,[]);
-  console.log('Offline domain transfer verified with fictional records');
+  console.log('Encrypted workspace transfer verified with fictional records');
 } finally {
   await browser.close();
 }

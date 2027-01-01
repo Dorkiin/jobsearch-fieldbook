@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { feeds } from '../src/domain/feeds.mjs';
 
-const remote = process.env.FIELDBOOK_STAGING_URL;
+const remote = process.env.MATCHMAPPE_STAGING_URL;
 const server = remote ? null : spawn(process.execPath, ['dist/server/main.mjs'], { env: { ...process.env, PORT: '0' } });
 try {
   const base = remote || String((await once(server.stdout, 'data'))[0]).trim().split(' ').pop();
-  const endpoint = (process.env.FIELDBOOK_LISTINGS_ORIGIN || base) + '/api/listings';
+  const endpoint = (process.env.MATCHMAPPE_LISTINGS_ORIGIN || base) + '/api/listings';
   async function snapshot(response) {
     assert.equal(response.status(), 200, 'Expected shared listings');
     const entries = await response.json();

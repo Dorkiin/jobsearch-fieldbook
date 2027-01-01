@@ -4,8 +4,8 @@ import { fields,keys,mapLabels } from './mapping.mjs';
 const {job,at} = JSON.parse(await readFile('.preview/public.json','utf8'));
 const plans = fields(job);
 const questions = plans.filter(p=>p.key!=='country').map(p=>p.label);
-const key = process.env.FIELDBOOK_MISTRAL_API_KEY ||
-  JSON.parse(await readFile(process.env.FIELDBOOK_CREDENTIAL_FILE,'utf8')).secrets.Mistral_AI?.credentials?.['fieldbook-eu'];
+const key = process.env.MATCHMAPPE_MISTRAL_API_KEY ||
+  JSON.parse(await readFile(process.env.MATCHMAPPE_CREDENTIAL_FILE,'utf8')).secrets.Mistral_AI?.credentials?.[process.env.MATCHMAPPE_MISTRAL_PROFILE || 'matchmappe-eu'];
 if (!key) throw Error('Missing local Mistral configuration');
 const start = Date.now();
 const res = await fetch('https://api.eu.mistral.ai/v1/chat/completions',{

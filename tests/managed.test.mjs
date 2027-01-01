@@ -11,11 +11,11 @@ import { publish } from '../scripts/managed-index.mjs';
 const ledger=()=>join(tmpdir(),randomUUID()+'.sqlite');
 test('Managed parsing stays off without review and reserves even failed requests across restarts',async()=>{
   const file=ledger();
-  const env={FIELDBOOK_AI_ORIGIN:'https://example.invalid',FIELDBOOK_PILOT_TOKEN:randomUUID(),
-    FIELDBOOK_AI_LEDGER:file,MISTRAL_API_KEY:'fake'};
+  const env={MATCHMAPPE_AI_ORIGIN:'https://example.invalid',MATCHMAPPE_PILOT_TOKEN:randomUUID(),
+    MATCHMAPPE_AI_LEDGER:file,MISTRAL_API_KEY:'fake'};
   assert.equal(gateway(env),null);
-  const approved={...env,FIELDBOOK_AI_REVIEW:'approved'};
-  assert.equal(gateway({...approved,FIELDBOOK_AI_LEDGER:join(ledger(),'missing.sqlite')}),null);
+  const approved={...env,MATCHMAPPE_AI_REVIEW:'approved'};
+  assert.equal(gateway({...approved,MATCHMAPPE_AI_LEDGER:join(ledger(),'missing.sqlite')}),null);
   const calls=[];
   const provider=async(url,params)=>{calls.push({url,params});return new Response('fail',{status:503});};
   const serve=gateway(approved,provider);
@@ -24,7 +24,7 @@ test('Managed parsing stays off without review and reserves even failed requests
     const raw=JSON.stringify(body);
     const req=Object.assign(Readable.from([raw]),{method:'POST',url:'/api/pilot/structure',headers:{
       'content-type':'application/json','content-length':String(Buffer.byteLength(raw)),
-      origin:env.FIELDBOOK_AI_ORIGIN,authorization:access?'Bearer '+env.FIELDBOOK_PILOT_TOKEN:''}});
+      origin:env.MATCHMAPPE_AI_ORIGIN,authorization:access?'Bearer '+env.MATCHMAPPE_PILOT_TOKEN:''}});
     let result;
     await handle(req,{once(){},writeHead(status){result=status;return {end(){}};}});
     return result;
@@ -40,7 +40,7 @@ test('Managed parsing stays off without review and reserves even failed requests
   assert.equal(calls[0].url,'https://api.eu.mistral.ai/v1/chat/completions');
   assert.equal(calls[0].params.redirect,'error');
   assert.equal(JSON.parse(calls[0].params.body).model,'mistral-small-2603');
-  assert.ok(!calls[0].params.body.includes(env.FIELDBOOK_PILOT_TOKEN));
+  assert.ok(!calls[0].params.body.includes(env.MATCHMAPPE_PILOT_TOKEN));
 });
 
 test('Budget stops on attempt 501 and rolls over in UTC',()=>{
@@ -93,8 +93,8 @@ test('Tailoring accepts only consented local excerpts and checks references and 
   const token=randomUUID();
   let calls=0;
   async function send(origin,flag,body,method='POST',site=origin,access=token) {
-    const serve=gateway({FIELDBOOK_AI_ORIGIN:origin,FIELDBOOK_AI_REVIEW:'approved',FIELDBOOK_TAILOR:flag,
-      MISTRAL_API_KEY:'fake',FIELDBOOK_PILOT_TOKEN:token,FIELDBOOK_AI_LEDGER:ledger()},async(url,params)=>{
+    const serve=gateway({MATCHMAPPE_AI_ORIGIN:origin,MATCHMAPPE_AI_REVIEW:'approved',MATCHMAPPE_TAILOR:flag,
+      MISTRAL_API_KEY:'fake',MATCHMAPPE_PILOT_TOKEN:token,MATCHMAPPE_AI_LEDGER:ledger()},async(url,params)=>{
       calls++;
       assert.equal(url,'https://api.eu.mistral.ai/v1/chat/completions');
       const prompt=JSON.parse(params.body);
@@ -120,7 +120,7 @@ test('Tailoring accepts only consented local excerpts and checks references and 
   assert.equal(await send(local,'1',{...input,consent:false}),400);
   assert.equal(await send(local,'1',input),200);
   const publicSite='https://matchmappe.de';
-  const retired='https://jobsearch-fieldbook.onrender.com';
+  const retired='https://retired.invalid';
   assert.equal(await send(retired,'1',input,'OPTIONS'),403);
   assert.equal(await send(publicSite,'1',input,'OPTIONS',retired),403);
   assert.equal(await send(publicSite,'1',input,'OPTIONS'),204);

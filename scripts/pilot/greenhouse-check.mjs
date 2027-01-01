@@ -22,7 +22,7 @@ async function check(browser, board, id, title, approved, remembered) {
     reader.setDefaultTimeout(14000);
     await reader.route('https://**/*',route=>route.request().url() === api &&
       route.request().method() === 'GET' ? route.continue() : route.abort());
-    await reader.addInitScript(record=>localStorage.setItem('jobsearch-fieldbook.v1.personal',
+    await reader.addInitScript(record=>localStorage.setItem('matchmappe.v1.personal',
       JSON.stringify({profile:{achievements:[]},jobs:[record]})),{id,role:title,company:board,url,stage:'Saved'});
     await reader.goto(new URL('../../dist/Matchmappe.html',import.meta.url).href);
     await reader.getByRole('button',{name:'Tracker',exact:true}).click();

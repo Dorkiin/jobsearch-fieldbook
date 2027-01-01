@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 
 const boards=JSON.parse(await readFile(process.argv[2],'utf8'));
 const server=spawn(process.execPath,['dist/server/main.mjs'],{env:{...process.env,
-  PORT:'0',FIELDBOOK_HOST:'127.0.0.1',FIELDBOOK_DB:'',FIELDBOOK_SCHEDULE:'0',
-  FIELDBOOK_AI_ORIGIN:'http://127.0.0.1:1',FIELDBOOK_AI_REVIEW:'approved',FIELDBOOK_LOCAL_MODEL:'',
-  MISTRAL_API_KEY:'invalid-test-only',FIELDBOOK_PILOT_TOKEN:'test'.repeat(10),
-  FIELDBOOK_AI_LEDGER:resolve('dist/managed-test.sqlite')}});
+  PORT:'0',MATCHMAPPE_HOST:'127.0.0.1',MATCHMAPPE_DB:'',MATCHMAPPE_SCHEDULE:'0',
+  MATCHMAPPE_AI_ORIGIN:'http://127.0.0.1:1',MATCHMAPPE_AI_REVIEW:'approved',MATCHMAPPE_LOCAL_MODEL:'',
+  MISTRAL_API_KEY:'invalid-test-only',MATCHMAPPE_PILOT_TOKEN:'test'.repeat(10),
+  MATCHMAPPE_AI_LEDGER:resolve('dist/managed-test.sqlite')}});
 try {
   const base=String((await once(server.stdout,'data'))[0]).trim().split(' ').pop();
   for(const engine of [chromium,webkit]){

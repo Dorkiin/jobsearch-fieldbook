@@ -25,7 +25,7 @@ const values = {first_name:'Robin',last_name:'Example',email:'robin@example.inva
 export async function verifyBoards(page,browser,boards,db,submit) {
   const button = name=>page.getByRole('button',{name,exact:true});
   const modal = page.locator('dialog[open]');
-  const state = ()=>page.evaluate(()=>JSON.parse(localStorage.getItem('jobsearch-fieldbook.v1.personal')));
+  const state = ()=>page.evaluate(()=>JSON.parse(localStorage.getItem('matchmappe.v1.personal')));
   await button('Continue').click();
   await page.locator('nav [data-view=profile]').click();
   const generator = await browser.newPage();

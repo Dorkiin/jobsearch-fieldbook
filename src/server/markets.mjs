@@ -1,3 +1,4 @@
+import './settings.mjs';
 import { feeds } from '../domain/feeds.mjs';
 
 // Country-scoped feeds use their own keys so Berlin vacancies retain their history.
@@ -126,14 +127,14 @@ export const germanBoards = [
   ...market('SmartRecruiters', smart),
 ];
 
-export const indexPilot = process.env.FIELDBOOK_DE_INDEX === '1';
-// A supervised Render worker publishes Germany by default. Local runs require explicit opt-in.
-const publish = process.env.FIELDBOOK_DE_PUBLISH ?? (process.env.RENDER_EXTERNAL_HOSTNAME === 'fieldbook-ingestion-staging-9iai.onrender.com' ? '1' : '0');
-const pilotBoards = process.env.FIELDBOOK_DE_SUMMARIES === '1'
+export const indexPilot = process.env.MATCHMAPPE_DE_INDEX === '1';
+// Publication is opt-in on each scheduled worker, independent of its hostname.
+const publish = process.env.MATCHMAPPE_DE_PUBLISH;
+const pilotBoards = process.env.MATCHMAPPE_DE_SUMMARIES === '1'
   ? germanBoards : germanBoards.filter(feed => feed.ats !== 'SmartRecruiters');
-export const expanded = !indexPilot && publish === '1' && process.env.FIELDBOOK_SCHEDULE === '1';
+export const expanded = !indexPilot && publish === '1' && process.env.MATCHMAPPE_SCHEDULE === '1';
 export const registry = indexPilot ? pilotBoards : expanded ? [...feeds, ...germanBoards] : feeds;
-if (indexPilot && !process.env.FIELDBOOK_DB?.endsWith('.de-index.sqlite')) {
+if (indexPilot && !process.env.MATCHMAPPE_DB?.endsWith('.de-index.sqlite')) {
   throw Error('Germany pilot requires a separate .de-index.sqlite database');
 }
 

@@ -36,7 +36,7 @@ export async function acquire(db, group) {
   queuesByHost.set(group, promise);
   await previous;
   try {
-    const interval = Number(process.env['FIELDBOOK_INTERVAL_' + group.replaceAll('.', '_').toUpperCase()] ?? 1000);
+    const interval = Number(process.env['MATCHMAPPE_INTERVAL_' + group.replaceAll('.', '_').toUpperCase()] ?? 1000);
     if (!Number.isSafeInteger(interval) || interval < 1 || interval > 60000) throw Error('Invalid host interval');
     let delay = deadline(db, group) - Date.now();
     while (delay > 0) {

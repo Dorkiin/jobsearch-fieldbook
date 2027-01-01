@@ -32,7 +32,9 @@ export async function reportImport(outcome, format, elapsed) {
   const duration = outcome === 'attempt' ? 0 : elapsed < 1000 ? 1 : elapsed < 10000 ? 2 : 3;
   const body = Uint8Array.of(0, dimensions[1].indexOf(outcome), dimensions[2].indexOf(format), browser, device, duration);
   if (!decodeCounts(body)) return;
-  await fetch('https://fieldbook-ingestion-staging-9iai.onrender.com/api/import-counts', {
+  const api = document.querySelector('meta[name="api-origin"]')?.getAttribute('content');
+  if (!api) return;
+  await fetch(api + '/api/import-counts', {
     method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream' },
     credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
     signal: AbortSignal.timeout?.(5000),

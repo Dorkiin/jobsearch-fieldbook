@@ -1,6 +1,6 @@
 # Scheduled ingestion
 
-Use Node 22.13+ on one host. Run `npm ci` and `npm run verify`. Set `FIELDBOOK_DB` to the same persistent local path for the worker and server, outside the web root. The default is `fieldbook.sqlite` in the working directory. Node 22 prints an experimental SQLite warning.
+Use Node 22.13+ on one host. Run `npm ci` and `npm run verify`. Set `MATCHMAPPE_DB` to the same persistent local path for the worker and server, outside the web root. The default is `matchmappe.sqlite` in the working directory. Node 22 prints an experimental SQLite warning.
 
 | Command | Purpose |
 | --- | --- |
@@ -21,7 +21,7 @@ Start the worker before the server. With no configured database and no default f
 
 ## Publication rules
 
-- The registry in `src/domain/feeds.mjs` defines the allowed boards. Each API host runs one request at a time with at least 1,000 ms between starts. Personio tenant hosts share one queue. Set the interval in milliseconds per documented limit, for example `FIELDBOOK_INTERVAL_API_SMARTRECRUITERS_COM=2000`. The source spacing and request budget also apply.
+- The registry in `src/domain/feeds.mjs` defines the allowed boards. Each API host runs one request at a time with at least 1,000 ms between starts. Personio tenant hosts share one queue. Set the interval in milliseconds per documented limit, for example `MATCHMAPPE_INTERVAL_API_SMARTRECRUITERS_COM=2000`. The source spacing and request budget also apply.
 - HTTP 429 and 503 defer the whole group. Long waits release the worker. Other transient errors back off per source. Review `reviewRequired` in metrics after a denial or challenge. Verify permission and the official endpoint before resuming. Stop the scheduler, run `npm run ingest -- resume SOURCE` against the same database, then restart it. Forced refreshes respect review holds and cooldowns.
 - Each source has a request budget including retries, request spacing and freshness limit in `sources`. Defaults are pilot policies, not vendor quotas. Failed transport and transient HTTP errors get up to three attempts per partition. Longer Retry-After windows persist across restarts. Invalid payloads fail the run and become due again after five minutes.
 - ETags allow unchanged partitions to reuse verified payloads. The next request after a 304 is unconditional, as are requests after a day. Every scan reconciles membership. Board size, changed fraction and request cost set the next interval up to one hour.

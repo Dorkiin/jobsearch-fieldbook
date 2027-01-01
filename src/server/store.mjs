@@ -1,3 +1,4 @@
+import './settings.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -6,7 +7,7 @@ import { feeds, entryPoint } from '../domain/feeds.mjs';
 export const hash = data => createHash('sha256').update(data).digest('hex');
 export const minute = 60000;
 
-export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite', selected = feeds) {
+export function openStore(path = process.env.MATCHMAPPE_DB || 'matchmappe.sqlite', selected = feeds) {
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA busy_timeout=5000;
     PRAGMA journal_mode=WAL;
