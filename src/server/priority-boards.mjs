@@ -103,6 +103,12 @@ export const ashby = [
 // Office labels checked against the German sites on these boards only.
 export const branchOffices = new Map([
   ['Mmaah', new Set(['Hamburg 1'])],
+  // The regional field teams work in individual shops. The title names the service area.
+  ['tmsgmbh', new Set([
+    'Baden-Württemberg','NRW','Hessen','Bayern','Saarland','Brandenburg','Bremen','Sachsen',
+    'Thueringen','Hamburg','Niedersachsen','Sachsen-Anhalt','Mecklenburg-Vorpommern',
+    'Rheinland-Pfalz','Berlin','Schleswig-Holstein',
+  ].map(state=>state+' (Außendienst)'))],
   ['alexander-thamm-gmbh', new Set([
     'Hybrid (München)',
     'Hybrid (Frankfurt)',

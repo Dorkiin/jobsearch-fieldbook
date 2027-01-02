@@ -264,6 +264,12 @@ export async function collect(source, load, parseXml, observed) {
   else if (source.ats === 'SuccessFactors') rows = await boutiques(base,load);
   else rows = parseXml(await load(base)).map(({ id, name, offices, createdAt, schedule, employmentType, sections }) => {
     const sites = source.focused ? offices.filter(place => germanLocation(place,true) || source.officesDE?.has(place)) : offices.slice();
+    // Field teams publish the state in the XML office and the assigned store area in the title.
+    if (source.board === 'tmsgmbh' && sites.length && sites.every(site => source.officesDE?.has(site))) {
+      const area = name?.split(/\b(?:großraum|region)\s+/iu).at(1)
+        ?? name?.match(/(?:filialleiter|abteilungsleiter|department manager|handel fashion)\s*(?:\([mwdxf/ ]+\))?\s+([\p{L} .-]+)$/iu)?.[1];
+      if (area?.trim()) sites.unshift(area.trim());
+    }
     const namedCity = name?.match(/\b(Berlin|München|Stuttgart|Frankfurt am Main|Düsseldorf|Köln|Hamburg|Leipzig)(?:[- ][\p{L}]+)?$/u)?.[1];
     if (source.focused && namedCity && !sites.length && offices.length && offices.every(place=>place==='Remote')) sites.push(namedCity);
     const description = sections.map(section => plainText(section.value)).filter(Boolean).join('\n\n');
