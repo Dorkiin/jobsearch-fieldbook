@@ -207,6 +207,14 @@ test('Regional detail discovery keeps real work and excludes speculative ads', (
   ]) assert.equal(inventoryFamily({role,company:'Example'}), family, role);
 });
 
+test('Detail recovery expands only the queue for existing store, care and trades summaries', () => {
+  for (const role of ['Shopmitarbeiter', 'Sterilisationsassistent', 'Facharbeiter', 'Hauswirtschaft']) {
+    assert.equal(inventoryFamily({role}), null);
+    assert.equal(inventoryFamily({role}, true), 'backlog');
+  }
+  assert.equal(inventoryFamily({role:'Schülerpraktikum Shopmitarbeiter'}, true), null);
+});
+
 test('A German branch label cannot admit a foreign or unlocated listing on the same board', async t=>{
   const service=regionalBoards.find(source=>source.board==='drk-kreisverband-guestrow-e-v');
   const db=database(t,service);
