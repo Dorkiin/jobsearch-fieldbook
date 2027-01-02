@@ -1,4 +1,5 @@
 import { descriptionScope } from './description-scope.mjs';
+import { inventoryFamily } from './inventory-scope.mjs';
 import { collect, normalize, germanLocation, entryPoint } from '../domain/feeds.mjs';
 import { plainText } from '../domain/listings.mjs';
 
@@ -147,7 +148,9 @@ async function ashby(source, load, observed) {
 
 async function focusedBoard(source, load, parseXml, observed) {
   const records = source.ats === 'Ashby' ? await ashby(source, load, observed) : await collect(source, load, parseXml, observed);
-  return records.filter(({ job }) => job && descriptionScope(job) &&
+  // Preserve the original four-family extraction when replaying archived boards.
+  const family = source.legacyScope ? descriptionScope : inventoryFamily;
+  return records.filter(({ job }) => job && family(job) &&
     !/\b(?:talent (?:community|network)|speculative application|future opportunities|talentpool|express interest)\b/i.test(job.role))
     .map(record => {
       if (!usableText(record.job.posting)) {

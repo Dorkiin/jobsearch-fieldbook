@@ -1,6 +1,7 @@
 import { plainText } from '../domain/listings.mjs';
 import { entryPoint } from '../domain/feeds.mjs';
-import { descriptionScope, descriptionPilot } from './description-scope.mjs';
+import { inventoryFamily } from './inventory-scope.mjs';
+import { descriptionPilot } from './description-scope.mjs';
 import { usableText } from './germany.mjs';
 import { loader, version } from './ingestion.mjs';
 import { deadline, groupFor } from './limits.mjs';
@@ -37,9 +38,9 @@ export async function backfill(db, selected, limit = 30, request = fetch) {
     WHERE v.closed IS NULL AND s.adapter='SmartRecruiters' AND s.key LIKE 'de-%'
     AND s.error IS NULL AND s.success+s.freshness>? AND coalesce(d.retry,0)<=?
     AND NOT EXISTS(SELECT 1 FROM review WHERE source=s.key)
-    AND json_extract(v.data,'$.job.summaryOnly')=1 ORDER BY v.id`).all(now,now)
+    AND json_extract(v.data,'$.job.summaryOnly')=1 ORDER BY d.retry IS NOT NULL, v.id`).all(now,now)
     .filter(row=>boards.has(row.source) && deadline(db,row.source)<=now)
-    .map(row=>({...row,job:JSON.parse(row.job)})).filter(row=>descriptionScope(row.job));
+    .map(row=>({...row,job:JSON.parse(row.job)})).filter(row=>inventoryFamily(row.job));
   const first = new Set(descriptionPilot(candidates.map(x=>x.job)).map(x=>x.job.url));
   candidates.sort((a,b)=>Number(first.has(b.job.url))-Number(first.has(a.job.url)));
   let saved = 0, attempted = 0, incomplete = 0, failed = 0;
