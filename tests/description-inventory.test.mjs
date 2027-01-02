@@ -227,3 +227,11 @@ test('Multi-country providers keep German branches separate from overseas sites 
   assert.equal(run.status,'complete');
   assert.deepEqual(snapshots(db)[0].jobs.map(j=>j.location).sort(),['Buchbach','Erfurt']);
 });
+
+test('Multi-national office aliases reject foreign branches across all regional employers', () => {
+  for (const board of regionalBoards) {
+    for (const office of board.officesDE ?? []) {
+      assert.doesNotMatch(office, /^(?:remote|hybrid)$|, (?:USA|UK|Canada|Spain)$|^(?:AT|CH|NL|US|JP|NA|CZ|PL|FR|ES|TW)(?: - | \| |-)/i, board.board+' '+office);
+    }
+  }
+});
