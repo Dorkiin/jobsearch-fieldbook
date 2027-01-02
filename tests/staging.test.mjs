@@ -68,3 +68,21 @@ test('a complete change of eligibility differs from an empty authoritative board
   assert.ok(db.prepare('SELECT closed FROM vacancies').get().closed);
   assert.deepEqual(db.prepare('SELECT state FROM history ORDER BY run').all().map(row => row.state), ['active', 'active', 'closed']);
 });
+
+test('provider peaks use recorded response minutes, isolating throttles, denials and detail calls',t=>{
+  const db=openStore(':memory:',[feeds[0]]);
+  t.after(()=>db.close());
+  const now=Math.floor(Date.now()/60000)*60000;
+  for(const [id,status] of [[1,'complete'],[2,'detail']])
+    db.prepare('INSERT INTO runs(id,source,status) VALUES(?,?,?)').run(id,feeds[0].key,status);
+  const add=db.prepare("INSERT INTO raw(run,url,attempt,fetched,status,error) VALUES(1,'list',?,?,?,?)");
+  add.run(1,now-25*3600000,200,null);
+  add.run(2,now-60000,429,'HTTP 429');
+  add.run(3,now,403,'Review required: Access denied');
+  db.prepare("INSERT INTO raw(run,url,attempt,fetched,status) VALUES(2,'job',1,?,200)").run(now);
+  const result=metrics(db);
+  assert.deepEqual({...result.traffic[0]}, {provider:feeds[0].ats,requests:3,details:1,denied:1,
+    throttles:1,peakPerMinute:2,peakMinuteUtc:now});
+  assert.ok(result.databaseBytes>result.reusableBytes);
+  assert.equal(result.walBytes,null);
+});
