@@ -40,6 +40,42 @@ export const regionalSmart = [
 ];
 
 export const regionalPersonio = [
+  ['acm-aerospace', 'ACM Aerospace'],
+  ['adragos-leipzig', 'Adragos Leipzig'],
+  ['agt-bus-eventlogistik-gmbh', 'AGT Bus & Eventlogistik'],
+  ['ahorn-camp', 'Ahorn Camp'],
+  ['anhalt', 'Anhalt Logistics'],
+  ['apraxon', 'APraxon'],
+  ['areus-gmbh', 'AREUS'],
+  ['arndt-automobile-gmbh-1', 'Arndt Automobile'],
+  ['autohaus-kuhn-witte-gmbh-co-kg', 'Autohaus Kuhn+Witte'],
+  ['autohaus-nix-gmbh', 'Autohaus NIX'],
+  ['autohaus-royal', 'Autohaus Royal'],
+  ['cargobeamer', 'CargoBeamer'],
+  ['carvia-gmbh', 'CarVia'],
+  ['contex-packing-gmbh', 'Contex Packing'],
+  ['delta-sport-handelskontor-gmbh', 'Delta-Sport'],
+  ['dfautomotive', 'DF Automotive'],
+  ['fahrrad-xxl-de', 'Fahrrad XXL'],
+  ['fscom', 'fscom'],
+  ['fxxl-huerter-gmbh', 'Fahrrad XXL Hürter'],
+  ['genuport-trade-gmbh', 'Genuport'],
+  ['glorious', 'Glorious'],
+  ['gro', 'GRO'],
+  ['hedtke', 'Hedtke'],
+  ['holy', 'HOLY'],
+  ['hoppe-marine-gmbh', 'Hoppe Marine'],
+  ['ihre-radiologen-mvz-gmbh', 'Ihre Radiologen MVZ'],
+  ['isg-express-logistik-gmbh', 'ISG Express Logistik'],
+  ['kabs-service-logistik-gmbh', 'Kabs Service & Logistik'],
+  ['marktkauf-hesse', 'Marktkauf Hesse'],
+  ['megazoo', 'MEGAZOO'],
+  ['notebooksbilliger', 'notebooksbilliger.de'],
+  ['pflegix', 'Pflegix'],
+  ['planet-biogastechnik-gmbh', 'PlanET Biogastechnik'],
+  ['rothermel', 'Rothermel'],
+  ['terra-infrastructure', 'terra infrastructure'],
+  ['waldemar-link-gmbh-co-kg', 'Waldemar Link'],
   ['ads', 'ADS Steuerberatung'],
   ['afc-gruppe', 'AFC Gruppe'],
   ['alphatrans', 'Alphatrans'],
@@ -201,6 +237,97 @@ export const regionalAshby = [
 
 // Nonstandard office labels are scoped to this employer. Never admit generic Remote.
 export const regionalOffices = new Map([
+  ['ahorn-camp', new Set([
+    'Speyer (Service Center)', 'Speyer', 'Dietzenbach',
+  ])],
+  ['anhalt', new Set([
+    'Rehm-Flehde-Bargen',
+  ])],
+  ['apraxon', new Set([
+    'Achern', 'Unna', 'Hünfeld', 'Forchheim', 'Donauwörth', 'Kipfenberg', 'Außendienst Bayern', 'Eichstätt',
+    'Hessen', 'Quedlinburg', 'Sonneberg', 'Mühlhausen', 'Fernwald', 'Buseck', 'Saalfeld', 'Treffurt', 'Eisenach',
+    'Eisfeld', 'Ohrdruf', 'Waltershausen', 'Kölleda', 'Haslach', 'Gengenbach', 'Tübingen', 'Lippstadt',
+    'Paderborn', 'Steinfurt', 'Coesfeld', 'Dülmen', 'Flensburg', 'Eckernförde', 'Pinneberg', 'Lahr', 'Offenburg',
+  ])],
+  ['arndt-automobile-gmbh-1', new Set([
+    'Koblenz (KOB)', 'Viersen (VIE)', 'Menden', 'Schwab - Tolles Dormagen (ST)', 'Weiterstadt (WEI)',
+    'Procar Münster (PCM)', 'Procar Wuppertal (PCW)', 'Tiemann Bremen (BRE)', 'Procar Köln (PCK)',
+  ])],
+  ['autohaus-kuhn-witte-gmbh-co-kg', new Set([
+    'Jesteburg', 'Fleestedt', 'Buchholz', 'Wedel',
+  ])],
+  ['autohaus-nix-gmbh', new Set([
+    'Toyota Fulda', 'Toyota Offenbach', 'Toyota Wächtersbach', 'Toyota Eschborn', 'Toyota Darmstadt',
+    'Lexus Frankfurt', 'VW Wächtersbach', 'Toyota Frankfurt', 'Lexus Darmstadt',
+  ])],
+  ['autohaus-royal', new Set([
+    'Ludwigsfelde bei Berlin', 'Schönefeld',
+  ])],
+  ['cargobeamer', new Set([
+    'Kaldenkirchen',
+  ])],
+  ['contex-packing-gmbh', new Set([
+    'Vollhöfner Weiden',
+  ])],
+  ['delta-sport-handelskontor-gmbh', new Set([
+    'Lager Nahe', 'Werkstatt Kayhude',
+  ])],
+  ['dfautomotive', new Set([
+    'Flensburg',
+  ])],
+  ['fahrrad-xxl-de', new Set([
+    'Rodgau', 'Pforzheim',
+  ])],
+  ['fscom', new Set([
+    'Karlsfeld',
+  ])],
+  ['genuport-trade-gmbh', new Set([
+    'Norderstedt',
+  ])],
+  ['glorious', new Set([
+    'Filiale Koblenz',
+  ])],
+  ['gro', new Set([
+    'Stationäre Reha, Bruckmühl', 'Mobile Reha, Bruckmühl',
+  ])],
+  ['hedtke', new Set([
+    'Weiterstadt (HKG)', 'Weiterstadt (HAG)',
+  ])],
+  ['hoppe-marine-gmbh', new Set([
+    'Lage',
+  ])],
+  ['ihre-radiologen-mvz-gmbh', new Set([
+    'Nauen an der Havelland Klinik', 'Rathenow an der Havelland Klinik',
+  ])],
+  ['isg-express-logistik-gmbh', new Set([
+    'Göppingen', 'Uhingen',
+  ])],
+  ['kabs-service-logistik-gmbh', new Set([
+    'Seevetal - Hittfeld', 'Kabs PolsterWelt Schwerin GmbH', 'Kabs PolsterWelt Lübeck GmbH',
+    'Kabs PolsterWelt Harburg GmbH', 'Kabs PolsterWelt Wandsbek GmbH', 'Kabs PolsterWelt Essen GmbH',
+    'Kabs PolsterWelt Kiel GmbH', 'Kabs PolsterWelt Halstenbek GmbH', 'Kabs PolsterWelt Cloppenburg GmbH',
+  ])],
+  ['marktkauf-hesse', new Set([
+    'Marktkauf Marsberg', 'Marktkauf Büren',
+  ])],
+  ['megazoo', new Set([
+    'Koblenz',
+  ])],
+  ['notebooksbilliger', new Set([
+    'Sarstedt', 'Laatzen',
+  ])],
+  ['planet-biogastechnik-gmbh', new Set([
+    'PlanETarium Gescher', 'PSS Service Hochmoor',
+  ])],
+  ['rothermel', new Set([
+    'Östringen Spedition', 'Raum Mönchengladbach',
+  ])],
+  ['terra-infrastructure', new Set([
+    'Hückelhoven', 'Karlsfeld', 'Alsfeld', 'Hermsdorf', 'Achim',
+  ])],
+  ['waldemar-link-gmbh-co-kg', new Set([
+    'Norderstedt bei Hamburg',
+  ])],
   ['ads', new Set([
     'Hallbergmoos', 'Ilmenau', 'Bingen', 'Offenburg', 'Simmern',
   ])],

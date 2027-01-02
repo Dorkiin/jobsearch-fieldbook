@@ -11,9 +11,12 @@ const sectors = [
   ['services', /sicherheitskraft|sicherheitsmitarbeiter|sicherheitsfachkraft|sicherheitsdienst|security officer|objektschutz|schutz und sicherheit|wachschutz|reinigungskraft|gebäudereinigung|hausmeister|housekeeping|hotellerie|hotelfach|frühstück|fruehstueck|zimmerreiniger|hoteldirektor|hotelmitarbeiter|empfangsmitarbeiter|servicekraft(?! au[sß]+endienst)|kantine|koch\b|küchen|gastronomie|empfangsdienst/iu],
 ];
 
-export function inventoryFamily(job) {
+export function inventoryFamily(job, includeBacklog = false) {
   const role = job.role?.normalize('NFKC').trim();
   if (!role || /initiativbewerbung|talent ?pool|talent (?:community|network)|speculative application|future opportunities|express interest|schülerpraktikum|school internship|duale[snr]? studium|bachelorarbeit|masterarbeit|abschlussarbeit|doktorand|wissenschaftliche\w* mitarbeiter|profess(?:or|ur)\b|postdoc|\bph\.?d\b/iu.test(role)) return null;
   if (/\b(?:reinigung|fenster|fahrzeug|grünflächen|landschafts|gebäude)pflege|produktdatenpflege/iu.test(role)) return 'services';
-  return descriptionScope(job) ?? sectors.find(([, pattern]) => pattern.test(role))?.[0] ?? null;
+  return descriptionScope(job) ?? sectors.find(([, pattern]) => pattern.test(role))?.[0] ?? (includeBacklog && additional.test(role) ? 'backlog' : null);
 }
+
+// Broaden detail requests only. Existing board membership stays replayable.
+const additional = /sozialpädagog|ergotherap|kinderpfleg|rehabilitation|sozialdienst|heilpädagog|altenhilfe|sozialassisten|fracht|kommission|speditions|warenwirtschaft|hafenlogistik|zollabwicklung|tourenplan|materialwirtschaft|warenfluss|logistic(?:s|ian)|instandsetz|handwerk|baustelle|fahrzeuglackier|karosserie|heizungs|wartung|schaltanlagen|anlagenbau|dachdeck|elektro|steuerfach|steuerberat|wirtschaftsprüf|abrechnung|backoffice|auftragsbearbeit|rechtsanwaltsfach|kaufleute|immobilienkauf|kaufmann|kauffrau|sekretär|sekretariat|teamassist|bürokraft|innendienst|office clerk|filialmitarbeiter|kassenmitarbeiter|verräum|store assistant|shop assistant|buchhand|fachhandel|fachberater|verkaufsmitarbeiter|kasse|sales associate|kassier|frühstück|rezeption|gäste(?:dienst|betreu|service)|food service|servicemitarbeiter|küchenhilfe|küche|zimmerreinigung|gastronom|restaurant|koch\b|köchin|barista|kellner|night audit|front office/iu;

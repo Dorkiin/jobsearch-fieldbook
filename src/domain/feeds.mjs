@@ -137,6 +137,8 @@ export function normalize(source, rows, observed) {
 async function greenhouse(base, load) {
   const data = JSON.parse(await load(base));
   if (!Array.isArray(data.jobs) || data.meta?.total !== data.jobs.length) throw Error('Incomplete Greenhouse board');
+  if (data.jobs.some(job => !validId(job.id) || !job.location?.name?.trim()) ||
+    new Set(data.jobs.map(job => String(job.id))).size !== data.jobs.length) throw Error('Missing or repeated Greenhouse position');
   return data.jobs.map(job => ({
     id: job.id, req: job.requisition_id, location: job.location?.name, partition: base,
     title: job.title, url: job.absolute_url, language: job.language, description: plainText(job.content),
@@ -280,6 +282,7 @@ export async function collect(source, load, parseXml, observed) {
       requirements: sections.filter(section => /profile|qualifications|requirements|\bprofil\b|mitbring|bringst du mit|wiedererkennst|voraussetzungen|anforderungen/i.test(section.name)).map(section => plainText(section.value)).join('\n'),
     };
   });
+  if (source.ats === 'Personio' && rows.some(r => !r.title?.trim())) throw Error('Missing Personio title');
   if (rows.some(r => !validId(r.id))) throw Error('Missing posting ID');
   if (new Set(rows.map(r => String(r.id))).size !== rows.length) throw Error('Repeated posting in board');
   if (source.ats==='Greenhouse' && source.segment) for (const row of rows) {

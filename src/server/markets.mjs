@@ -157,6 +157,9 @@ if (indexPilot && !process.env.FIELDBOOK_DB?.endsWith('.de-index.sqlite')) {
 
 // SmartRecruiters lists the same posting with and without a title suffix.
 export function postingKey(job) {
+  // Personio language editions share a requisition. Keep the original application URL on the job.
+  if (/^https:\/\/[^/]+\.jobs\.personio\.(?:de|com)\/job\/\d+\/?(?:[?#]|$)/i.test(job.url))
+    return job.url.split(/[?#]/)[0].replace(/\/$/, '');
   return job.url.replace(/^(https:\/\/jobs\.smartrecruiters\.com\/[^/]+\/\d+)(?:-.*|[?#].*)$/, '$1');
 }
 

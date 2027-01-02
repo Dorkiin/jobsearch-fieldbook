@@ -35,9 +35,12 @@ export function openStore(path = process.env.FIELDBOOK_DB || 'fieldbook.sqlite',
     CREATE TABLE IF NOT EXISTS history(
       run INTEGER, id TEXT, state TEXT, data TEXT, PRIMARY KEY(run,id));`);
   for (const feed of selected) db.prepare(`INSERT INTO sources(key,employer,adapter,endpoint,budget,spacing,freshness)
-    VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET endpoint=excluded.endpoint
-    WHERE sources.endpoint<>excluded.endpoint`)
-    .run(feed.key, feed.company, feed.ats, entryPoint(feed), 'budget' in feed ? feed.budget : (feed.ats === 'SmartRecruiters' ? 160 : feed.ats === 'SuccessFactors' ? 32 : 3), 300, 60 * minute);
+    VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET due=CASE WHEN sources.freshness=3600000 AND sources.success IS NOT NULL
+      AND sources.running IS NULL AND sources.error IS NULL AND sources.endpoint=excluded.endpoint
+      THEN max(sources.due, ?) ELSE sources.due END, endpoint=excluded.endpoint,
+      freshness=excluded.freshness
+    WHERE sources.endpoint<>excluded.endpoint OR sources.freshness<>excluded.freshness`)
+    .run(feed.key, feed.company, feed.ats, entryPoint(feed), 'budget' in feed ? feed.budget : (feed.ats === 'SmartRecruiters' ? 160 : feed.ats === 'SuccessFactors' ? 32 : 3), 300, 13 * 60 * minute, nextRefresh(feed.key,Date.now()));
   return db;
 }
 
@@ -70,12 +73,13 @@ export function stage(db, run, url, attempt, status, bytes, etag, error, previou
   db.prepare('UPDATE runs SET requests=requests+1,bytes=bytes+? WHERE id=?').run(bytes?.length ?? 0, run);
 }
 
-export function cadence(source, count, changed, requests) {
-  const activity = Math.min(1, changed / Math.max(1, count) * 5 + count / 500);
-  const cost = Math.min(1, requests / source.budget);
-  const interval = minute * (55 - 40 * activity + 15 * cost);
-  const minimum = source.key?.startsWith('de-') ? 40 * minute : 0;
-  return Math.round(Math.min(source.freshness, Math.max(minimum, interval)));
+// Berlin's 07:00 observation uses verified runs completed from 04:00 through
+// 06:59 local. 03:00–03:59 UTC is inside this window in both CET and CEST.
+// Spread employers deterministically across the hour, retain the slot on restart.
+export function nextRefresh(key, now) {
+  const halfDay = 720 * minute;
+  const offset = (180 + parseInt(hash(key).slice(0,8),16) % 60) * minute;
+  return now + halfDay - ((now - offset + halfDay) % halfDay);
 }
 
 export function publish(db, source, run, records) {
@@ -99,12 +103,12 @@ export function publish(db, source, run, records) {
   }
   for (const id of old.keys()) {
     db.prepare('UPDATE vacancies SET closed=? WHERE id=?').run(now, id);
+    db.prepare('DELETE FROM descriptions WHERE id=?').run(id);
     log.run(run, id, 'closed', null);
   }
   changed += old.size;
   const jobs = records.filter(r => r.job);
-  const { requests } = db.prepare('SELECT requests FROM runs WHERE id=?').get(run);
-  const due = now + cadence(source, records.length, changed, requests);
+  const due = nextRefresh(source.key, now);
   db.prepare(`UPDATE runs SET status='complete',finished=?,vacancies=?,relevant=?,confirmed=?,changes=?,recovery=? WHERE id=?`)
     .run(now, records.length, jobs.length, jobs.filter(r => r.job.languageEvidence === 'confirmed').length,
       changed, source.failedSince ? now - source.failedSince : null, run);
@@ -121,7 +125,7 @@ export function snapshots(db, includeGermany = true) {
     LEFT JOIN descriptions d ON d.id=v.id AND d.fingerprint=v.fingerprint
     WHERE ? OR s.key NOT LIKE 'de-%' ORDER BY s.key,v.id`).iterate(Number(includeGermany))) {
     if (!entries.has(row.key)) entries.set(row.key, {
-      key: row.key, checkedAt: iso(row.success), attemptedAt: iso(row.attempt), error: row.error,
+      key: row.key, checkedAt: iso(row.success), expiresAt: iso(row.success && row.success + row.freshness), attemptedAt: iso(row.attempt), error: row.error,
       stale: !!row.error || !row.success || Date.now() - row.success >= row.freshness, jobs: [],
     });
     if (row.job) {

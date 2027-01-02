@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { inventoryFamily } from '../src/server/inventory-scope.mjs';
 import { combineMarkets, germanBoards, priorityBoards, regionalBoards } from '../src/server/markets.mjs';
 import { backfill, detailPatch } from '../src/server/descriptions.mjs';
+import { metrics } from '../src/server/scheduler.mjs';
 import { openStore, snapshots } from '../src/server/store.mjs';
 import { refresh, replay } from '../src/server/ingestion.mjs';
 import { candidatePool } from '../src/web/comparison.mjs';
@@ -234,4 +235,29 @@ test('Multi-national office aliases reject foreign branches across all regional 
       assert.doesNotMatch(office, /^(?:remote|hybrid)$|, (?:USA|UK|Canada|Spain)$|^(?:AT|CH|NL|US|JP|NA|CZ|PL|FR|ES|TW)(?: - | \| |-)/i, board.board+' '+office);
     }
   }
+});
+
+test('SmartRecruiters remembers validated, short and terminal results until a new revision',async t=>{
+  const db=database(t,feed);
+  for(const [index,response] of [Response.json(detail),Response.json({...detail,jobAd:{}}),new Response(null,{status:404})].entries()){
+    const current={...entry,releasedDate:index===0 ? date : new Date(Date.parse(date)+index*86400000).toISOString()};
+    await load(db,feed,page(current));
+    const result=await details(db,index===1 ? Response.json({...detail,...current,jobAd:{}}) : response);
+    assert.equal(result.attempted,1);
+    assert.equal(result.incomplete,Number(index===1));
+    db.exec('UPDATE descriptions SET retry=1');
+    await load(db,feed,page(current));
+    assert.equal((await details(db,response)).attempted,0);
+  }
+  const row=metrics(db).sources[0];
+  assert.deepEqual([row.detailsAttempted,row.detailsSaved,row.detailsIncomplete,row.detailsFailed,row.detailsUnfinished],[3,1,1,1,0]);
+  await load(db,feed,{content:[],totalFound:0});
+  assert.equal(db.prepare('SELECT count(*) n FROM descriptions').get().n,0);
+});
+
+test('Personio language variants share an identity without collapsing distinct requisitions or employers',()=>{
+  const base='https://shop.jobs.personio.de/job/42';
+  const jobs=[base+'?language=de',base+'?language=en',base+'0',base.replace('shop.','other.')].map(url=>({url}));
+  const [board]=combineMarkets([{key:feed.key,jobs}],new Map([[feed.key,feed]]));
+  assert.deepEqual(board.jobs.map(j=>j.url),[jobs[0].url,jobs[2].url,jobs[3].url]);
 });

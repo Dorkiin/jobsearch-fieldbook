@@ -125,9 +125,10 @@ async function ashby(source, load, observed) {
   const ids = new Set();
   const rows = [];
   for (const job of jobs) {
-    if (!job.id || ids.has(job.id) || typeof job.isListed !== 'boolean') throw Error('Invalid Ashby listing');
+    if (typeof job.id !== 'string' || !job.id.trim() || ids.has(job.id) || typeof job.isListed !== 'boolean') throw Error('Invalid Ashby listing');
     ids.add(job.id);
     if (!job.isListed) continue;
+    if (!job.title?.trim() || !job.location?.trim()) throw Error('Missing Ashby role or location');
     const offices = [job, ...(job.secondaryLocations ?? [])].map(site =>
       source.officesDE?.has(site.location) && !site.address?.postalAddress?.addressCountry
         ? site.location : germanSite(site)).filter(Boolean);
