@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { combineMarkets, germanBoards, priorityBoards } from '../src/server/markets.mjs';
+import { inventoryFamily } from '../src/server/inventory-scope.mjs';
+import { combineMarkets, germanBoards, priorityBoards, regionalBoards } from '../src/server/markets.mjs';
 import { backfill, detailPatch } from '../src/server/descriptions.mjs';
 import { openStore, snapshots } from '../src/server/store.mjs';
 import { refresh, replay } from '../src/server/ingestion.mjs';
@@ -38,8 +39,8 @@ async function details(db, response) {
 }
 const page = (item=entry)=>({content:[item],totalFound:1});
 
-test('96 audited boards have non-overlapping keys and share their provider budgets',()=>{
-  const keys = [...germanBoards,...priorityBoards].map(x=>x.key);
+test('Germany boards have non-overlapping keys and share their provider budgets',()=>{
+  const keys = [...germanBoards,...priorityBoards,...regionalBoards].map(x=>x.key);
   assert.equal(new Set(keys).size,keys.length);
   assert.equal(priorityBoards.length,96);
   assert.equal(groupFor(entryPoint(personio)), 'jobs.personio.de');
@@ -185,9 +186,33 @@ test('Personio store assignments use the advertised city without expanding a fie
   const response=await load(db,service,'<workzag-jobs>'+items.join('')+'</workzag-jobs>');
   assert.equal(response.status,'complete');
   const ads=snapshots(db)[0].jobs;
-  assert.equal(ads.length,2);
+  assert.equal(ads.length,3);
+  assert.ok(ads.some(j=>j.location.includes('Duisburg') && j.role.includes('Lager')));
+  assert.ok(!ads.some(j=>j.location.includes('Wien')));
   assert.ok(ads.some(j=>j.location.includes('Kassel / Korbach und Umgebung')));
   assert.ok(ads.some(j=>j.location.includes('Dortmund')));
   assert.equal(candidatePool(ads,{...preferences,location:'Dortmund'}, {}, {}).length,1);
   assert.equal(candidatePool(ads,{...preferences,location:'Hamburg'}, {}, {}).length,0);
+});
+
+test('Regional detail discovery keeps real work and excludes speculative ads', () => {
+  for (const [role, family] of [
+    ['Pflegefachkraft (w/m/d)', 'health'], ['Zahnmedizinische Fachangestellte', 'health'],
+    ['Lagerarbeiter im Versand', 'logistics'], ['Disponent im Nahverkehr', 'logistics'],
+    ['Mechatroniker Werkstatt', 'technical'], ['Sachbearbeitung Einkauf', 'office'],
+    ['Verkäufer in Teilzeit', 'store'], ['Housekeeping', 'hotel'], ['Koch', 'food'],
+    ['Initiativbewerbung Pflege', null], ['Professor für Elektrotechnik', null],
+    ['Masterarbeit Software Engineering', null], ['Talentpool für Fahrer', null],
+  ]) assert.equal(inventoryFamily({role,company:'Example'}), family, role);
+});
+
+test('A German branch label cannot admit a foreign or unlocated listing on the same board', async t=>{
+  const service=regionalBoards.find(source=>source.board==='drk-kreisverband-guestrow-e-v');
+  const db=database(t,service);
+  const items = [[1,'Güstrow - Rettungswache'],[2,'Remote'],[3,'Wien'],[4,'Güstrow - Unknown']]
+    .map(([id,office])=>'<position><id>'+id+'</id><name>Pflegefachkraft</name><office>'+office+
+      '</office><jobDescriptions><jobDescription><value>'+duties+'</value></jobDescription></jobDescriptions></position>');
+  const run=await load(db,service,'<workzag-jobs>'+items.join('')+'</workzag-jobs>');
+  assert.equal(run.status,'complete');
+  assert.deepEqual(snapshots(db)[0].jobs.map(j=>j.location),['Güstrow - Rettungswache']);
 });

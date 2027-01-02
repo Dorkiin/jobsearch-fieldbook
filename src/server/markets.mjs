@@ -1,4 +1,5 @@
 import { ashby, personio as extraPersonio, branchOffices } from './priority-boards.mjs';
+import { regionalSmart, regionalPersonio, regionalGreenhouse, regionalAshby, regionalOffices } from './regional-boards.mjs';
 import { feeds } from '../domain/feeds.mjs';
 
 // Country-scoped feeds use their own keys so Berlin vacancies retain their history.
@@ -126,10 +127,19 @@ export const priorityBoards = [
   ...market('Ashby', ashby),
 ].map(feed => ({ ...feed, focused: true, officesDE: branchOffices.get(feed.board) }));
 
+export const regionalBoards = [
+  ...market('Greenhouse', regionalGreenhouse),
+  ...market('Ashby', regionalAshby),
+  ...market('Personio', regionalPersonio.map(([board, company]) => [board, company, 'de'])),
+].map(feed => ({
+  ...feed, focused: feed.ats === 'Personio' || feed.ats === 'Ashby', officesDE: regionalOffices.get(feed.board),
+}));
+
 export const germanBoards = [
   ...market('Greenhouse', greenhouse),
   ...market('Personio', personio),
   ...market('SmartRecruiters', smart),
+  ...market('SmartRecruiters', regionalSmart),
 ];
 
 export const indexPilot = process.env.FIELDBOOK_DE_INDEX === '1';
@@ -140,7 +150,7 @@ const pilotBoards = process.env.FIELDBOOK_DE_SUMMARIES === '1'
 export const expanded = !indexPilot && publish === '1' && process.env.FIELDBOOK_SCHEDULE === '1';
 const families = process.env.FIELDBOOK_DE_FAMILIES ?? (expanded ? '1' : '0');
 const selected = indexPilot ? pilotBoards : expanded ? [...feeds, ...germanBoards] : feeds;
-export const registry = (expanded || indexPilot) && families === '1' ? [...selected, ...priorityBoards] : selected;
+export const registry = (expanded || indexPilot) && families === '1' ? [...selected, ...priorityBoards, ...regionalBoards] : selected;
 if (indexPilot && !process.env.FIELDBOOK_DB?.endsWith('.de-index.sqlite')) {
   throw Error('Germany pilot requires a separate .de-index.sqlite database');
 }
