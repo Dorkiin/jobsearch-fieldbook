@@ -15,6 +15,18 @@ const technology = [
   /\b(?:java|python|web|sap|mobile|javascript|php)[- ]entwickler\w*|\b(?:platform|systems?|security|infrastructure|qa|test automation|app|android|ios|web|network) engineer\w*\b/,
   /\b(?:it[- ](?:engineer|support|security|consultant|beratung|berater|architect|architekt|infrastruktur|infrastructure|admin|system|projekt|service|operations)\w*|testautomatisierung|netzwerk(?:admin|techniker|engineer)\w*|systemadministrat\w*|sap[- ](?:berater|consultant|entwickler)\w*)\b/,
 ];
+// An explicit technical function is stronger evidence than software used in an unrelated job.
+const technicalField = /\b(?:sap|erp|abap|ki|ai|it|iot|machine learning|application|solutions?|enterprise|platform|database|data (?:&|and) ai)\b/;
+const technicalWork = /\b(?:consultant\w*|consulting|advisory|entwickler\w*|architekt\w*|architect\w*|berater\w*|engineer\w*|analyst\w*|admin\w*|spezialist\w*|specialist\w*|automation|automatisierung\w*|anwendungsbetreu\w*|migration|testkoordin\w*|werkstudent\w*|praktikum|internship|trainee|working student|project manager|projektleit\w*|product owner|application support|security|projectmanager)\b/;
+const technicalRoles = [
+  /\b(?:forward deployed|founding|mobile|platform|tracking|java|python|backend|frontend|iot|database|infrastructure|web applications?|test automation|network security) engineer\w*\b/,
+  /\b(?:cyber|systems?|information|application) security\b|\b(?:cyber defense|computer vision|web analytics|data science|data solutions|ai operations|it risk|it support|ml platform|it field service)\b/,
+  /\b(?:server|system|linux|database|cloud|plattform|application|netzwerk|sap|it)[ -]?(?:administrat\w*|support|architekt\w*)\b/,
+  /\b(?:pricing|commercial|fraud|supply chain|crm|performance|operations|insights|customer insights|tracking|conversion|strategic|payments?) (?:data )?analyst\w*\b|\b(?:pricing|commercial|produkt|daten|business)analyst\w*\b/,
+];
+const incidental = /\b(?:pre[- ]?sales|externer datenschutz|vertrieb\w*|marketing|sales|data protection|go[- ]to[- ]market|gtm|data privacy|ai design\w*|employee experience|human[- ]ai experience|human resources|strategy|strategie|workplace planning|user experience research|privacy counsel|hr business partner|business partner|controlling|fachplan\w*|rollout kommunikation|business developer|security guard|physical security|corporate security|bau\w*|mechanical|hvac|regulatory affairs|privacy|legal|key user|data (?:centre|center)|network (?:planner|planning)|legal counsel|key account|research associate|customer service|personalmanagement|quality control|site security)\b/;
+const academicPath = /\b(?:phd|promotion(?:sstelle)?|masterand\w*|bachelorand\w*|duale[nsr]? studium|masterarbeit|bachelorarbeit|bachelor angewandte|studienarbeit)\b/;
+
 const foodService = [
   /\b(?:servicekraft|servicemitarbeiter|server|hostess|host|service staff)\b.*(?:café|bar\b|bistro|gaststätte|canteen|kantine|biergarten|pub\b)/,
   /\b(?:barista\w*|bartender\w*|barkeeper\w*|bar ?(?:staff|manager|supervisor|back|maid)|chef de (?:rang|partie|cuisine)|commis de (?:rang|cuisine|bar)|(?:sous|head|executive|pastry|breakfast|line)[ -]?chef)\b/,
@@ -27,11 +39,13 @@ const shop = /\b(?:einzelhandel\w*|lebensmitteleinzelhandel|im verkauf|im laden|
 
 export function descriptionScope(job) {
   const title = job.role.normalize('NFKC').toLowerCase().replace(/[\u2010-\u2015]/g,'-').replace(/\s+/g,' ').trim();
-  if (academic.test(title) || /^(?:bachelor|master) (?:of |studium|studiengang|angewandte|informatik)|schülerpraktikum|schuelerpraktikum|school internship/.test(title)) return null;
+  if (academic.test(title) || academicPath.test(title) || /^(?:bachelor|master) (?:of |studium|studiengang|angewandte|informatik)|schülerpraktikum|schuelerpraktikum|school internship/.test(title)) return null;
   if (outside.test(title)) return null;
   if (/\b(?:business developer|food developer|product developer (?:women|female)|graduate sales associate|director, developer success|produktionsmitarbeiter lebensmittelindustrie|software solution sales)\b/.test(title)) return null;
   const industrial = /\bcnc\b|\becosystem development|fertigungsbereich|halbleiter[- ]?backend|instandhalter|physical security|gsoc|product marketing|logistics|semiconductor|vertrieb|lieferant/;
   if (!industrial.test(title) && technology.some(pattern => pattern.test(title))) return 'tech';
+  if (!incidental.test(title) && (technicalRoles.some(pattern => pattern.test(title)) ||
+    (technicalField.test(title) && technicalWork.test(title)))) return 'tech';
 
   if (offSite.test(title) || /wahlleistungsstation|krankenstation|hotelimmobilien/.test(title)) return null;
   const lodging = /\b(?:hotel|hostel|resort|inn)\b|hotel(s)?$/i.test(job.company ?? '');
@@ -40,12 +54,20 @@ export function descriptionScope(job) {
   if (restaurant && /^(?:servicekraft|servicemitarbeiter|schichtleit|stellv\. betriebsleit|betriebsleiter|stellvertretender betriebsleiter|leitung produktionsküche|stellvertretende shopleitung café|filialleiter.*café|.*store manager)/.test(title)) return 'food';
   if (/^(?:mountain sports outlet|zurheide feine kost|my boo|bültel|wiesender|niederegger|schöffel)$/i.test(job.company ?? '') &&
     /filialleitung|fachverkäufer|imbissverkäufer|warenverräum|filialleiter/.test(title)) return 'store';
+  if (/\b(?:laborant\w*|abfallentsorgung|entsorgungsfachkraft|lebensmittelchemiker\w*)/.test(title)) return null;
+  if (/\b(?:barchef\w*|pizzabäcker\w*|frühstücks(?:koch|köchin|chef|leiter\w*)|sommelier\w*|spülküche|tresenkraft)\b/.test(title)
+    || (restaurant && /\b(?:minijob - service|griller|host \/ hostess)\b/.test(title))) return 'food';
+  if ((guestService || /\b(?:hotel|resort|hostel)\b/.test(title)) &&
+    /\b(?:reservations? (?:agent|supervisor|manager)|empfangsmitarbeiter\w*|rooms division manager|front office|guest relations agent)\b/.test(title)) return 'hotel';
   if (guestService && /^(?:aushilfe breakfast|breakfast agent|f&b agent|bankettkoch|frühstücksmitarbeiter)/.test(title)) return 'food';
   if (guestService && /^(?:front office agent|night audit|smarthost|stellvertretende empfangsleitung|hotel[ -]allrounder|agent gruppenreservierung|rezeption|mitarbeiter.*housekeeping)/.test(title)) return 'hotel';
   if (foodService.some(pattern => pattern.test(title)) || (guestService && /\b(?:service(?:kraft|mitarbeiter|personal)|back of house)/.test(title))) return 'food';
   if (hotel.test(title) || ((guestService || /\bhotel\b/.test(title)) && /\b(?:front office|general manager|night manager|rezeption\w*|receptionist)\b/.test(title))) return 'hotel';
 
   if (/autovermietung|car rental|mietwagen/.test(title) || job.company === 'SIXT') return null;
+  if (/\b(?:warenverräum\w*|regalbetreuung|verkauf (?:in teilzeit|an der theke|in vollzeit)|verkäufer(?:in)? im supermarkt)\b/.test(title)) return 'store';
+  if (job.company === 'TMS' && /\binditex abteilungsleiter\b/.test(title)) return 'store';
+  if (/^(?:Bäckerei |Boulangerie )/.test(job.company ?? '') && /\b(?:filialleitung|filialleiter\w*|fachverkäufer\w*)\b/.test(title)) return 'store';
   if (shop.test(title)) return 'store';
   // Department heads and sales advisers also work in offices and rental branches.
   if (/abteilungsleit|department manager|verkaufsberater|sales (?:consultant|advisor)|client (?:advisor|consultant)|filialleitung/.test(title) &&
