@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inventoryFamily } from '../src/server/inventory-scope.mjs';
-import { combineMarkets, germanBoards, priorityBoards, regionalBoards } from '../src/server/markets.mjs';
+import { combineMarkets, marketBytes, germanBoards, priorityBoards, regionalBoards } from '../src/server/markets.mjs';
 import { backfill, detailPatch } from '../src/server/descriptions.mjs';
 import { metrics } from '../src/server/scheduler.mjs';
-import { openStore, snapshots } from '../src/server/store.mjs';
+import { openStore, snapshotBoards, snapshots } from '../src/server/store.mjs';
 import { refresh, replay } from '../src/server/ingestion.mjs';
 import { candidatePool } from '../src/web/comparison.mjs';
 import { groupFor } from '../src/server/limits.mjs';
@@ -293,4 +293,27 @@ test('SmartRecruiters follows row offsets and rejects a different partition with
     assert.equal(new Set(saved.jobs.map(j=>j.feedId)).size,items.length);
     assert.equal(db.prepare('SELECT count(*) n FROM vacancies WHERE closed IS NOT NULL').get().n,0);
   }
+});
+
+test('The country payload preserves order, empty boards, patches and Berlin precedence across batches', () => {
+  const db = openStore(':memory:', []);
+  try {
+    const sources = new Map(['de-first','de-other','original'].map(key => [key,{company:'Müller',ats:'Personio'}]));
+    const source = db.prepare('INSERT INTO sources(key) VALUES(?)');
+    for (const key of [...sources.keys(), 'removed']) source.run(key);
+    const insert = db.prepare('INSERT INTO vacancies(id,source,data,fingerprint) VALUES(?,?,?,?)');
+    const url = 'https://test.jobs.personio.de/job/';
+    insert.run('1','de-first',JSON.stringify({job:{url:url+'1',role:'Bund'}}),'a');
+    insert.run('2','original',JSON.stringify({job:{url:url+'1?language=de',role:'Berlin'}}),'b');
+    insert.run('3','de-other',JSON.stringify({job:{url:url+'2',summaryOnly:true}}),'c');
+    db.prepare('INSERT INTO descriptions(id,fingerprint,patch) VALUES(?,?,?)').run('3','c',JSON.stringify({posting:'Grüße aus Köln'}));
+    const expected = combineMarkets(snapshots(db).filter(b=>sources.has(b.key)), sources);
+    const actual = JSON.parse(marketBytes(snapshotBoards(db,true,true),sources).toString());
+    assert.deepEqual(actual, expected);
+    assert.deepEqual(actual.map(b=>b.jobs.length), [0,1,1]);
+    assert.equal(actual[1].jobs[0].posting, 'Grüße aus Köln');
+    assert.equal(actual[2].jobs[0].role, 'Berlin');
+    assert.deepEqual(snapshots(db,false).map(b=>b.key), ['original','removed']);
+    assert.equal(marketBytes([],sources).toString(),'[]');
+  } finally { db.close(); }
 });
