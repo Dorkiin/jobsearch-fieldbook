@@ -693,7 +693,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
         <div class="draft-editor">
           <h3 tabindex="-1">${draft ? 'Review your draft' : 'Tailor your CV for ' + escape(job.company)}</h3>
           ${(hostedTailoring || document.querySelector('meta[name=local-tailoring]')) && (!draft || [plan.draft,plan.focused].includes(job.application)) && master.sections.some(s=>['roles','projects'].includes(s.key) && s.entries.some(e=>e.details?.trim())) ?
-            '<button type="button" class="button secondary" data-action="rewrite-cv">Auto-tailor CV with Mistral</button>' : ''}
+            '<button type="button" class="button secondary" data-action="rewrite-cv">Tailor CV with GLM Flash</button>' : ''}
           ${draft && plan.evidence.length ? `<details class="keyword-coverage" data-tailoring>
             <summary>Why these achievements?</summary>
             <p>These are related topics from your master CV and the posting. Check that the work is comparable.</p>

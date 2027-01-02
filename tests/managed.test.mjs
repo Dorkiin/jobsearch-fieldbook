@@ -98,9 +98,9 @@ test('Tailoring accepts only consented local excerpts and checks references and 
       calls++;
       assert.equal(url,'https://api.eu.mistral.ai/v1/chat/completions');
       const prompt=JSON.parse(params.body);
-      assert.equal(prompt.model,'mistral-large-4-0');
+      assert.equal(prompt.model,'zai-glm-5-3-flash');
       assert.equal(prompt.reasoning_effort,'low');
-      assert.equal(prompt.max_tokens,8192);
+      assert.equal(prompt.max_tokens,4096);
       assert.ok(prompt.response_format.json_schema.strict);
       assert.equal(params.redirect,'error');
       const content=[{type:'thinking'},{type:'text',text:JSON.stringify(edits)}];
@@ -174,13 +174,23 @@ test('Tailoring retains indirect credit and repeated quantities, including in a 
   }),/Unsupported profile/);
 });
 
-test('Tailoring reserves six units without exceeding the monthly pilot budget',()=>{
+test('Tailoring reserves two units without exceeding the monthly pilot budget',()=>{
   const reserve=budget(':memory:');
   const start=Date.UTC(2027,1,1);
-  for(let i=0;i<83;i++)assert.equal(reserve(start+i*15000,true),true);
-  assert.equal(reserve(start+83*15000,true),false);
-  assert.equal(reserve(start+83*15000),true);
-  assert.equal(reserve(start+84*15000),true);
-  assert.equal(reserve(start+85*15000),false);
+  for(let i=0;i<249;i++)assert.equal(reserve(start+i*15000,true),true);
+  assert.equal(reserve(start+249*15000),true);
+  assert.equal(reserve(start+250*15000,true),false);
+  assert.equal(reserve(start+250*15000),true);
+  assert.equal(reserve(start+251*15000),false);
   assert.equal(reserve(Date.UTC(2027,2,1),true),true);
+});
+
+test('Flash preserves shared credit, rejects punctuation and avoids duplicate summaries',async()=>{
+  const {validateRewrite}=await import('../src/domain/rewrite.mjs');
+  const line='Our team increased uptime to 98%. I recorded incidents.';
+  assert.equal(validateRewrite({lines:[line]},{edit0:'I increased uptime to 98%.'}).bullets[0].text,line);
+  assert.throws(()=>validateRewrite({lines:['Drafted agreements.']},{edit0:':}'}));
+  const lines=['Tested controls.','Documented findings.'];
+  assert.equal(validateRewrite({lines},{lead:{id:0,text:lines[0]},supporting:{id:1,text:'Recorded results.'},
+    edit0:lines[0],edit1:lines[1]}).profile,'');
 });

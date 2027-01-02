@@ -51,6 +51,43 @@ try {
   assert.ok(await generate.isDisabled());
   assert.equal(attempts,1);
   assert.equal(await panel.getByLabel('Private pilot access code').inputValue(),'');
+  await panel.getByRole('button',{name:'Cancel'}).click();
+  await pilot.unroute('**/api/pilot/tailor');
+  await pilot.route('**/api/pilot/tailor',route=>{
+    assert.deepEqual(route.request().postDataJSON().lines,['Built reports','Checked invoices']);
+    return route.fulfill({json:{edits:{
+      lead:{id:0,text:'Created reports.'},supporting:{id:1,text:'Reviewed invoices.'},
+      edit0:'Created reports',edit1:'Reviewed invoices',
+    }}});
+  });
+  await pilot.evaluate(async()=>{
+    const modulePath='/rewrite-dialog.mjs';
+    const {rewriteDialog}=await import(modulePath);
+    const details='Built reports\nChecked invoices';
+    rewriteDialog({name:'Test',contacts:['test@example.org'],sections:[{key:'roles',entries:[{title:'Analyst',details}]}]},
+      {application:'Test\n\ntest@example.org\n\nExperience\nAnalyst\n'+details,role:'Reporting'},
+      text=>{document.body.dataset.result=text;});
+  });
+  await panel.getByLabel('Private pilot access code').fill('test');
+  await consent.check();
+  await generate.click();
+  const approval=panel.getByLabel('I reviewed the changes and their sources.');
+  const includeProfile=panel.getByLabel('Use this profile in the draft');
+  assert.ok(!await includeProfile.isChecked());
+  await includeProfile.check();
+  await panel.getByLabel('Suggested profile').fill('Created reports. Reviewed invoices carefully.');
+  assert.ok(!await includeProfile.isChecked());
+  await includeProfile.check();
+  await approval.check();
+  await panel.getByText('Keep original').first().click();
+  assert.ok(!await approval.isChecked());
+  const accept=panel.getByText('Use in this draft');
+  await accept.click();
+  assert.equal(await pilot.locator('body').getAttribute('data-result'),null);
+  await approval.check();
+  await accept.click();
+  assert.equal(await pilot.locator('body').getAttribute('data-result'),
+    'Test\n\ntest@example.org\n\nCreated reports. Reviewed invoices carefully.\n\nExperience\nAnalyst\nBuilt reports\nReviewed invoices');
   await pilot.close();
   const offline = await browser.newPage();
   const external = [];
