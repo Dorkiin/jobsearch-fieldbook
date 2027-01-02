@@ -154,6 +154,7 @@ async function smart(base, load, source) {
   do {
     const page = `${base}${base.includes('?') ? '&' : '?'}limit=100&offset=${listings.size}`;
     const data = JSON.parse(await load(page));
+    if (data.offset != null && data.offset !== listings.size) throw Error('Wrong SmartRecruiters offset');
     total ??= data.totalFound;
     if (!Number.isSafeInteger(total) || total < 0 || data.totalFound !== total || !Array.isArray(data.content)
       || (!data.content.length && listings.size < total)) throw Error('Incomplete SmartRecruiters page');

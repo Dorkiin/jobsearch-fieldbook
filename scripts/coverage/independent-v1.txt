@@ -1,0 +1,51 @@
+# City | Target occupation | Production title phrases separated by commas | Independent title evidence regex | Fictional experience | German | English | Hours
+Bonn|Patientenaufnahme|Patientenaufnahme,Patientenverwaltung,Aufnahmekraft|patientenaufnahme|Ausbildung Gesundheitskauffrau, 2 Jahre stationäre Patientenaufnahme, SAP IS-H.|C1|B1|Part-time
+Wuppertal|Physiotherapie|Physiotherapeut,Physiotherapeutin,Physiotherapie|physiotherap|Staatsexamen Physiotherapie, Manuelle Therapie, 5 Jahre Reha.|C2|B1|Full-time
+Kiel|Apothekenassistenz|PTA,Pharmazeutisch-technische Assistenz|pharmazeutisch.{0,12}technisch|Staatliche Zulassung PTA, Praktikum in Stadtapotheke, Berufseinstieg.|C1|B2|Part-time
+Saarbrücken|Sozialarbeit|Sozialarbeiter,Sozialpädagoge,Sozialpädagogin|sozialarbeit|B.A. Soziale Arbeit, staatliche Anerkennung, zwei Jahre Jugendberatung.|C1|B2|Full-time
+Cottbus|Betreuung|Betreuungskraft,Alltagsbegleiter,Alltagsbegleiterin|alltagsbegleit|Qualifikation nach § 43b und 53b, Seniorenbetreuung, Berufseinstieg.|B2|A2|Part-time
+Bielefeld|Medizinisches Labor|MTL,MTLA,Laboratoriumsanalytik|laboratoriumsanalyt|Staatliche Anerkennung MTL, drei Jahre klinische Chemie und Hämatologie.|C1|B2|Full-time
+Halle (Saale)|Physician|Assistenzarzt,Assistenzärztin,Arzt in Weiterbildung|arzt in weiterbildung|Deutsche Approbation, Innere Medizin im PJ, Berufseinstieg.|C1|C1|Full-time
+Potsdam|Hörakustik|Hörakustiker,Hörakustikerin,Hörgeräteakustiker|hor(?:gerate)?akustik|Gesellenbrief Hörakustik, drei Jahre Anpassung, Beratung und Abformung.|C2|B1|Full-time
+Karlsruhe|Schadenbearbeitung|Schadenbearbeiter,Schadenregulierer,Schadensachbearbeiter|schaden.*(?:regul|bearbeit)|Ausgebildeter Versicherungskaufmann, fünf Jahre Sachschäden und Regulierung.|C1|B2|Full-time
+Oldenburg|Vertriebsinnendienst|Vertriebsinnendienst,Sales Support,Vertriebsassistenz|vertriebsinnen|Bürokauffrau, vier Jahre Angebotserstellung und CRM, ohne Außendienst.|C1|B2|Part-time
+Wiesbaden|Rechtsanwaltsassistenz|Rechtsanwaltsfachangestellte,ReFa,Kanzleiassistenz|rechtsanwaltsfach|Ausgebildete Rechtsanwaltsfachangestellte, Fristen, beA, RVG, zwei Jahre Zivilrecht.|C2|B2|Part-time
+Augsburg|Einkauf|Einkäufer,Einkäuferin,Buyer,Purchaser|einkaufer|Industriekaufmann, fünf Jahre operativer Einkauf für Maschinenbau, SAP MM.|C1|B2|Full-time
+Mainz|Projektassistenz|Projektassistenz,Projektassistent,Projektassistenzkraft,Project Assistant|projektassist|Geprüfte Bürokauffrau, vier Jahre Terminkoordination und Projektcontrolling, Excel.|C1|B2|Part-time
+Regensburg|Payroll|Entgeltabrechnung,Lohnbuchhalter,Payroll Specialist|entgeltabrechn|Ausbildung Steuerfachangestellte, DATEV Lohn, Sozialversicherung, vier Jahre Entgeltabrechnung.|C1|B1|Full-time
+Heilbronn|Immobilienverwaltung|Immobilienverwalter,Objektverwalter,Property Manager|immobilienverwalt|Immobilienkaufmann, zwei Jahre WEG-Abrechnung und Mietverwaltung.|C1|B1|Full-time
+Würzburg|Technical writing|Technical Writer,Technical Author,Technischer Redakteur|technical (?:writer|author)|BA Technical Communication, 4 years API documentation, Git, English content.|A2|C2|Full-time
+Brandenburg an der Havel|Busverkehr|Busfahrer,Busfahrerin,Omnibusfahrer|busfahrer|Führerschein D/DE, Fahrerqualifizierungsnachweis, ÖPNV, Schichtdienst, 5 Jahre.|B2|A2|Full-time
+Braunschweig|Transport|Berufskraftfahrer,LKW Fahrer,Kraftfahrer|kraftfahrer|Ausbildung Berufskraftfahrer, CE und 95, Nahverkehr, drei Jahre.|B2|A2|Full-time
+Kassel|Paketzustellung|Paketzusteller,Zusteller,Paketbote,Kurierfahrer|zustell|Führerschein B, 3 Jahre Fahrpraxis, Berufseinstieg, Lieferfahrzeug bis 3,5 t.|B1|B1|Full-time
+Bremerhaven|Hafenlogistik|Hafenlogistik,Hafenarbeiter,Containerbrückenfahrer|hafen(?:arbeit|logistik)|Fachkraft für Hafenlogistik, fünf Jahre Containerabfertigung, Staplerschein.|C1|B1|Full-time
+Osnabrück|Zoll|Zollsachbearbeiter,Zolldeklarant,Zollabwicklung,Customs Specialist|zoll(?:sach|abwickl|deklar)|Speditionskauffrau, drei Jahre ATLAS, Import und Ausfuhrkontrolle.|C1|C1|Full-time
+Passau|Paketumschlag|Sortierkraft,Sortierer,Paketabfertiger,Verlader|sortier(?:er|kraft)|Berufseinstieg, Paketsortierung als Ferienjob, Schichtarbeit.|B1|B2|Part-time
+Ulm|Fahrradtechnik|Fahrradmechaniker,Zweiradmechatroniker,Fahrradmonteur|fahrrad(?:mechanik|monteur)|Ausbildung Zweiradmechatroniker Fahrradtechnik, vier Jahre E-Bike-Service.|B2|B2|Full-time
+Aachen|Baustoffhandel|Baustoffverkäufer,Fachverkäufer Baustoffe,Baumarkt|baumarkt|Einzelhandelskaufmann, drei Jahre Holz und Baustoffe, Kundenberatung.|C1|B1|Full-time
+Siegen|Drogerie|Drogist,Drogistin,Drogeriemitarbeiter|drogist|Ausbildung Drogistin, Warenpräsentation und Beratung, ein Jahr Erfahrung.|C1|B1|Part-time
+Schwerin|Lebensmittelhandwerk|Bäckereiverkäufer,Bäckereifachverkäufer,Verkäufer Bäckerei|backerei.*verkauf|Ausbildung Fachverkäuferin Lebensmittelhandwerk Bäckerei, Verkauf, Kasse.|B2|B1|Part-time
+Chemnitz|Fleischverkauf|Fleischereifachverkäufer,Fleischfachverkäufer,Verkäufer Frischetheke|fleisch.*verkauf|Ausbildung Fleischereifachverkauf, zwei Jahre Frischetheke und Hygiene.|B2|A2|Full-time
+Münster|Buchhandel|Buchhändler,Buchhändlerin,Buchhandel|buchhandl|Ausbildung Buchhändlerin, Lesungen, Beratung, zwei Jahre Sortimentsbuchhandel.|C2|B2|Part-time
+Freiburg im Breisgau|Augenoptik|Augenoptiker,Augenoptikerin,Optiker|augenoptik|Gesellenbrief Augenoptik, Anpassung und Werkstatt, zwei Jahre.|C1|B1|Full-time
+Weimar|Housekeeping|Zimmerreinigung,Zimmermädchen,Room Attendant,Housekeeping|housekeeping|Two years hotel housekeeping and room cleaning, weekends available.|A2|B2|Part-time
+Lübeck|Frühstück|Frühstücksmitarbeiter,Frühstücksservice,Buffetkraft|fruhstuck|Berufseinstieg, Frühstücksbuffet, Hygieneschulung, Wochenendarbeit.|B2|B2|Part-time
+Heidelberg|Bartending|Bartender,Barmitarbeiter,Barkeeper,Bar Staff|bartend|Three years mixing drinks, bar service, POS, late shifts.|A1|C1|Full-time
+Garmisch-Partenkirchen|Konditorei|Konditor,Konditorin,Pâtissier,Patissier|konditor|Ausbildung Konditorin, vier Jahre Patisserie, Dessert und Torten.|C1|B2|Full-time
+Flensburg|Kitchen|Küchenhilfe,Spülkraft,Dishwasher,Kitchen Helper|kuchenhilfe|Entry-level, cleaning, dishwashing, food hygiene, flexible shifts.|A2|B2|Part-time
+Trier|Tourismus|Reisebüromitarbeiter,Tourismuskaufmann,Reiseberater|reiseberater|Ausbildung Tourismuskauffrau, Amadeus, drei Jahre Reisebüro.|C1|C1|Full-time
+Bamberg|Holzhandwerk|Schreiner,Tischler,Tischlerin|schreiner|Tischlerlehre, 6 Jahre Möbelmontage und Holzbearbeitung, Führerschein B.|C1|A2|Full-time
+Aalen|Schweißen|Schweißer,Schweisser,Schweißfachkraft|schweisser|Gültige MAG-Prüfung, Metallbau, drei Jahre Stahlkonstruktion, Schichtdienst.|B2|B1|Full-time
+Hildesheim|SHK|Anlagenmechaniker SHK,Heizungsbauer,Sanitärinstallateur|anlagenmechaniker.*shk|Gesellenbrief SHK, Wärmepumpen, 4 Jahre Gebäudetechnik, Führerschein B.|B2|B1|Full-time
+Lünen|Metallbearbeitung|Zerspanungsmechaniker,CNC Dreher,Fräser|zerspanungsmechanik|Ausbildung Zerspanungsmechaniker, CNC-Fräsen, Heidenhain, vier Jahre.|C1|A2|Full-time
+Stralsund|Malerhandwerk|Maler,Lackierer,Malerin|maler|Ausbildung Maler und Lackierer, Fassaden, Wärmedämmung, drei Jahre.|B2|B1|Full-time
+Koblenz|Arbeitsplanung|Arbeitsvorbereiter,Arbeitsvorbereitung,Fertigungsplaner|arbeitsvorbereit|BSc Produktionstechnik, CAD, Fertigungsplanung, Arbeitspläne, drei Jahre.|C1|C1|Full-time
+Jena|Optik|Feinoptiker,Feinoptikerin,Optical Technician|feinoptik|Ausgebildeter Feinoptiker, zwei Jahre Präzisionsoptik, Reinraum.|C1|B1|Full-time
+Karlsruhe|Software testing|Test Engineer,QA Engineer,Software Tester|test engineer|BSc Computer Science, Python, test automation, Selenium, two years.|A2|C1|Full-time
+Mannheim|Controlling|Controller,Controllerin,Controlling|controll|BWL Bachelor, vier Jahre Kostenrechnung, Excel und SAP CO.|C1|B2|Full-time
+Paderborn|UX design|UX Designer,Product Designer,Interaction Designer|ux designer|BA Interaction Design, Figma, user research, accessibility, three years.|A1|C2|Full-time
+Bonn|Research|Research Assistant,Wissenschaftliche Mitarbeiterin,Research Associate|research (?:assistant|associate)|MSc Economics, R, survey design, econometrics, entry-level.|B1|C2|Part-time
+Potsdam|Cloud platform|Platform Engineer,DevOps Engineer,Cloud Engineer|platform engineer|Computer science BSc, five years Kubernetes, Terraform, AWS and Linux.|A2|C2|Full-time
+Konstanz|Data protection|Datenschutzbeauftragter,Datenschutzkoordinator,Privacy Specialist|datenschutz|Juristin, CIPP/E, vier Jahre Datenschutz, DSGVO und Audits.|C2|C1|Part-time
+Göttingen|Lab science|Laborant,Biologielaborant,Chemielaborant|laborant|Ausbildung Biologielaborant, drei Jahre Mikrobiologie und Qualitätskontrolle.|C1|B2|Full-time
+Darmstadt|Electrical engineering|Electrical Engineer,Elektroingenieur,Hardware Engineer|electrical engineer|MSc electrical engineering, PCB design, hardware testing, graduate, no industry experience.|A2|C2|Full-time
