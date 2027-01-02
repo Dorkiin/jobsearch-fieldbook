@@ -3,8 +3,8 @@ import { assist } from './cv-assist.mjs';
 import { gateway } from './managed.mjs';
 import { readers } from './readers.mjs';
 import { existsSync } from 'node:fs';
-import { openStore, snapshots } from './store.mjs';
-import { combineMarkets, expanded, registry, indexPilot } from './markets.mjs';
+import { openStore, snapshotBoards, snapshots } from './store.mjs';
+import { marketBytes, expanded, registry, indexPilot } from './markets.mjs';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -88,8 +88,7 @@ function countryIndex(db) {
   const now = Date.now();
   const revision = db.prepare('SELECT total_changes() AS changes').get().changes;
   if (cachedIndex?.revision === revision && now < cachedIndex.expires) return cachedIndex.body;
-  const entries = snapshots(db).filter(entry => markets.has(entry.key));
-  const body = gzipSync(JSON.stringify(combineMarkets(entries, markets)), { level: 4 });
+  const body = gzipSync(marketBytes(snapshotBoards(db, true, true), markets), { level: 4 });
   cachedIndex = { revision, expires: now + 30000, body };
   return body;
 }
