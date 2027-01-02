@@ -40,6 +40,53 @@ export const regionalSmart = [
 ];
 
 export const regionalPersonio = [
+  ['ads', 'ADS Steuerberatung'],
+  ['afc-gruppe', 'AFC Gruppe'],
+  ['alphatrans', 'Alphatrans'],
+  ['aurelia-pflegedienst', 'Aurelia Pflegedienst'],
+  ['ba-tax-gmbh', 'BA Tax'],
+  ['caelo', 'Caelo'],
+  ['cellumation', 'Cellumation'],
+  ['detlef-krajak-therapiezentrum', 'Detlef Krajak Therapiezentrum'],
+  ['dh-mechatronic-ag', 'D+H Mechatronic'],
+  ['dymatrix', 'DYMATRIX'],
+  ['eckert-schulen', 'Eckert Schulen'],
+  ['elbmatic-gmbh', 'elbmatic'],
+  ['ev-diakonieverein-berlin-zehlendorf-e-v', 'Ev. Diakonieverein Berlin-Zehlendorf'],
+  ['finizio', 'Finizio'],
+  ['fleetlery', 'Fleetlery'],
+  ['fxxl-meinhoevel-gmbh', 'Fahrrad XXL Meinhövel'],
+  ['goerg-partnerschaft-von-rechtsanwaelten', 'GÖRG'],
+  ['gpnz', 'GPNZ'],
+  ['groen-janssen', 'Groen & Janssen'],
+  ['hako-gmbh', 'Hako'],
+  ['hkc-holding-gmbh', 'HKC Holding / Koopmann'],
+  ['hohenstein', 'Hohenstein'],
+  ['huemmer', 'Hümmer'],
+  ['juskys-gruppe-gmbh', 'Juskys Gruppe'],
+  ['kern-microtechnik', 'KERN Microtechnik'],
+  ['lehleiter-ag', 'Lehleiter + Partner'],
+  ['leinemann-partner', 'Leinemann Partner'],
+  ['meyerpartner', 'MeyerPartner'],
+  ['new-soul-gmbh', 'New Soul'],
+  ['nimax-gmbh', 'Nimax'],
+  ['outdooractive', 'Outdooractive'],
+  ['palabra-praxisgruppe-gmbh', 'Palabra Praxisgruppe'],
+  ['penning-sanitaer-handel-gmbh-co-kg-1', 'Penning Sanitär'],
+  ['pino', 'Pino'],
+  ['ras-services-gmbh', 'RAS Services'],
+  ['riess-ambiente-gmbh', 'Riess-Ambiente'],
+  ['ritz', 'Ritz'],
+  ['serview-gmbh', 'Serview'],
+  ['sk-pharma-logistics-gmbh', 'SK Pharma Logistics'],
+  ['swissbit', 'Swissbit'],
+  ['teamative', 'teamative'],
+  ['tierarztpluspartner', 'Tierarzt Plus Partner'],
+  ['travebogen', 'Travebogen'],
+  ['valeara', 'VALEARA'],
+  ['vierol-ag', 'Vierol'],
+  ['wohnvoll-ag', 'Wohnvoll'],
+  ['zvoove', 'zvoove'],
   ['900grad-steuerberatung', '900 Grad Steuerberatung'],
   ['alphacaps-gmbh', 'Alphacaps'],
   ['apc-ag', 'APC AG'],
@@ -154,6 +201,131 @@ export const regionalAshby = [
 
 // Nonstandard office labels are scoped to this employer. Never admit generic Remote.
 export const regionalOffices = new Map([
+  ['ads', new Set([
+    'Hallbergmoos', 'Ilmenau', 'Bingen', 'Offenburg', 'Simmern',
+  ])],
+  ['afc-gruppe', new Set([
+    'Hamburg, Valentinskamp 70, 20355 Hamburg', 'Ennepetal', 'Rosenheim', 'Monteur/Remote - Hamburg',
+    'Monteur/Remote - Hessen', 'Monteur/Remote - Karlsruhe',
+  ])],
+  ['alphatrans', new Set([
+    'Ratingen',
+  ])],
+  ['aurelia-pflegedienst', new Set([
+    'Seelze',
+  ])],
+  ['caelo', new Set([
+    'Hilden',
+  ])],
+  ['dh-mechatronic-ag', new Set([
+    'Ammersbek DHM', 'Falkenstein', 'Ammersbek DHD', 'Sande',
+  ])],
+  ['dymatrix', new Set([
+    'Hamburg, Stuttgart, Köln, Berlin', 'Stuttgart, Hamburg, München, Köln, Karlsruhe',
+    'Stuttgart, Hamburg, Karlsruhe', 'Hamburg, Stuttgart, Köln, München, Karlsruhe',
+  ])],
+  ['eckert-schulen', new Set([
+    'Regenstauf', 'Cham', 'Bayreuth', 'Schwarzenberg', 'Amberg', 'Neu-Ulm', 'Pulsnitz', 'Bautzen',
+  ])],
+  ['ev-diakonieverein-berlin-zehlendorf-e-v', new Set([
+    'Bürger­hospital Frankfurt', 'Klinikum Osnabrück GmbH', 'Ev. Krankenhaus Düsseldorf',
+    'Kreiskliniken Reutlingen', 'Ev. Krankenhaus Königin Elisabeth Herzberge - KEH',
+    'Deutsches Zentrum für Kinder- und Jugendrheumatologie',
+  ])],
+  ['finizio', new Set([
+    'Eberswalde',
+  ])],
+  ['fleetlery', new Set([
+    'Gera', 'Neu Isenburg',
+  ])],
+  ['gpnz', new Set([
+    'Alheim', 'Bad Hersfeld', 'Crailsheim - DentalClinic', 'Erlensee', 'Gudensberg', 'Melsungen', 'Pöcking',
+    'Rheinberg', 'Schwaikheim', 'Weiterstadt',
+  ])],
+  ['groen-janssen', new Set([
+    'Emder Straße 39 Rector Halle',
+  ])],
+  ['hako-gmbh', new Set([
+    'Hako GmbH - Niederlassung Hamburg-Bremen', 'Hako GmbH - Unternehmenszentrale Bad Oldesloe',
+    'Hako GmbH - Niederlassung Berlin', 'Hako GmbH - Niederlassung Stuttgart-Karlsruhe',
+    'Hako GmbH - Niederlassung München', 'Hako GmbH - Niederlassung Franken',
+    'Hako GmbH - Niederlassung Rhein-Main',
+  ])],
+  ['hkc-holding-gmbh', new Set([
+    'Kamen', 'Cloppenburg',
+  ])],
+  ['hohenstein', new Set([
+    'Bönnigheim',
+  ])],
+  ['juskys-gruppe-gmbh', new Set([
+    'Head Office Grasdorf', 'Warehouse Sehnde', 'Warehouse Hohenwestedt', 'Warehouse Hohenhameln',
+  ])],
+  ['kern-microtechnik', new Set([
+    'Eschenlohe DE', 'Murnau - Westried DE', 'Weilheim in Oberbayern', 'Murnau am Staffelsee, DE',
+  ])],
+  ['lehleiter-ag', new Set([
+    'Weinstr. 35, 74172 Neckarsulm', 'Wiesweg 12, 74653 Künzelsau', 'Neckarsulm bei Heilbronn',
+  ])],
+  ['palabra-praxisgruppe-gmbh', new Set([
+    'Mobiles Team - Berlin Ergo', 'Mobiles Team - Düsseldorf', 'Neuss', 'Mobiles Team - Köln',
+    'Mobiles Team - Berlin Logo', 'Ilmenau', 'Detmold', 'Mobiles Team - Bochum', 'Recklinghausen',
+    'Mobiles Team - Physio Berlin',
+  ])],
+  ['pino', new Set([
+    'Büren (Halle 1)', 'Büren (Halle 2)',
+  ])],
+  ['riess-ambiente-gmbh', new Set([
+    'Nützen',
+  ])],
+  ['ritz', new Set([
+    'Ottendorf-Okrilla', 'Kirchaich',
+  ])],
+  ['serview-gmbh', new Set([
+    'Bad Homburg',
+  ])],
+  ['sk-pharma-logistics-gmbh', new Set([
+    'Goslar (PS)',
+  ])],
+  ['swissbit', new Set([
+    'DE-Berlin', 'DE-Konstanz', 'DE-Dresden', 'DE-Remote-Sachsen', 'DE-München', 'DE-Düsseldorf', 'DE-Remote-NRW',
+    'DE-Remote-Bayern', 'DE-Remote-Rheinland-Pfalz', 'DE-Remote-Baden-Württemberg',
+  ])],
+  ['teamative', new Set([
+    'DE - Stuttgart',
+  ])],
+  ['tierarztpluspartner', new Set([
+    'Sulzbach-Rosenberg', 'Nagold, Hochdorf', 'Hermeskeil', 'Jülich', 'Straßberg', 'Weissach', 'Aschheim', 'Kehl',
+    'Neuss', 'Hagen', 'Erkelenz', 'Alzey', 'Celle', 'Nidderau', 'Limeshain', 'Rheda-Wiedenbrück',
+    'Hamburg, Iserbrook', 'Sinsheim', 'Hamburg, Fuhlsbüttel', 'Berlin, Mahlsdorf', 'Heidelberg, Pfaffengrund',
+    'Korbach', 'Hermannsburg', 'Berlin, Wilmersdorf, Hohenzollerndamm', 'Gütersloh', 'München, Au-Haidhausen',
+    'Warburg', 'Hannover, Kirchrode', 'Kiel, Elmschenhagen-Süd', 'Waghäusel', 'Welden', 'Schloß Holte-Stukenbrock',
+    'Pliezhausen', 'Hiddenhausen', 'Oppenheim', 'Nagold', 'Heidelberg, Rohrbach', 'Stolberg', 'Gevelsberg',
+    'Berlin, Wilmersdorf, Uhlandstraße', 'Scheuring', 'Garmisch-Partenkirchen', 'Speyer', 'Eschenburg',
+    'Thedinghausen-Wulmstorf', 'Uphusen', 'Achim', 'Langenhagen', 'Bad Schönborn', 'Berlin, Schöneberg',
+    'Berlin, Westend', 'Cappeln', 'Hamburg, Bergedorf', 'Bad Honnef', 'Lichtenfels',
+    'Kiel, Neumühlen-Dietrichsdorf', 'Ludwigshafen', 'Rossach', 'Bräuningshof', 'Mainleus', 'Asperg',
+    'Berlin, Prenzlauer Berg', 'Heppenheim', 'Vlotho', 'Grefrath', 'Weitramsdorf', 'München, Hadern', 'Lachendorf',
+    'Weiterstadt', 'Hannover, Südstadt', 'Salzkotten', 'Laatzen-Rethen', 'Obernkirchen', 'Vallendar',
+    'Lampertheim-Hüttenfeld', 'Hamburg, Hummelsbüttel', 'Dahlenburg', 'Berlin, Kaulsdorf', 'Bad Birnbach',
+    'Wittstock/Dosse', 'Neuruppin', 'Hemer', 'Eckernförde', 'Schliersee', 'Donauwörth', 'Warthausen',
+    'München, Hadern Zahnzentrum', 'Lüdinghausen', 'Fellbach', 'Bad Münster', 'Weilheim', 'Sandersdorf',
+    'Rudersberg', 'Kyritz', 'Eisenach', 'Pirmasens', 'Kenn', 'Cölbe', 'Kleinburgwedel',
+  ])],
+  ['travebogen', new Set([
+    'SÜD | Bad Oldesloe', 'WEST | Kaltenkirchen',
+  ])],
+  ['valeara', new Set([
+    'Bottrop', 'Worms', 'Bad Kreuznach', 'Bad Neuenahr Institutsambulanz und Tagesklinik', 'Bad Neuenahr', 'Daun',
+  ])],
+  ['vierol-ag', new Set([
+    'Rastede',
+  ])],
+  ['wohnvoll-ag', new Set([
+    'village Bergkamen',
+  ])],
+  ['zvoove', new Set([
+    'DE | Wietmarschen-Lohne', 'DE | Ahrensburg', 'DE | Preith',
+  ])],
   ['900grad-steuerberatung', new Set([
     'Rendsburg',
   ])],
