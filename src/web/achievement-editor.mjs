@@ -82,7 +82,7 @@ export function editAchievements(dialog, field, skills, apply, suggest = false, 
     const rewrite=document.createElement('button');
     rewrite.className='button secondary';
     rewrite.type='button';
-    rewrite.textContent='Rewrite this achievement with Mistral';
+    rewrite.textContent='Rewrite this achievement with GLM Flash';
     shorten.after(rewrite);
     const eligible=new Set(context.master.sections.filter(s=>['roles','projects'].includes(s.key))
       .flatMap(s=>s.entries.flatMap(e=>(e.details??'').split('\n'))).filter(Boolean));

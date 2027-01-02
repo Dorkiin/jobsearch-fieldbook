@@ -17,6 +17,7 @@ export function importDialog(profile, replacing, save, start = '') {
     <button class="button text-button" data-cancel>Cancel</button></header>
     <div class="dialog-body">
       <div class="import-file">
+        <p>Matchmappe works best with CVs in English or German. You can still import a CV in another language.</p>
         <label class="field">Choose your CV<input type="file" accept=".pdf,.docx,.odt,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/msword"></label>
         <p>PDF, DOCX or ODT up to 10 MB. Your file stays on this device.</p>
         <details><summary>Paste text or import an older format</summary>

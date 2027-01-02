@@ -45,7 +45,7 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
   document.body.append(dialog);
   const controller=new AbortController();
   dialog.onclose=()=>{ controller.abort(); dialog.remove(); };
-  dialog.innerHTML='<header class="dialog-header"><h2>Tailor with Mistral Small 4</h2><button type="button">Cancel</button></header><div class="dialog-body"></div><footer class="dialog-footer"><span role="status"></span><button class="button primary">Generate draft</button></footer>';
+  dialog.innerHTML='<header class="dialog-header"><h2>Tailor with GLM 5.3 Flash via Mistral</h2><button type="button">Cancel</button></header><div class="dialog-body"></div><footer class="dialog-footer"><span role="status"></span><button class="button primary">Generate draft</button></footer>';
   dialog.querySelector('button').onclick=()=>dialog.close();
   const body=dialog.querySelector('.dialog-body');
   const status=dialog.querySelector('[role=status]');
@@ -76,6 +76,7 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
     return input;
   }
   body.insertAdjacentHTML('beforeend',tailoringNotice);
+  note('Tailoring works best with CVs in English or German. For other languages, check the wording especially carefully.');
   note('Optional private pilot. Render in Frankfurt forwards the text to Mistral in the EU/EEA for one draft. No training or text retention after inference. You can keep editing locally instead.');
   note('Review the text below. Remove identifiers and confidential details. Clear an excerpt to keep that line unchanged. Add only facts you can verify. Labels and your full document stay local.');
   const focus=field('Job focus',minimise(jobFocus(job)));
@@ -89,7 +90,7 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
     }
   }
   const selected=selectEvidence(rows,evidence);
-  note('Only checked lines will be sent. Unchecked lines stay in your draft. Select one to revise just that line, or two to ten for a new profile too.');
+  note('Only checked lines will be sent. Unchecked lines stay in your draft. Select one to revise just that line, or two to ten for optional profile suggestions.');
   const controls=rows.map(row=>{
     const include=check('Include · '+row.title);
     include.checked=selected.has(row);
@@ -129,7 +130,7 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
     consent.checked=false;
     try {
       const response=await fetch(endpoint,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
-        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]),
+        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(70000)]),
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+request.code},body:JSON.stringify(payload)});
       if(response.ok || response.status===403) request.finish(response.ok);
       if(response.status===429) {
@@ -140,37 +141,64 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
       const edits=validateRewrite(payload,(await response.json()).edits);
       body.replaceChildren();
       status.textContent='';
-      note('Check each claim against the original. A job requirement is not evidence of experience.');
-      let summary;
+      note('Check who did the work, what changed and which role it belongs to. Keep any original you prefer.');
+      if (chosen.length>1 && !edits.profile) note('Your profile stays unchanged because the suggestion repeated evidence.');
+      function suggestion(label,text,original) {
+        const input=field(label,text);
+        const restore=document.createElement('button');
+        restore.type='button';
+        restore.textContent='Keep original';
+        restore.onclick=()=>{
+          input.value=original;
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        };
+        input.after(restore);
+        return input;
+      }
+      let summary,includeSummary;
       if(edits.profile) {
         note('Original profile · '+(master.summary||'None'));
         note('Profile sources · '+edits.sources.map(i=>payload.lines[i]).join(' '));
         summary=field('Suggested profile',edits.profile);
+        includeSummary=check('Use this profile in the draft. I checked the roles and sources.');
       }
       const revised=chosen.map(({index},i)=>{
         note('Original · '+draft[index]);
         if(payload.lines[i]!==draft[index]) note('Reviewed evidence · '+payload.lines[i]);
-        if (edits.bullets[i].keepOriginal) {
-          note('Kept your original because the suggestion dropped a number or changed responsibility. Check any extra evidence above.');
+        if (edits.bullets[i].keepOriginal || edits.bullets[i].text===payload.lines[i]) {
+          note('No safe change suggested. Your original stays in the draft.');
           return field('Original achievement',draft[index]);
         }
-        return field('Suggested achievement',edits.bullets[i].text);
+        return suggestion('Suggested achievement',edits.bullets[i].text,draft[index]);
       });
       const confirmed=check('I reviewed the changes and their sources.');
       button.textContent='Use in this draft';
       button.onclick=()=>{
-        if(!confirmed.checked || (summary && !summary.value.trim()) || revised.some(f=>!f.value.trim())) {
+        if(!confirmed.checked || (includeSummary?.checked && !summary?.value.trim()) || revised.some(f=>!f.value.trim())) {
           status.textContent='Review and confirm each change first.';
           return;
         }
         const next=draft.slice();
         chosen.forEach(({index},i)=>{ next[index]=revised[i].value.trim(); });
-        const text=next.join('\n');
-        const result=!summary ? text : master.summary ? text.replace(master.summary,()=>summary.value.trim()) : summary.value.trim()+'\n\n'+text;
-        apply(result);
+        if (includeSummary?.checked && summary?.value.trim()) {
+          const header=[master.name,master.contacts.join(' · '),master.target].filter(Boolean).join('\n\n');
+          const start=header ? header.split('\n').length+1 : 0;
+          const count=master.summary?.split('\n').length||0;
+          if (master.summary && draft.slice(start,start+count).join('\n')!==master.summary) {
+            status.textContent='Profile changed. Reopen this draft.';
+            return;
+          }
+          if (master.summary) next.splice(start,count,summary.value.trim());
+          else next.splice(start,0,summary.value.trim(),'');
+        }
+        const result=next.join('\n');
+        if (result!==job.application) apply(result);
         dialog.close();
       };
-      body.addEventListener('input',e=>{ if(e.target!==confirmed) confirmed.checked=false; });
+      body.addEventListener('input',e=>{
+        if(e.target!==confirmed) confirmed.checked=false;
+        if(e.target===summary && includeSummary) includeSummary.checked=false;
+      });
       dialog.scrollTop=0;
     } catch { status.textContent='No changes made. Check your excerpts and access, or continue manually.'; }
     finally { token.value=''; button.disabled=consent.isConnected; body.inert=false; }
