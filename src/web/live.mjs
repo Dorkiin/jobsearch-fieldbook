@@ -42,7 +42,8 @@ export async function refreshLiveFeeds(cache = {}) {
   const failed = (key, error) => retainSnapshot(cache[key], { key, attemptedAt, error: error.message });
   if (location.protocol !== 'file:') {
     try {
-      const response = await fetch(endpoint, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(12000) });
+      // A Germany-wide gzip response can take over 20 seconds on mobile data.
+      const response = await fetch(endpoint, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(60000) });
       if (response.status !== 404 || usesSharedListings() || index) {
         if (!response.ok) throw Error('Shared listings unavailable');
         const entries = await response.json();

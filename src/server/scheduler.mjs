@@ -116,5 +116,21 @@ export function metrics(db) {
   const file = db.prepare('PRAGMA database_list').get().file;
   const diskBytes = file ? ['', '-wal', '-shm', '.scheduler'].reduce((sum, ext) =>
     sum + (statSync(file + ext, { throwIfNoEntry: false })?.size ?? 0), 0) : null;
-  return { now, diskBytes, sources };
+  // Count responses at the instant we persisted them. Do not equate retries
+  // with scans, or a polled counter difference with the busiest minute.
+  const traffic = db.prepare(`WITH minutes AS (
+    SELECT s.adapter provider, CAST(p.fetched/60000 AS INTEGER) slot,
+      count(*) n, count(*) FILTER(WHERE r.status='detail') details,
+      count(*) FILTER(WHERE p.status IN (401,403,407,451) OR p.error LIKE 'Review required:%') denied,
+      count(*) FILTER(WHERE p.status=429) throttles
+    FROM raw p JOIN runs r ON r.id=p.run JOIN sources s ON r.source=s.key
+    WHERE p.fetched>=? GROUP BY provider, slot)
+    SELECT provider, sum(n) requests, sum(details) details, sum(denied) denied,
+      sum(throttles) throttles, max(n) peakPerMinute, slot*60000 peakMinuteUtc
+    FROM minutes GROUP BY provider ORDER BY provider`).all(now-24*60*60000);
+  const bytes = db.prepare('PRAGMA page_size').get().page_size;
+  const pages = db.prepare('PRAGMA page_count').get().page_count;
+  const reusable = db.prepare('PRAGMA freelist_count').get().freelist_count;
+  return { now, diskBytes, sources, traffic, databaseBytes: pages*bytes, reusableBytes: reusable*bytes,
+    walBytes:file ? statSync(file+'-wal', {throwIfNoEntry:false})?.size ?? 0 : null };
 }

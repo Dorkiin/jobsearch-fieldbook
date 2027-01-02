@@ -261,3 +261,28 @@ test('Personio language variants share an identity without collapsing distinct r
   const [board]=combineMarkets([{key:feed.key,jobs}],new Map([[feed.key,feed]]));
   assert.deepEqual(board.jobs.map(j=>j.url),[jobs[0].url,jobs[2].url,jobs[3].url]);
 });
+
+test('SmartRecruiters follows row offsets and rejects a different partition without closing vacancies',async t=>{
+  const db=database(t,feed);
+  const items=Array.from({length:105},(_,i)=>({...entry,id:String(1000+i)}));
+  for (const fail of ['none','wrong offset','overlap','changed total','partial']) {
+    const offsets=[];
+    db.exec('DELETE FROM cooldown');
+    const run=await refresh(db,feed,{force:true,request:async url=>{
+      const offset=Number(new URL(url).searchParams.get('offset'));
+      offsets.push(offset);
+      const content=items.slice(offset,offset+100);
+      if (offset && fail==='overlap') content[0]=items[0];
+      if (offset && fail==='partial') content.length=0;
+      return Response.json({content,offset:offset && fail==='wrong offset'?5:offset,
+        totalFound:items.length+Number(!!offset&&fail==='changed total')});
+    }});
+    assert.equal(run.status,fail==='none'?'complete':'failed');
+    assert.deepEqual(offsets,[0,100]);
+    const [saved]=snapshots(db);
+    assert.equal(saved.stale,fail!=='none');
+    assert.equal(saved.jobs.length,items.length);
+    assert.equal(new Set(saved.jobs.map(j=>j.feedId)).size,items.length);
+    assert.equal(db.prepare('SELECT count(*) n FROM vacancies WHERE closed IS NOT NULL').get().n,0);
+  }
+});

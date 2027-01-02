@@ -1,5 +1,10 @@
 // Each entry has a complete German board response. Detail enrichment uses the shared queue.
 export const regionalSmart = [
+  // Complete, disjoint pagination verified twice using row offsets.
+  ['Contilia1', 'Contilia'],
+  ['ContinentalGroupSectorContiTech', 'Continental Group Sector ContiTech'],
+  ['EBreuningerGmbHCo', 'E. Breuninger GmbH & Co.'],
+  ['Securitas', 'Securitas'],
   ['Expeditors', 'Expeditors'],
   ['GesellschaftFrGesundheitUndPdagogikMbH', 'Gesellschaft für Gesundheit und Pädagogik mbH'],
   ['KinderinitiativeEimsbttelEV', 'Kinderinitiative Eimsbüttel e.V.'],
@@ -40,6 +45,14 @@ export const regionalSmart = [
 ];
 
 export const regionalPersonio = [
+  ['voss-kliniken-gmbh', 'VOSS Kliniken'],
+  ['rheinzahn', 'Rheinzahn'],
+  ['aurora-kindergarten', 'Aurora Kindergarten'],
+  ['christoph-dornier-klinik', 'Christoph Dornier Klinik'],
+  ['augennord', 'AugenNord'],
+  ['akrd', 'Augenklinik Rendsburg'],
+  ['auxeum', 'Auxeum'],
+  ['maximilians-augenklinik-ggmbh', 'Maximilians-Augenklinik'],
   ['acm-aerospace', 'ACM Aerospace'],
   ['adragos-leipzig', 'Adragos Leipzig'],
   ['agt-bus-eventlogistik-gmbh', 'AGT Bus & Eventlogistik'],
@@ -237,6 +250,10 @@ export const regionalAshby = [
 
 // Nonstandard office labels are scoped to this employer. Never admit generic Remote.
 export const regionalOffices = new Map([
+  ["augennord", new Set(["Flensburg","Schleswig Praxis"])],
+  ["akrd", new Set(["ZP Flensburg ZOB","ZP Neumünster","Rendsburger Praxis","ZP Brunsbüttel","Rendsburger Klinik"])],
+  ["auxeum", new Set(["Heidemannstraße 5B, 80939 München","Rheinstraße 4K, 55116 Mainz","Beethovenstraße 5-13, 50674 Köln","Borsteler Chaussee 55, 22453 Hamburg","Humboldtstraße 16, 70178 Stuttgart"])],
+  ["maximilians-augenklinik-ggmbh", new Set(["Maximilians-Augenklinik","Maximilians MVZ Stein","Maximilians MVZ Erlenstegen","Maximilians MVZ Röthenbach"])],
   ['ahorn-camp', new Set([
     'Speyer (Service Center)', 'Speyer', 'Dietzenbach',
   ])],
