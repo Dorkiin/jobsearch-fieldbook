@@ -119,24 +119,32 @@ export function publish(db, source, run, records) {
 
 const iso = time => time ? new Date(time).toISOString() : null;
 export function snapshots(db, includeGermany = true) {
+  return [...snapshotBoards(db, includeGermany)];
+}
+
+// The country publisher needs the Berlin URLs first, even if a German board sorts earlier.
+export function* snapshotBoards(db, includeGermany = true, berlinFirst = false) {
   // One statement gives all readers the same committed view, even across a publication.
-  const entries = new Map();
+  let entry;
   for (const row of db.prepare(`SELECT s.*, json_extract(v.data,'$.job') AS job, d.patch FROM sources s
     LEFT JOIN vacancies v ON v.source=s.key AND v.closed IS NULL AND json_extract(v.data,'$.job') IS NOT NULL
     LEFT JOIN descriptions d ON d.id=v.id AND d.fingerprint=v.fingerprint
-    WHERE ? OR s.key NOT LIKE 'de-%' ORDER BY s.key,v.id`).iterate(Number(includeGermany))) {
-    if (!entries.has(row.key)) entries.set(row.key, {
-      key: row.key, checkedAt: iso(row.success), expiresAt: iso(row.success && row.success + row.freshness), attemptedAt: iso(row.attempt), error: row.error,
-      stale: !!row.error || !row.success || Date.now() - row.success >= row.freshness, jobs: [],
-    });
+    WHERE ? OR s.key NOT LIKE 'de-%' ORDER BY CASE WHEN ? THEN s.key LIKE 'de-%' ELSE 0 END,s.key,v.id`).iterate(Number(includeGermany), Number(berlinFirst))) {
+    if (entry?.key !== row.key) {
+      if (entry) yield entry;
+      entry = {
+        key: row.key, checkedAt: iso(row.success), expiresAt: iso(row.success && row.success + row.freshness), attemptedAt: iso(row.attempt), error: row.error,
+        stale: !!row.error || !row.success || Date.now() - row.success >= row.freshness, jobs: [],
+      };
+    }
     if (row.job) {
       const job = JSON.parse(row.job);
       if (row.patch && job.summaryOnly) {
         Object.assign(job, JSON.parse(row.patch));
         delete job.summaryOnly;
       }
-      entries.get(row.key).jobs.push(job);
+      entry.jobs.push(job);
     }
   }
-  return [...entries.values()];
+  if (entry) yield entry;
 }
