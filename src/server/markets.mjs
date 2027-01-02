@@ -163,9 +163,11 @@ export function postingKey(job) {
   return job.url.replace(/^(https:\/\/jobs\.smartrecruiters\.com\/[^/]+\/\d+)(?:-.*|[?#].*)$/, '$1');
 }
 
-export function combineMarkets(entries, markets) {
+export function combineMarkets(entries, markets, seen = new Set()) {
   // Keep the richer Berlin detail when the nationwide board lists the same URL.
-  const seen = new Set(entries.filter(entry => !entry.key.startsWith('de-')).flatMap(entry => entry.jobs.map(postingKey)));
+  for (const board of entries) {
+    if (!board.key.startsWith('de-')) for (const job of board.jobs) seen.add(postingKey(job));
+  }
   for (const entry of entries) {
     if (!entry.key.startsWith('de-')) continue;
     const { company, ats } = markets.get(entry.key);
@@ -179,4 +181,25 @@ export function combineMarkets(entries, markets) {
     });
   }
   return entries;
+}
+
+// Encode one employer at a time. A single JSON string for all German ads exceeded
+// the worker heap. Keep only UTF-8 bytes and deduplication keys across boards.
+export function marketBytes(boards, markets) {
+  const seen = new Set();
+  const encoded = [];
+  for (const board of boards) {
+    if (!markets.has(board.key)) continue;
+    combineMarkets([board], markets, seen);
+    encoded.push({key:board.key, body:Buffer.from(JSON.stringify(board))});
+  }
+  encoded.sort((a,b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  const chunks = [Buffer.from('[')];
+  const comma = Buffer.from(',');
+  for (const {body} of encoded) {
+    if (chunks.length > 1) chunks.push(comma);
+    chunks.push(body);
+  }
+  chunks.push(Buffer.from(']'));
+  return Buffer.concat(chunks);
 }
