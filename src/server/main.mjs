@@ -90,7 +90,7 @@ function countryIndex(db) {
   const revision = db.prepare('SELECT total_changes() AS changes').get().changes;
   if (cachedIndex?.revision === revision && now < cachedIndex.expires) return cachedIndex.body;
   const entries = snapshots(db).filter(entry => markets.has(entry.key));
-  const body = gzipSync(JSON.stringify(combineMarkets(entries, markets)), { level: 1 });
+  const body = gzipSync(JSON.stringify(combineMarkets(entries, markets)), { level: 4 });
   cachedIndex = { revision, expires: now + 30000, body };
   return body;
 }
