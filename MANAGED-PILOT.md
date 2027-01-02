@@ -34,6 +34,8 @@ The signed-in organisation confirmed zero retention and training exclusion for S
 
 ## Local CV tailoring
 
+Prioritize English and German CVs for release decisions. Keep other languages available and track their quality separately. Language-specific wording issues outside English and German do not block the pilot. Investigate factual errors and shared workflow failures in any language.
+
 For a private test, build and run the Node server on 127.0.0.1 with the gateway variables above, MATCHMAPPE_AI_ORIGIN=http://127.0.0.1:4319 and MATCHMAPPE_TAILOR=1. Use a fresh pilot token, never the Mistral key, in the dialog. This server also enables the existing private parsing pilot. Keep both disabled on public hosts.
 
 Start a draft from a structured master CV. Choose **Tailor CV with GLM Flash**, review the job focus and preselected evidence, uncheck unrelated lines and remove identifiers. Check the exact excerpts before consenting. Tailoring uses zai-glm-5-3-flash with low reasoning effort and a 60 second EU request timeout. Import stays on mistral-small-2603 with 20 seconds. Neither retries or falls back globally. The profile stays unchanged unless selected separately. Only the draft changes after review. Editing the draft resets claim confirmation.

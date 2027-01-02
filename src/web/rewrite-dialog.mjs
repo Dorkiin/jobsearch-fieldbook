@@ -76,6 +76,7 @@ export function rewriteDialog(master,job,apply,evidence=[],single=-1) {
     return input;
   }
   body.insertAdjacentHTML('beforeend',tailoringNotice);
+  note('Tailoring works best with CVs in English or German. For other languages, check the wording especially carefully.');
   note('Optional private pilot. Render in Frankfurt forwards the text to Mistral in the EU/EEA for one draft. No training or text retention after inference. You can keep editing locally instead.');
   note('Review the text below. Remove identifiers and confidential details. Clear an excerpt to keep that line unchanged. Add only facts you can verify. Labels and your full document stay local.');
   const focus=field('Job focus',minimise(jobFocus(job)));
