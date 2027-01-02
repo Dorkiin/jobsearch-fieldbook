@@ -167,3 +167,27 @@ test('Personio short text remains a searchable link but cannot enter the CV pool
   assert.equal(rows[0].summaryOnly,true);
   assert.equal(candidatePool(rows,preferences,{},{}).length,0);
 });
+
+test('Personio store assignments use the advertised city without expanding a field region into duplicate vacancies',async t=>{
+  const service=priorityBoards.find(b=>b.board==='tmsgmbh');
+  const db=database(t,service);
+  const position=(id,role,office)=>'<position><id>'+id+'</id><name>'+role+'</name><office>'+office+
+    '</office><jobDescriptions><jobDescription><name>Aufgaben</name><value><![CDATA[<p>'+duties+
+    '</p>]]></value></jobDescription></jobDescriptions></position>';
+  const items=[
+    position(101,'Ferrero Warenverräumung (m/w/d) Minijob – Großraum Kassel / Korbach und Umgebung','Hessen (Außendienst)'),
+    position(102,'Inditex Abteilungsleiter / Department Manager (m/w/d) Dortmund','NRW (Außendienst)'),
+    position(103,'Warenverräumer (m/w/d) Region München','Wien'),
+    position(104,'Area Manager (m/w/d) Region Köln','NRW (Außendienst)'),
+    position(105,'Servicekraft Aussendienst (m/w/d)','Hessen (Außendienst)'),
+    position(106,'Aushilfe im Lager (m/w/d) Region Duisburg','NRW (Außendienst)'),
+  ];
+  const response=await load(db,service,'<workzag-jobs>'+items.join('')+'</workzag-jobs>');
+  assert.equal(response.status,'complete');
+  const ads=snapshots(db)[0].jobs;
+  assert.equal(ads.length,2);
+  assert.ok(ads.some(j=>j.location.includes('Kassel / Korbach und Umgebung')));
+  assert.ok(ads.some(j=>j.location.includes('Dortmund')));
+  assert.equal(candidatePool(ads,{...preferences,location:'Dortmund'}, {}, {}).length,1);
+  assert.equal(candidatePool(ads,{...preferences,location:'Hamburg'}, {}, {}).length,0);
+});

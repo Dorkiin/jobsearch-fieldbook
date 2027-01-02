@@ -40,6 +40,12 @@ The shared watch process takes up to 30 SmartRecruiters details per cycle. It us
 
 Use /api/listings?market=de for verification. Exclude stale, empty and summary-only listings. Count canonical posting links and report repeated description texts separately. Detail validation requires a public, active German posting matching the summary ID, employer, title and release date. Keep the official ad URL, never the API or application endpoint. For these new records, matching requires 600 normalized characters and SmartRecruiters must include at least 150 duty characters. The existing matcher reads up to 10,000 characters per posting. This text check cannot establish eligibility.
 
+## Coverage on active boards
+
+The four job families share the same scope check for Personio, Ashby and the SmartRecruiters detail queue. A technical function can qualify an SAP or AI role. A tool mentioned in a sales title does not qualify it. Regional TMS store jobs use the service area named in the posting and keep one link per posting even when it covers several towns.
+
+Compare the published German index before and after each release. Count fresh postings by canonical link, count distinct texts separately and report summaries still awaiting details. Never infer staffing headcount from either metric. A cooldown on the NVIDIA host leaves the other provider queues free to work.
+
 ## Description pilot
 
 Generate a request plan from a fresh array of shared listing snapshots. From the project root run this in a shell with input redirection.

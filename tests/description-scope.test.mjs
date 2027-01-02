@@ -69,3 +69,27 @@ test('a large retail board cannot displace the data, hotel and food samples', ()
   assert.equal(sample.filter(item=>item.family==='hotel').length,1);
   assert.equal(sample.length,35);
 });
+
+test('pickup missed functions while avoiding incidental product and sector names',()=>{
+  const examples = {
+    tech:['AnwendungsbetreuerIn ERP-System','SAP Inhouse Consultant', 'IT - Solution Architect Banking',
+      'Lead Cyber Defense Analyst','Senior IT Risk & Controls Analyst', 'Senior AI Automation Engineer',
+      'Senior Pricing Analyst', 'Forward Deployed Engineer','Werkstudent mit Schwerpunkt IT'],
+    store:['Warenverräumer im Supermarkt', 'Regalbetreuung / Warenpräsentation', 'Mitarbeiter Warenverräumung'],
+    food:['Stellvertretende/r Barchef/in', 'Frühstücksköchin', 'Pizzabäcker', 'Sommelier Champagnerbar'],
+    hotel:['Resort Reservations Agent','Hotel Empfangsmitarbeiterin', 'Rooms Division Manager im Hotel'],
+  };
+  for (const [family,titles] of Object.entries(examples)) {
+    for (const role of titles) assert.equal(descriptionScope({role,company:'Example'}),family,role);
+  }
+  for(const role of ['Werkstudent Marketing mit KI','SAP Sales Executive','Marketing Trainee - E-Commerce & AI',
+    'Laborant Abfallentsorgung & Spülküche','Warenverräumer Lager','Store Manager Online Store Development',
+    'PhD – Data Science', 'Legal Counsel IT & Privacy','Data Center Construction Manager',
+    'Physical Security Analyst','Empfangsmitarbeiterin','Head of Field Sales','Verkaufsberater Autovermietung',
+    'Sales Engineer AI', 'Mitarbeiter SAP Key User','Application for future employment']) {
+    assert.equal(descriptionScope({role,company:'Example'}),null,role);
+  }
+  assert.equal(descriptionScope({company:'TMS',role:'Inditex Abteilungsleiter / Department Manager (m/w/d) Köln'}),'store');
+  assert.equal(descriptionScope({company:'Consulting',role:'Abteilungsleiter / Department Manager (m/w/d) Köln'}),null);
+  assert.equal(descriptionScope({company:'dean&david Köln',role:'Minijob - Service (m/w/d)'}),'food');
+});
