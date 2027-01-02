@@ -7,8 +7,8 @@ import { validMask } from '../domain/pilot.mjs';
 
 import { rewriteRequest, validateRewrite } from '../domain/rewrite.mjs';
 
-// Reserve half-cent units before dispatch. Large includes reasoning tokens.
-const tailoringModel={model:'mistral-large-4-0',reasoning_effort:'low',max_tokens:8192};
+// Reserve half-cent units before dispatch. Flash includes reasoning tokens.
+const tailoringModel={model:'zai-glm-5-3-flash',reasoning_effort:'low',max_tokens:4096};
 const structureModel={model:'mistral-small-2603',max_tokens:1024};
 
 // Only aggregate spend reservations survive restarts. No prompt, response or identity.
@@ -19,7 +19,7 @@ export function budget(file) {
     ON CONFLICT(slot) DO UPDATE SET month=excluded.month,
     attempts=CASE WHEN month=excluded.month THEN attempts+excluded.attempts ELSE excluded.attempts END,last=excluded.last
     WHERE excluded.last-last>=15000 AND (month!=excluded.month OR attempts+excluded.attempts<=500)`);
-  return (now,rewrite=false)=>charge.run(new Date(now).toISOString().slice(0,7),rewrite?6:1,now).changes===1;
+  return (now,rewrite=false)=>charge.run(new Date(now).toISOString().slice(0,7),rewrite?2:1,now).changes===1;
 }
 
 export function gateway(env,send=fetch) {
