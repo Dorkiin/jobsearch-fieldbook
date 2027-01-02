@@ -95,6 +95,8 @@ export function metrics(db) {
     count(r.id) FILTER (WHERE r.status='detail') detailsAttempted,
     count(r.id) FILTER (WHERE r.status='detail' AND r.relevant=1) detailsSaved,
     count(r.id) FILTER (WHERE r.status='detail' AND r.error IS NOT NULL) detailsFailed,
+    count(r.id) FILTER (WHERE r.status='detail' AND r.finished IS NOT NULL AND r.relevant=0 AND r.error IS NULL) detailsIncomplete,
+    count(r.id) FILTER (WHERE r.status='detail' AND r.finished IS NULL) detailsUnfinished,
     sum(r.status='complete') completed, sum(r.status='failed') failed,
     sum(r.status='interrupted') interrupted, max(o.gap) maxSuccessGapMs,
     p.vacancies canonical, p.confirmed,

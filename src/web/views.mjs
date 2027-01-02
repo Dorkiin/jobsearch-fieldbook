@@ -285,7 +285,7 @@ export function createViews(ui, state, mode, damaged, saveFailed, waiting = fals
     if (!checked && !stale) return `<p class="muted">${unavailable === boardCount ? 'Couldn’t reach any employers. Try refreshing.' : 'Listings are out of date. Refresh to check them again.'}</p>`;
     const hint = !ui.recommendation && engineeringQuery.test(ui.liveQuery) ? ' Includes related terms such as embedded systems, firmware and semiconductors in job descriptions.' : '';
     const total = ui.recommendation ? '' : count.toLocaleString('en') + (count === 1 ? ' job, ' : ' jobs, ');
-    return `<p class="muted">${total}${checked} of ${boardCount} boards checked in the last hour${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}.${hint}</p>`;
+    return `<p class="muted">${total}${checked} of ${boardCount} boards with current results${stale ? `, ${stale} showing older listings` : ''}${unavailable ? `, ${unavailable} unavailable` : ''}.${hint}</p>`;
   }
 
   function formatPosted(value) {

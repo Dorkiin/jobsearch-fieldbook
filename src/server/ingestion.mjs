@@ -113,8 +113,11 @@ export async function refresh(db, feed, { force = false, request = fetch, queued
     atomic(db, () => {
       const now = Date.now();
       db.prepare("UPDATE runs SET status='failed',finished=?,error=? WHERE id=?").run(now, error.message, run);
+      // Five-minute probing after every persistent parse failure can exceed
+      // the healthy schedule many times over. Keep the first fast retry.
+      const delay = source.failedSince ? Math.min(180 * minute, Math.max(10 * minute, (now-source.failedSince)*2)) : 5 * minute;
       db.prepare('UPDATE sources SET running=NULL,error=?,failedSince=coalesce(failedSince,?),due=? WHERE key=?')
-        .run(error.message, now, Math.max(reader.nextAllowed(), now + 5 * minute), feed.key);
+        .run(error.message, now, Math.max(reader.nextAllowed(), now + delay), feed.key);
     });
   }
   return db.prepare('SELECT * FROM runs WHERE id=?').get(run);
