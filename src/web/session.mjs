@@ -61,7 +61,7 @@ export function openJob(ui, selected, panel) {
 }
 
 export const recordId = () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
-const freshnessMs = 60 * 60 * 1000;
+const directFeedTtl = 60 * 60 * 1000;
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
 
 export function visibleJobs(ui, state) {
@@ -71,7 +71,11 @@ export function visibleJobs(ui, state) {
 }
 
 export function currentFeed(entry) {
-  return entry?.checkedAt && !entry.stale && !entry.partial && !entry.error && Date.now() - Date.parse(entry.checkedAt) < freshnessMs;
+  if (!entry?.checkedAt || entry.stale || entry.partial || entry.error) return false;
+  const checked = Date.parse(entry.checkedAt);
+  const until = entry.expiresAt ? Date.parse(entry.expiresAt) : checked + directFeedTtl;
+  const now = Date.now();
+  return checked <= now && now < until;
 }
 
 export function liveRows(ui) {

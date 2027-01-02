@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { collect, disclosure, feeds, normalize, entryPoint } from '../src/domain/feeds.mjs';
 import { findDuplicate, salaryLabel } from '../src/domain/matchmappe.mjs';
 import { refresh, replay } from '../src/server/ingestion.mjs';
-import { openStore, snapshots, cadence } from '../src/server/store.mjs';
+import { openStore, snapshots, nextRefresh } from '../src/server/store.mjs';
 import { liveRows, filteredLiveRows } from '../src/web/session.mjs';
 import { retainSnapshot } from '../src/web/live.mjs';
 import { metrics } from '../src/server/scheduler.mjs';
@@ -270,9 +270,7 @@ test('pay provenance and schedule cost remain explicit', () => {
   assert.equal(estimate.source, 'survey');
   assert.match(salaryLabel({ salaryType: estimate.type, salaryMax: 80000, salaryMin: 60000 }), /Estimate/);
   assert.equal(disclosure(null, null, '', '').type, 'Unknown');
-  const policy = { freshness: 3600000, budget: 100 };
-  assert.ok(cadence(policy, 200, 80, 1) < cadence(policy, 4, 0, 1));
-  assert.ok(cadence(policy, 200, 80, 90) > cadence(policy, 200, 80, 1));
+
 });
 
 test('a late publication failure rolls back closure and throttling survives manual retries', async t => {
@@ -320,4 +318,31 @@ test('rolled-back inventory is hidden while the database retains the nationwide 
   assert.equal(snapshots(db).length, germanBoards.length + 1);
   assert.deepEqual(snapshots(db,false).map(entry => entry.key), [gh.key]);
   assert.equal(new Set(germanBoards.map(feed => feed.key)).size, germanBoards.length);
+});
+
+test('Sources stay spread inside the Berlin observation window through both clock changes',()=>{
+  const keys=[...germanBoards,...feeds].map(feed=>feed.key);
+  const local=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',hour:'2-digit'});
+  for(const date of ['2027-03-28','2027-10-31']){
+    const start=Date.parse(date+'T00:00:00Z');
+    const slots=keys.map(k=>nextRefresh(k,start));
+    assert.ok(new Set(slots).size>=40);
+    for(const [i,t] of slots.entries()){
+      assert.ok(['04','05'].includes(local.format(t)));
+      assert.equal(nextRefresh(keys[i],t),t+12*3600000);
+      assert.equal(nextRefresh(keys[i],t+45000),t+12*3600000);
+      assert.equal(nextRefresh(keys[i],t-500),t);
+    }
+  }
+});
+
+test('recorded checks survive a restart and an incomplete advertised location cannot close earlier jobs',async t=>{
+  const db=database(t);
+  await refresh(db,gh,options(()=>board()));
+  const saved=snapshots(db).find(q=>q.key===gh.key);
+  assert.equal(Date.parse(saved.expiresAt)-Date.parse(saved.checkedAt),13*3600000);
+  assert.equal((await refresh(db,gh,options(()=>board([{...row,location:null}])))).status,'failed');
+  const held=snapshots(db).find(q=>q.key===gh.key);
+  assert.deepEqual(held.jobs,saved.jobs);
+  assert.equal(held.stale,true);
 });
