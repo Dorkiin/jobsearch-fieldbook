@@ -79,6 +79,8 @@ try {
   assert.match(await roles.inputValue(), /Test engineering/);
   assert.match(await roles.inputValue(), /Semiconductor engineering/);
   assert.equal(await form.getByLabel('Employment type').inputValue(), 'Any employment type');
+  // The dialog detaches on the asynchronous close event, after the form renders.
+  await page.locator('.cv-builder').waitFor({state:'detached',timeout:5000});
   assert.equal(await page.locator('.cv-builder').count(),0);
   await page.getByRole('button',{name:'Edit my CV instead'}).click();
   await page.locator('[data-cv-section=answers]').click();
