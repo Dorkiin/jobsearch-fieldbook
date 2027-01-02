@@ -1,0 +1,146 @@
+[
+  [
+    "Store",
+    "Köln",
+    "Verkäufer Verkäuferin Verkaufsberater Sales Advisor Verkaufsmitarbeiter Store_Assistant Verkauf Kassierer Sales_Assistant",
+    "Einzelhandelsausbildung, Kundenberatung, Kasse, Warenpräsentation."
+  ],
+  [
+    "Store",
+    "Hannover",
+    "Verkäufer Verkäuferin Verkaufsberater Sales_Advisor Verkaufsmitarbeiter Verkauf Kassierer Sales_Assistant",
+    "Einzelhandelsausbildung, Kundenberatung, Kasse."
+  ],
+  [
+    "Store",
+    "Erfurt",
+    "Verkäufer Verkäuferin Verkaufsberater Sales_Advisor Verkaufsmitarbeiter Verkauf Kassierer Aushilfe",
+    "Verkauf, Kasse, Warenverräumung."
+  ],
+  [
+    "Store",
+    "Rostock",
+    "Verkäufer Verkäuferin Verkaufsberater Sales_Advisor Verkaufsmitarbeiter Verkauf Kassierer Aushilfe",
+    "Ausbildung Verkäufer. Kundenberatung und Kassieren."
+  ],
+  [
+    "Service",
+    "Hamburg",
+    "Koch Köchin Sous_Chef Chef_de_Partie Jungkoch Beikoch Commis_de_Cuisine",
+    "Ausbildung Koch, HACCP, À-la-carte, warme Küche."
+  ],
+  [
+    "Service",
+    "München",
+    "Rezeption Front_Office Empfangsmitarbeiter Night_Auditor Hotelfachmann Rezeptionist Guest_Service",
+    "Hotelfachmann, Empfang, Opera, Nachtdienst und Gästebetreuung."
+  ],
+  [
+    "Service",
+    "Leipzig",
+    "Servicekraft Servicemitarbeiter Kellner Kellnerin Barista Restaurantmitarbeiter Servicepersonal Chef_de_Rang",
+    "Restaurantservice, Getränke, Kassieren, Bar."
+  ],
+  [
+    "Service",
+    "Bremen",
+    "Servicekraft Servicemitarbeiter Kellner Kellnerin Barista Restaurantmitarbeiter Servicepersonal Chef_de_Rang",
+    "Restaurantservice, Getränke, Kassieren, Bar."
+  ],
+  [
+    "Care",
+    "Essen",
+    "Pflegefachkraft Pflegefachmann Pflegefachfrau Krankenpfleger Krankenpflegerin Altenpfleger Pflegefachperson",
+    "Examen Pflegefachkraft. Drei Jahre stationäre Pflege, Schichtdienst."
+  ],
+  [
+    "Care",
+    "Güstrow",
+    "Pflegefachkraft Pflegefachmann Pflegefachfrau Krankenpfleger Krankenpflegerin Altenpfleger Pflegefachperson",
+    "Examen Pflegefachkraft. Drei Jahre stationäre Pflege, Führerschein B."
+  ],
+  [
+    "Care",
+    "Düsseldorf",
+    "ZFA Zahnmedizinische Zahnmedizinischer Prophylaxeassistenz ZMP",
+    "Ausbildung Zahnmedizinische Fachangestellte, Stuhlassistenz, Röntgenschein. Keine Weiterbildung ZMP."
+  ],
+  [
+    "Care",
+    "Hamburg",
+    "Erzieher Erzieherin Sozialpädagogische Pädagogische_Fachkraft",
+    "Staatlich anerkannte Erzieherin, 3 Jahre Kita."
+  ],
+  [
+    "Logistics",
+    "Leipzig",
+    "Lagerist Lagerhelfer Logistikmitarbeiter Lagerarbeiter Versandmitarbeiter Lagerlogistik Kommissionierer Lagermitarbeiter Versand Lager Sortiermitarbeiter",
+    "Fachkraft für Lagerlogistik. Staplerschein, Schichtarbeit, Warenannahme und Versand."
+  ],
+  [
+    "Logistics",
+    "Hamburg",
+    "Lagerist Lagerhelfer Logistikmitarbeiter Lagerarbeiter Versandmitarbeiter Lagerlogistik Kommissionierer Lagermitarbeiter Versand Lager Sortiermitarbeiter",
+    "Fachkraft für Lagerlogistik. Staplerschein, Schichtarbeit, Warenannahme und Versand."
+  ],
+  [
+    "Logistics",
+    "Fulda",
+    "Disponent Disponentin Spedition Speditionskaufmann Speditionskauffrau Disposition Transportplanung",
+    "Ausbildung Speditionskaufmann, 3 Jahre Disposition nationaler und internationaler Transporte."
+  ],
+  [
+    "Logistics",
+    "Dortmund",
+    "Lagerist Lagerhelfer Logistikmitarbeiter Lagerarbeiter Versandmitarbeiter Lagerlogistik Kommissionierer Lagermitarbeiter Versand Lager Sortiermitarbeiter",
+    "Fachkraft für Lagerlogistik, Staplerschein, Schichtarbeit, Wareneingang."
+  ],
+  [
+    "Office",
+    "Düsseldorf",
+    "Finanzbuchhalter Buchhalter Accountant Debitorenbuchhalter Kreditorenbuchhalter Bilanzbuchhalter Buchhaltung Accounting",
+    "Kaufmännische Ausbildung, vier Jahre Debitoren und Kreditoren, DATEV, SAP, HGB."
+  ],
+  [
+    "Office",
+    "Frankfurt",
+    "Sachbearbeiter Sachbearbeitung Bürokaufmann Teamassistenz Office_Manager Kaufmännischer Kaufmännische Assistenz",
+    "Bürokaufmann, 3 Jahre Büroorganisation, Auftragsbearbeitung, Excel."
+  ],
+  [
+    "Office",
+    "Dresden",
+    "Sachbearbeiter Sachbearbeitung Bürokaufmann Teamassistenz Office_Manager Kaufmännischer Kaufmännische Assistenz",
+    "Bürokaufmann, 3 Jahre Büroorganisation, Auftragsbearbeitung, Excel."
+  ],
+  [
+    "Office",
+    "Stuttgart",
+    "Personalsachbearbeiter Personalreferent Personaladministration HR_Administrator HR_Generalist Personalbetreuung Personalfachkaufmann",
+    "Personalfachkaufmann, vier Jahre Personaladministration, Arbeitsrecht, Payroll."
+  ],
+  [
+    "Technical",
+    "Bochum",
+    "KFZ-Mechatroniker Mechatroniker Kfz-Mechaniker Mechaniker KFZ Kfz-Techniker",
+    "Ausbildung Kfz-Mechatroniker, vier Jahre Kfz-Werkstatt, Diagnose, Führerschein B."
+  ],
+  [
+    "Technical",
+    "Nürnberg",
+    "Elektriker Elektroniker Elektroinstallateur Elektromonteur Elektrotechnik Servicetechniker",
+    "Ausbildung Elektroniker für Energie- und Gebäudetechnik, vier Jahre Elektroinstallation, Führerschein B."
+  ],
+  [
+    "Technical",
+    "Magdeburg",
+    "Elektriker Elektroniker Elektroinstallateur Elektromonteur Elektrotechnik Servicetechniker",
+    "Ausbildung Elektroniker für Energie- und Gebäudetechnik, vier Jahre Elektroinstallation, Führerschein B."
+  ],
+  [
+    "Technical",
+    "Bremen",
+    "Mechatroniker Instandhalter Anlagenmechaniker Industriemechaniker Servicetechniker Maschinenbau",
+    "Ausbildung Industriemechaniker, vier Jahre Maschineninstandhaltung, Führerschein B."
+  ]
+]
