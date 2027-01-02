@@ -216,3 +216,14 @@ test('A German branch label cannot admit a foreign or unlocated listing on the s
   assert.equal(run.status,'complete');
   assert.deepEqual(snapshots(db)[0].jobs.map(j=>j.location),['Güstrow - Rettungswache']);
 });
+
+test('Multi-country providers keep German branches separate from overseas sites and generic remote roles', async t=>{
+  const service=regionalBoards.find(source=>source.board==='bauer-elektroanlagen');
+  const db=database(t,service);
+  const items = ['Buchbach','Remote','Novi Sad','Berlin, CT','Erfurt'].map((office,id)=>
+    '<position><id>'+(id+1)+'</id><name>Elektroniker</name><office>'+office+
+    '</office><jobDescriptions><jobDescription><value>'+duties+'</value></jobDescription></jobDescriptions></position>');
+  const run=await load(db,service,'<workzag-jobs>'+items.join('')+'</workzag-jobs>');
+  assert.equal(run.status,'complete');
+  assert.deepEqual(snapshots(db)[0].jobs.map(j=>j.location).sort(),['Buchbach','Erfurt']);
+});
