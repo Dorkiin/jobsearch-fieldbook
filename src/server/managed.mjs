@@ -7,17 +7,19 @@ import { validMask } from '../domain/pilot.mjs';
 
 import { rewriteRequest, validateRewrite } from '../domain/rewrite.mjs';
 
-const model='mistral-small-2603';
+// Reserve half-cent units before dispatch. Large includes reasoning tokens.
+const tailoringModel={model:'mistral-large-4-0',reasoning_effort:'low',max_tokens:8192};
+const structureModel={model:'mistral-small-2603',max_tokens:1024};
 
 // Only aggregate spend reservations survive restarts. No prompt, response or identity.
 export function budget(file) {
   const db=new DatabaseSync(file);
   db.exec('CREATE TABLE IF NOT EXISTS pilot (slot INTEGER PRIMARY KEY, month TEXT, attempts INTEGER, last INTEGER)');
-  const charge=db.prepare(`INSERT INTO pilot VALUES(1,?,1,?)
+  const charge=db.prepare(`INSERT INTO pilot VALUES(1,?,?,?)
     ON CONFLICT(slot) DO UPDATE SET month=excluded.month,
-    attempts=CASE WHEN month=excluded.month THEN attempts+1 ELSE 1 END,last=excluded.last
-    WHERE excluded.last-last>=15000 AND (month!=excluded.month OR attempts<500)`);
-  return now=>charge.run(new Date(now).toISOString().slice(0,7),now).changes===1;
+    attempts=CASE WHEN month=excluded.month THEN attempts+excluded.attempts ELSE excluded.attempts END,last=excluded.last
+    WHERE excluded.last-last>=15000 AND (month!=excluded.month OR attempts+excluded.attempts<=500)`);
+  return (now,rewrite=false)=>charge.run(new Date(now).toISOString().slice(0,7),rewrite?6:1,now).changes===1;
 }
 
 export function gateway(env,send=fetch) {
@@ -67,22 +69,28 @@ export function gateway(env,send=fetch) {
         spec.messages[0].content+=' [hidden] stands for withheld text. [date] marks a date. [bullet] starts an achievement. Abstain with unknown for ambiguous headers or line breaks.';
       }
       const {messages,format}=spec;
-      if (res.destroyed || !reserve(Date.now())) return end(429);
+      const settings=rewrite?tailoringModel:structureModel;
+      const payload=JSON.stringify({...settings,temperature:0,messages,
+        response_format:{type:'json_schema',json_schema:{name:rewrite?'cv_edits':'cv_spans',strict:true,schema:format}}});
+      if (Buffer.byteLength(payload)>12288) return end(413);
+      if (res.destroyed || !reserve(Date.now(),rewrite)) return end(429);
       const controller=new AbortController();
       res.once('close',()=>controller.abort());
       const response=await send('https://api.eu.mistral.ai/v1/chat/completions',{
-        method:'POST',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),
+        method:'POST',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(rewrite?60000:20000)]),
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-        body:JSON.stringify({model,temperature:0,max_tokens:1024,messages,
-          response_format:{type:'json_schema',json_schema:{name:rewrite?'cv_edits':'cv_spans',strict:true,schema:format}}})
+        body:payload
       });
       if(!response.ok) return end(503);
       const result=await response.json();
-      if(result.model!==model||result.choices[0].finish_reason!=='stop')return end(422);
+      if(result.model!==settings.model||result.choices[0].finish_reason!=='stop')return end(422);
       if (rewrite) {
         try {
-          const edits=JSON.parse(result.choices[0].message.content);
-          validateRewrite(body,edits);
+          const {content}=result.choices[0].message;
+          const text=Array.isArray(content)?content.filter(part=>part.type==='text').map(part=>part.text).join(''):content;
+          const edits=JSON.parse(text);
+          const {bullets}=validateRewrite(body,edits);
+          for (const bullet of bullets) edits['edit'+bullet.id]=bullet.text;
           return end(200,{edits});
         } catch { return end(422); }
       }
